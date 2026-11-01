@@ -558,12 +558,12 @@ check_true "the recommendation clears the floor"          "deeploy_tag_floor_pro
 check_true "the pin is a version tag"                     "deeploy_tag_version \"\${DEEPLOY_PIN_JITO_TAG:-}\" >/dev/null"
 check_true "the pin is not below the recommendation"      "deeploy_tag_floor_problem \"\${DEEPLOY_PIN_JITO_TAG:-}\" \"\${DEEPLOY_RECOMMENDED_JITO_TAG:-v999.0.0-jito}\" >/dev/null"
 check_true "the pinned commit is 40 hex digits"          "[[ \"\${DEEPLOY_PIN_JITO_COMMIT:-}\" =~ ^[0-9a-f]{40}\$ ]]"
-# The shipped pin as GitHub served it on 2026-10-28 (git/ref/tags/v4.4.0-rc.1-jito -> tag object aeb255a5 -> commit;
+# The shipped pin as GitHub served it on 2026-11-01 (git/ref/tags/v4.4.0-jito -> tag object cd5c3f02 -> commit;
 # git ls-remote agrees). Literals on purpose: a typo in constants.sh, or one of the two bumped without the other, shows here.
 check "the recommended tag is v4.4.0-rc.1-jito"          "${DEEPLOY_RECOMMENDED_JITO_TAG:-<none>}" "v4.4.0-rc.1-jito"
-check "the pin is v4.4.0-rc.1-jito"                      "${DEEPLOY_PIN_JITO_TAG:-<none>}"         "v4.4.0-rc.1-jito"
-check "the pin is at the commit its tag peels to"        "${DEEPLOY_PIN_JITO_COMMIT:-<none>}"      "d545d8c264cccf8695a262583133a4301a91ba76"
-check "the pin's -rc.1 suffix parses: Anza base v4.4.0-rc.1" "$(deeploy_tag_agave_base "${DEEPLOY_PIN_JITO_TAG:-}")" "v4.4.0-rc.1"
+check "the pin is v4.4.0-jito"                           "${DEEPLOY_PIN_JITO_TAG:-<none>}"         "v4.4.0-jito"
+check "the pin is at the commit its tag peels to"        "${DEEPLOY_PIN_JITO_COMMIT:-<none>}"      "9a9756848e20745ab5e720741fef6c81dacbf455"
+check "the pin's -jito suffix parses: Anza base v4.4.0"  "$(deeploy_tag_agave_base "${DEEPLOY_PIN_JITO_TAG:-}")" "v4.4.0"
 check "the pin's numeric head is 4 4 0"                  "$(deeploy_tag_version "${DEEPLOY_PIN_JITO_TAG:-}")" "4 4 0"
 RNOTE=$(deeploy_tag_recommendation_note v4.3.0-jito.1); RNRC=$?
 check "below -> rc 0 (a note, not a refusal)" "$RNRC" "0"
@@ -582,6 +582,12 @@ check "INSTALL: the recommendation's reason is SFDP's requirement; no 'before Al
 # The docs name what the code ships: the pin (INSTALL) and the recommendation (UPGRADE).
 check "INSTALL: names the shipped pin" \
       "$(grep -cF "pins \`JITO_TAG=\"${DEEPLOY_PIN_JITO_TAG:-?}\"\`" <<<"$IJ")" "1"
+# The recommended minimum is not the pin any more: INSTALL says which tag it is.
+check "INSTALL: names the recommended minimum, which is not the pin" \
+      "$(grep -cF "The **recommended** minimum stays ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}:" <<<"$IJ")" "1"
+# The src: INSTALL names for the pin is the first eight digits of the pinned commit (a build from a checkout of the tag reports them).
+check "INSTALL: the src: it names for the pin is the first eight digits of the pinned commit" \
+      "$(grep -cF "(\`src:$(cut -c1-8 <<<"${DEEPLOY_PIN_JITO_COMMIT:-?}")\` for the pin)" <<<"$IJ")" "1"
 UJ=$(tr '\n' ' ' <"$ROOT/docs/UPGRADE.md" | tr -s ' ')
 check "UPGRADE: names the recommended tag" \
       "$(grep -cF "Below the recommended **${DEEPLOY_RECOMMENDED_JITO_TAG:-?}** it warns" <<<"$UJ")" "1"

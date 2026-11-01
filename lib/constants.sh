@@ -117,14 +117,15 @@ DEEPLOY_RECOMMENDED_JITO_WHY="SFDP requires Agave 4.4.0-rc.1 or newer from epoch
 
 # The shipped pin: the tag deeploy.conf.example names, and the one a bare Enter
 # at the install's tag prompt builds. It may move ahead of the recommendation,
-# never below it (test_common).
-DEEPLOY_PIN_JITO_TAG="v4.4.0-rc.1-jito"
-# The commit it is pinned to. v4.4.0-rc.1-jito is an annotated tag that peels to it
-# (git ls-remote on 2026-10-28). A build from a checkout of the tag reports its first
-# eight digits, src:d545d8c2; one from a source tarball reports a random src.
+# never below it (test_common). It is ahead now: the recommendation is SFDP's
+# minimum, 4.4.0-rc.1, and the pin is the stable 4.4.0 release.
+DEEPLOY_PIN_JITO_TAG="v4.4.0-jito"
+# The commit it is pinned to. v4.4.0-jito is an annotated tag that peels to it
+# (git ls-remote on 2026-11-01). A build from a checkout of the tag reports its first
+# eight digits, src:9a975684; one from a source tarball reports a random src.
 # A tag can be moved after it was pinned and a commit cannot, so a build of the
 # pin refuses any other commit (toolchain_check_commit). Bump the two together.
-DEEPLOY_PIN_JITO_COMMIT="d545d8c264cccf8695a262583133a4301a91ba76"
+DEEPLOY_PIN_JITO_COMMIT="9a9756848e20745ab5e720741fef6c81dacbf455"
 
 # Public community metrics endpoints (NOT secrets). mainnet-beta is the default:
 # it is the endpoint Anza's cluster docs and Jito's BAM guide give (docs/INSTALL.md,

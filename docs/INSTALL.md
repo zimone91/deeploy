@@ -3,9 +3,10 @@
 Target: a fresh Ubuntu 24.04 x86-64 box (every run so far: 48 threads,
 377 GiB RAM, 2× ~1.92 TB data NVMe + a separate system disk).
 
-**Client:** the shipped `deeploy.conf.example` pins `JITO_TAG="v4.4.0-rc.1-jito"`,
-and a bare Enter at the install's tag prompt builds the same tag; a run without
-a terminal has to name one. It is also the **recommended** minimum: SFDP
+**Client:** the shipped `deeploy.conf.example` pins `JITO_TAG="v4.4.0-jito"`,
+the stable release of the 4.4.0 line, and a bare Enter at the install's tag prompt
+builds the same tag; a run without a terminal has to name one. The **recommended**
+minimum stays v4.4.0-rc.1-jito: SFDP
 requires Agave 4.4.0-rc.1 or newer from epoch 1073. A tag below it gets a warning at
 the build, the upgrade and the render, and the run goes on. The comparison reads
 MAJOR.MINOR.PATCH only, so the 4.4.0 alpha, beta and rc.0 tags, which are below
@@ -23,7 +24,7 @@ pinned commit: if the tag has moved, the build is refused. Any other tag is
 built, and its commit is printed so it can be compared with the release page.
 The build is made from a git checkout of the tag, submodules included: the `src:`
 in `agave-validator --version` is the first eight digits of that commit
-(`src:d545d8c2` for the pin), and a build from a source tarball, or from a
+(`src:9a975684` for the pin), and a build from a source tarball, or from a
 directory without `.git`, prints a random one.
 
 - **Ideal:** **two separate data NVMe** — `accounts` and `ledger` on *different*
