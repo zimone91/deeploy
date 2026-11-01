@@ -426,6 +426,34 @@ check "NO leading -- forwarded to rustup-init"   "$(grep -c -- 'init -- -y\|fake
 check "default toolchain set to stable"          "$(grep -c 'rustup default stable' "$CALLS")" "1"
 unset -f have curl sh rustup
 
+echo "== phase 4 alone (install --only 4 on a host phase 1 never configured): the build tools come from phase 4 itself =="
+# scripts/cargo-install-all.sh pipes cargo's unit graph into jq (check_dcou), and a host phase 1 never touched has no jq: phase 4's own apt-get call
+# has to carry it, and has to run before the build. Every step but the dependency step is a recorder, and so is apt-get. Last section of the file:
+# the mocks stay.
+apt-get()                       { echo "apt-get $*" >>"$CALLS"; }
+require_root()                  { :; }
+toolchain_resolve_config()      { :; }
+toolchain_rust()                { echo "STEP toolchain_rust" >>"$CALLS"; }
+toolchain_anza_cli()            { echo "STEP toolchain_anza_cli" >>"$CALLS"; }
+toolchain_fetch_source()        { echo "STEP toolchain_fetch_source" >>"$CALLS"; }
+toolchain_apply_overlay()       { echo "STEP toolchain_apply_overlay" >>"$CALLS"; }
+toolchain_inject_lto_profile()  { echo "STEP toolchain_inject_lto_profile" >>"$CALLS"; }
+toolchain_patch_cargo_script()  { echo "STEP toolchain_patch_cargo_script" >>"$CALLS"; }
+toolchain_compile()             { echo "STEP toolchain_compile" >>"$CALLS"; }
+toolchain_install_release()     { echo "STEP toolchain_install_release" >>"$CALLS"; }
+toolchain_write_threshold()     { echo "STEP toolchain_write_threshold" >>"$CALLS"; }
+toolchain_setcap()              { echo "STEP toolchain_setcap" >>"$CALLS"; }
+toolchain_verify()              { echo "STEP toolchain_verify" >>"$CALLS"; }
+: >"$CALLS"; toolchain_build >/dev/null 2>&1
+DEPS=$(grep '^apt-get install -y ' "$CALLS" | sed 's/^apt-get install -y //')
+check "one apt-get install -y line"                     "$(grep -c '^apt-get install -y ' "$CALLS")" "1"
+for pkg in git curl build-essential pkg-config libssl-dev llvm-dev libclang-dev libudev-dev clang protobuf-compiler lld ca-certificates unzip jq; do
+    HAVE=no; [[ " $DEPS " == *" $pkg "* ]] && HAVE=yes
+    check "phase 4 installs $pkg" "$HAVE" "yes"
+done
+check "the packages come before the compile step" \
+      "$(grep -n -E '^(apt-get install -y |STEP toolchain_compile$)' "$CALLS" | cut -d: -f2- | sed 's/ .*//' | tr '\n' ' ')" "apt-get STEP "
+
 echo ""
 echo "==================================="
 printf 'RESULT: %d passed, %d failed\n' "$PASS" "$FAIL"

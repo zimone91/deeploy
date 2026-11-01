@@ -36,9 +36,17 @@ OVERLAY_DIR="${DEEPLOY_OVERLAY_DIR:-${DEEPLOY_DIR:-.}/private}"
 # Root threshold path (overridable for tests). The per-home one comes from state.
 MOSTLY_THRESHOLD_ROOT="${MOSTLY_THRESHOLD_ROOT:-/mostly_confirmed_threshold}"
 
+# jq is on this list although phase 1 installs it too (BASE_PACKAGES):
+# scripts/cargo-install-all.sh pipes `cargo build --unit-graph` into it (check_dcou,
+# line 203; the file is identical at v4.3.2-jito.0, v4.4.0-rc.1-jito and v4.4.0-jito).
+# TOOLCHAIN_BUILD_FLAGS do not pass --no-build-dcou-bins, so the script also builds
+# the dev tools and first checks that they do activate dcou (lines 156-157, 179-181,
+# 227-231): without jq that check fails and the script stops with 'dcou feature
+# activation is incorrectly deactivated!'. Besides, `install --only 4` can run on a
+# host that phase 1 never configured.
 TOOLCHAIN_BUILD_DEPS=(
     git curl build-essential pkg-config libssl-dev llvm-dev libclang-dev
-    libudev-dev clang protobuf-compiler lld ca-certificates unzip
+    libudev-dev clang protobuf-compiler lld ca-certificates unzip jq
 )
 
 # The 5 capabilities the validator needs (matches solana.service AmbientCapabilities).
