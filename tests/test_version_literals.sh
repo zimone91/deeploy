@@ -121,10 +121,15 @@ control "a stale worker default" "$D" "lib/common.sh says"
 
 # The worker is read by RUNNING it, so a declaration that parses as current but
 # serves something else must still be caught. This is the case a grep cannot see.
+# The plant swaps the first dot for a dash: it changes the served tag whatever the
+# version says. It used to replace 'rc', which 0.1.1 does not contain, so there the
+# plant did nothing and the control below failed for a reason that was not the gate's.
 D=$(craft worker_runtime)
-perl -0pi -e "s/export const DEFAULT_TAG = 'v\Q${VER}\E'/export const DEFAULT_TAG = 'v${VER}'.replace('rc','xx')/" "$D/worker/index.mjs"
+perl -0pi -e "s/export const DEFAULT_TAG = 'v\Q${VER}\E'/export const DEFAULT_TAG = 'v${VER}'.replace('.','-')/" "$D/worker/index.mjs"
 check "control: the literal in the declaration is still the current one" \
       "$(grep -c "DEFAULT_TAG = 'v${VER}'\." "$D/worker/index.mjs")" "1"
+check "control: the planted worker really serves another tag" \
+      "$([[ "$(worker_default "$D")" != "v${VER}" ]] && echo different || echo same)" "different"
 control "a worker that serves something else" "$D" "the worker serves"
 
 D=$(craft noversion)
