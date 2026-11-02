@@ -8,7 +8,7 @@
   <a href="https://github.com/zimone91/deeploy/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/zimone91/deeploy/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="tests" src="https://img.shields.io/badge/tests-26%20suites-brightgreen">
   <img alt="shellcheck" src="https://img.shields.io/badge/shellcheck%200.11.0-clean-brightgreen">
-  <img alt="status" src="https://img.shields.io/badge/status-release%20candidate-orange">
+  <img alt="status" src="https://img.shields.io/badge/status-pre--1.0-orange">
   <a href="https://github.com/zimone91/deeploy/releases"><img alt="release" src="https://img.shields.io/github/v/release/zimone91/deeploy?include_prereleases&sort=semver"></a>
   <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
@@ -48,10 +48,10 @@ Skip DoubleZero and it never happens.
 
 ## Install (one command)
 
-    sh -c "$(curl -sSfL https://zim.one/deeploy/v0.1.0-rc10)"
+    sh -c "$(curl -sSfL https://zim.one/deeploy/v0.1.1)"
 
 That downloads the pinned release and its `SHA256SUMS`, checks the tarball
-against the manifest, and unpacks it into `./deeploy-v0.1.0-rc10`. It refuses to
+against the manifest, and unpacks it into `./deeploy-v0.1.1`. It refuses to
 start if that directory already exists. With `sudo` available it hands the
 checkout to root; without it, it prints the two commands for you to run.
 
@@ -59,7 +59,7 @@ Then it stops. DeePloy wipes disks, rewrites GRUB and reboots the box, so you
 read the checkout and start the install yourself:
 
 ```bash
-cd deeploy-v0.1.0-rc10
+cd deeploy-v0.1.1
 sudo ./deeploy.sh install --dry-run   # the plan, up to the reboot
 sudo ./deeploy.sh install
 ```
@@ -71,11 +71,11 @@ nothing outside a temp dir that it removes on exit.
 
 The paranoid path, which is the one to take for a tool that runs as root:
 
-    curl -fsSLO https://raw.githubusercontent.com/zimone91/deeploy/v0.1.0-rc10/get-deeploy.sh
+    curl -fsSLO https://raw.githubusercontent.com/zimone91/deeploy/v0.1.1/get-deeploy.sh
 
 Read it, then run `sh get-deeploy.sh`. Or from source:
 
-    git clone --branch v0.1.0-rc10 https://github.com/zimone91/deeploy
+    git clone --branch v0.1.1 https://github.com/zimone91/deeploy
     cd deeploy
     sudo chown -R root:root . && sudo chmod -R go-w .
     sudo ./deeploy.sh install --dry-run
@@ -108,7 +108,7 @@ a different one, served from zim.one, and its digest is published in the release
 notes. Comparing those two is the check that says something about origin:
 
 ```bash
-curl -sSfL https://zim.one/deeploy/v0.1.0-rc10 | tail -n +2 | sha256sum
+curl -sSfL https://zim.one/deeploy/v0.1.1 | tail -n +2 | sha256sum
 ```
 
 `tail -n +2` drops the one line the endpoint adds to pin the version. Tags are
@@ -147,8 +147,10 @@ Running the tests and the gate: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Status & known limitations
 
-DeePloy is a release candidate. The full cycle, from install through
-`catchup 0` to the key swap, was proven on two production boxes in June 2026.
+DeePloy 0.1.1 is the first release after the release-candidate series: there
+is no 0.1.0, the series ended at 0.1.0-rc10. The full cycle, from install
+through `catchup 0` to the key swap, was proven on two production boxes in June
+2026.
 0.1.0-rc9 ran on one mainnet box on 2026-10-05, from install to `catchup 0`
 on the throwaway identity, with `verify` and an `upgrade` that applied a
 private overlay; on 2026-10-06 its staked key was swapped in by hand. On that

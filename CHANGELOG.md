@@ -5,6 +5,297 @@ All notable changes to DeePloy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and DeePloy adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-11-02
+
+There is no 0.1.0 release: there is no tag `v0.1.0` and no release page for it
+(the `[0.1.0]` entry at the end of this file is the version the code declared
+from its first commit, on 2026-05-31). The release-candidate series ended at
+0.1.0-rc10, and the version after it is 0.1.1.
+
+Mainnet-beta has run Alpenglow since epoch 1064 (2026-10-21). This release
+makes DeePloy's key-swap steps, checks and texts match it, and moves the
+shipped jito-solana pin to v4.4.0-jito.
+
+What has run on hardware. On 2026-10-23, DeePloy 7b5d812 installed a second
+mainnet box from scratch, after Alpenglow became active: phases 0 to 8 (phases
+0 to 6 one at a time with `install --only`, a bare `install` up to the reboot,
+phase 8 from the resume service after it; phase 7, DoubleZero, was skipped
+because it was not enabled), `catchup 0` on the throwaway identity, and
+`verify` with the vote account's BLS key and VAT balance read from the chain.
+The box built jito-solana v4.3.2-jito (013a4306) and ran it. It did not vote
+then. On 2026-10-24 and 2026-10-25 it was moved to the PoH, needrestart and
+online-CPU entries below (commits 50e96cf and d0bd90f): phases 1, 2 and 6 were
+run again over the running install, then one reboot and phase 8, and DeePloy
+restarted the validator process in none of those steps.
+
+Has not run on hardware: the changes after d0bd90f (the stored commission as
+the default of a phase 6 re-run, the repeated `--shred-receiver-address` flag
+as DeePloy renders it, `jq` in phase 4, and the pin); of the earlier changes,
+the needrestart deferral itself (the file was written on the box, no package
+was upgraded there), the preflight's online-CPU count and the warning for a
+leftover `POH_CORE`; the printed hot swap and cold bring-up, `upgrade` on a
+node voting as the staked identity, and `dz-connect`. The pin, v4.4.0-jito
+(9a975684), has run on two mainnet nodes since 2026-10-30, built there by the
+operator from the same tag; nobody has built it with DeePloy.
+
+### Fixed
+- **needrestart defers the validator's restart after a library update.** On
+  Ubuntu 24.04 the APT hook runs needrestart (3.6-7ubuntu4.5) in automatic
+  mode: `$nrconf{restart}` is unset and the default for the hook is `a`;
+  `solana.service` is not in `override_rc`, and the validator maps libc, libm,
+  libstdc++, libgcc_s and ld-linux. One unattended upgrade restarted 13
+  services within a second on a test box. Where `/etc/needrestart` exists,
+  phase 1 now writes `/etc/needrestart/conf.d/90-deeploy-solana.conf` with
+  `$nrconf{override_rc}{qr(^solana\.service$)} = 0;`, before the packages.
+  Checked on a test machine, Ubuntu 24.04.5 with needrestart 3.6-7ubuntu4.5,
+  with a stand-in `solana.service`: a service whose process maps a deleted
+  library is listed under "Service restarts being deferred" with the file,
+  under "Services to be restarted" without it, and keeps its MainPID. On the
+  second box the file was written; no package was upgraded there. `verify`
+  warns when needrestart is installed and the file is missing. Restart
+  `solana.service` at a planned time; a staked node goes through its standby
+  first.
+- **Phase 2 and the preflight count the CPUs that are online, not the CPUs of
+  the caller's affinity.** `nproc` counts the CPUs the calling process may run
+  on, which on a box booted with `isolcpus` is online minus isolated.
+  Re-running phase 2 on such a box (a migration re-test on a test box,
+  2026-10-24: `nproc` 42, `nproc --all` 48, `/sys/devices/system/cpu/online`
+  0-47) read 42 CPUs and wrote `irqaffinity=0,3-24,27-41` into GRUB, which
+  leaves CPUs 42-47 out of the default IRQ affinity from the next boot; the
+  isolated set was right only because the XDP cores sit below CPU 42. Phase 2
+  now takes the highest online CPU + 1 from `/sys/devices/system/cpu/online`,
+  the preflight counts the CPUs in that list, and `/proc/cpuinfo` is the
+  fallback where the file is missing or is not a list. Present since the first
+  commit; the tests used to mock the count.
+- **A re-run of phase 6 offers the commission you chose, not the mode
+  default.** Phase 6 asks for the MEV commission with a default from the mode
+  (BAM 0, relayer 1000) and records the answer as `commission_bps`, but
+  nothing read the recorded value back as the default (`lib/config.sh` reads
+  it for `export` only). On a re-run the prompt showed the mode default again:
+  with 500 recorded, Enter wrote 0 into the state and into `validator.sh`, and
+  a non-interactive run took the mode default without asking. The default is
+  now the recorded commission when it is a valid number of basis points (an
+  integer 0-10000): Enter keeps it, a new value can be typed, and a
+  non-interactive run takes it. A recorded value that is not valid is ignored
+  and the mode default applies. `COMMISSION_BPS` from the environment or
+  `deeploy.conf` is unchanged: it skips the question and wins over the
+  recorded value. A first run asks as before. Present since the first commit.
+- **The `validator.sh` DeePloy renders with DoubleZero multicast starts on
+  v4.4.** It passed two values to one `--shred-receiver-address` (`"<jito>"
+  "233.84.178.1:7733"`). v4.4.0-rc.1-jito defines the flag with
+  `number_of_values(1)`, so the second value is a stray argument and the
+  validator does not start. The flag is now repeated, one line per address,
+  which v4.3.2-jito.0 reads too. Read from the code of both tags (clap
+  2.33.3). On 2026-10-30 the v4.4.0-jito binary refused to parse the two-value
+  form on a mainnet node (`The subcommand '233.84.178.1:7733' wasn't
+  recognized`) and parsed the repeated form; that node has run on a
+  `validator.sh` edited by hand to the repeated form since its restart onto
+  v4.4.0-jito. DeePloy has not rendered it on hardware.
+- **`install --only 4` on a host that phase 1 never configured now installs
+  `jq`.** `scripts/cargo-install-all.sh` pipes `cargo build --unit-graph` into
+  `jq` (`check_dcou`), and DeePloy's build flags do not pass
+  `--no-build-dcou-bins`, so the script also builds the DCOU binaries
+  (`dev-bins/Cargo.toml`) and first checks that they activate `dcou`. Without
+  `jq` that check fails and the build stops with `dcou feature activation is
+  incorrectly deactivated!` (read from the script, not run). Phase 1 installs
+  `jq` with the base packages, phase 4 did not. It is now in the build
+  dependencies of phase 4.
+
+### Changed
+- **The shipped jito-solana pin is v4.4.0-jito, the stable release of the
+  4.4.0 line, and a tag below SFDP's minimum warns.** SFDP requires Agave
+  4.4.0-rc.1 or newer from epoch 1073 (first slot 463536000), so the
+  recommended tag is `v4.4.0-rc.1-jito`: it is SFDP's minimum, and the pin may
+  be ahead of it, never below it. `deeploy.conf.example` names `v4.4.0-jito`
+  (0.1.0-rc10 named `v4.3.0-jito.0`), and a bare Enter at the install's tag
+  prompt builds it; a run without a terminal still has to name its tag. A tag
+  at or above the floor, `v4.2.0-jito`, and below the recommended one gets a
+  warning with the reason, at the same three checks (build, upgrade, render),
+  and the run goes on; the floor still refuses. The Jito release page calls
+  v4.4.0-jito a stable Mainnet-beta release, recommended for 20% adoption. The
+  build recipe is unchanged. A build must come from a git checkout of the tag,
+  submodules included: from a tarball the version string carries a random
+  `src:`.
+- **The printed swap moves the vote history, for Alpenglow.** The hot swap in
+  phase 5 and in the final summary copies `vote_history-<staked-pubkey>.bin`
+  into the new box's ledger instead of the TowerBFT tower, puts the staked key
+  in as the authorized voter before the identity, and runs `set-identity`
+  without `--require-tower`. `set-identity` refuses without the vote history.
+  Step b waits until the latest `set-identity` line in the old node's log is
+  the switch away from the staked key, and until two sha256 readings of its
+  `vote_history-<staked-pubkey>.bin` 2 s apart agree; the file then goes
+  through `sudo -n` at both ends to a temporary name, is compared and moved
+  in. A new step d checks, through `sudo -n`, that the file in this ledger
+  changes within about 15 s and that the log, back to its latest
+  `set-identity` line, holds none of the three lines of a node that does not
+  vote. The swap says when `set-identity` refuses without the file: while the
+  vote account names that identity and has voted past the Alpenglow genesis.
+  `KEY-MODEL.md` quotes the refusal.
+- **A cold bring-up waits for the vote account's `lastVote` to settle.** Of
+  the steps DeePloy prints, only the cold bring-up passes
+  `--do-not-require-vote-history`, and only when the old validator is stopped,
+  with no process at all, and the finalized slot is past the vote account's
+  `lastVote`. Two readings of `lastVote` 30 s apart must agree first: under
+  Alpenglow `lastVote` comes from certificates in later blocks and still moves
+  after the old node has stopped.
+- **Metrics go to mainnet-beta by default.** `solana.service` sent the metrics
+  to the BAM community endpoint by default. Anza's cluster docs give the
+  mainnet-beta endpoint for Mainnet Beta, and Jito's BAM validator guide
+  recommends the same one. `METRICS_TARGET` in `deeploy.conf` (`mainnet-beta`
+  or `bam`) is the choice, and `export` carries it. `SOLANA_METRICS_CONFIG` in
+  the environment still overrides both. An existing box keeps its metrics
+  until `install --only 6` renders `solana.service` again; that render sends
+  them to mainnet-beta unless `METRICS_TARGET="bam"`. SFDP's metric-reporting
+  check used to count hours of `optimistic_slot.slot` in the mainnet-beta
+  database; under Alpenglow the validator no longer sends it, and the SFDP API
+  lists the exemption `metric-reporting-ignored` for epochs 1062 and 1063
+  (read 2026-10-22, for one validator).
+- **The validator reports its OS stats.** `validator.sh` no longer passes the
+  four `--no-os-*-stats-reporting` flags; network, memory, CPU and disk stats
+  go out with the rest of its metrics.
+- **The local snapshot age is a setting, default 10240 slots.** `validator.sh`
+  passed `--maximum-local-snapshot-age 4000`, below the incremental interval
+  of 5120 slots. On 2026-10-13 a restart found the cluster's next incremental
+  already 4882 slots ahead, refused its local snapshot as too old and went to
+  the network for one, and that download looped. The age is now
+  `MAX_LOCAL_SNAPSHOT_AGE` in `deeploy.conf`, default two incremental
+  intervals, and the render refuses a value at or below
+  `INCREMENTAL_SNAPSHOT_INTERVAL_SLOTS`. Too large, and a start can load a
+  snapshot so far behind that the missing slots must come in through repair.
+  On 2026-10-19 a restart 1960 slots behind loaded its snapshot and caught up
+  in about 9 minutes.
+- **DeePloy no longer sets a PoH core or pins a PoH thread.** After the
+  Alpenglow migration, jito-solana v4.3.2-jito (013a4306) does not start
+  PohService: the `solPohTickProd` thread logs "Post Alpenglow migration, not
+  starting PohService" and returns (`poh/src/poh_service.rs` 121-129), so the
+  pin at 155-165 is never reached. On the one box where this was measured, a
+  fresh install of 7b5d812 on 2026-10-23, there was no `solPohTickProd`
+  thread, the block creation loop's thread `solBlkCreatLoop`
+  (`core/src/block_creation_loop.rs` 107-108) ran unpinned on CPUs that were
+  not isolated, the isolated PoH core and its sibling sat idle,
+  `set_poh_affinity.sh` failed with exit status 1 every hour, so
+  `solana-poh-pin.service` stayed failed, and `verify` warned that the thread
+  was not found.
+  - Phase 2 isolates the XDP cores and their SMT siblings and nothing else:
+    the first `XDP_CORES_COUNT` physical-core primaries from CPU 1 up. CPU 0
+    is never an XDP core: with no `--poh-pinned-cpu-core` the build counts CPU
+    0 as the PoH core (`poh_service.rs` 43) and refuses an `--xdp-cpu-cores`
+    that includes it (`validator/src/commands/run/execute.rs` 1515-1532). With
+    no XDP cores nothing is isolated: GRUB keeps `amd_pstate=passive` and
+    `nvme_core.default_ps_max_latency_us=0`, `isolated_set` stays empty, and
+    the read-back and the reboot gate take the empty set. `POH_CORE` is no
+    longer a setting (prompt, state, config key, example); a `deeploy.conf`
+    that still has it gets one warning and the run goes on.
+  - Phase 6 renders no `--poh-pinned-cpu-core`, no `POH` block and no
+    `ExecStartPost`, and writes no `set_poh_affinity.sh`,
+    `wait_and_pin_poh.sh`, `solana-poh-pin.service` or `solana-poh-pin.timer`.
+    Phase 8 pins nothing. `verify` drops the PoH affinity and timer checks,
+    warns about a PoH-pin file or unit that an older DeePloy left, and checks
+    for the `solBlkCreatLoop` thread.
+  - Over an older install, re-running phase 2 replaces the old `isolcpus`,
+    `nohz_full`, `rcu_nocbs` and `irqaffinity` (the change takes effect at the
+    next planned reboot), and re-running phase 6 disables and stops the timer
+    and the service, removes the four files, one line each, and runs
+    `daemon-reload`. Phase 6 does not restart or reload `solana.service`: the
+    new `validator.sh` takes effect at the next planned restart, and a staked
+    node goes to its standby first.
+- **Alpenglow is active, and the texts say so.** `verify`'s VAT warning and
+  `OPERATING.md` no longer speak of the time before it; the tag
+  recommendation's reason is SFDP's requirement alone.
+
+### Added
+- **`verify` checks the vote account for Alpenglow.** It reads the vote
+  account from the public RPC and warns when the account does not exist, when
+  it has no BLS key (`blsPubkeyCompressed`), and when it holds less than its
+  rent-exempt minimum plus one epoch of the validator admission ticket (0.8
+  SOL). The rent is read from the RPC for the account's size. No answer from
+  the RPC is reported, not warned about.
+
+### Security
+- **The pinned tag must be at its pinned commit.** Right after the checkout, a
+  build of the pin refuses unless the tag checks out
+  9a9756848e20745ab5e720741fef6c81dacbf455, the commit DeePloy pinned it to: a
+  tag can be moved after it was pinned, a commit cannot. Any other tag is
+  built, and its commit is printed and recorded. Nothing else DeePloy
+  downloads is checked this way.
+
+### Docs & UX
+- **Run a swap over one ssh connection.** Phase 1 rate-limits SSH with `ufw
+  limit`, which refuses an address with 6 or more new connections in 30 s, and
+  a swap run as a chain of `ssh` and `scp` calls can reach that halfway.
+  `INSTALL.md` names the limit, `KEY-MODEL.md` item 6 gives the ControlMaster
+  recipe, and `FAILOVER.md` points there.
+- **README Status after the 0.1.0-rc10 upgrades and the second box.** It names
+  the two runs of the 0.1.0-rc10 `upgrade` on the first mainnet box, both
+  while the box was on its sync identity: on 2026-10-13 to 4.3.0-jito.1 with a
+  private overlay, and on 2026-10-19 to 4.3.2-jito with none; the install of
+  the second box on 2026-10-23 and the phases run on it again on 2026-10-24
+  and 2026-10-25; and what has not run on hardware. Status discloses three
+  things it did not before: on bnxt_en a failed AF_XDP check only warns, and
+  phase 8 starts the validator; a RAID data volume gets no
+  `RequiresMountsFor`, and its mounts are `nofail`; the printed hot swap and
+  cold bring-up have not been run as this version prints them. Two lines are
+  narrower: `upgrade` has not run on hardware on a node voting as the staked
+  identity (it said only that `upgrade` is beta), and the pinned jito-solana
+  tag is named as the one download that is checked. It no longer calls DeePloy
+  a release candidate, and its status badge says pre-1.0.
+
+### Known issues
+- **On bnxt_en the NIC's interrupts are not moved off the isolated XDP
+  cores.** Neither `isolcpus=…managed_irq` nor `irqaffinity=` moves the
+  driver's IRQs. On the one bnxt_en box measured, after the reboot of
+  2026-10-25 the NIC's 12 IRQs sat one-to-one on CPU 0-11 with one-CPU masks,
+  and the two on the XDP cores (CPU 1 and 2) stayed there. For mlx5 there is
+  an IRQ-affinity service and `verify` checks the IRQs; for bnxt_en there is
+  neither (`lib/nic.sh`, `lib/verify.sh` check mlx5_core only). On a node that
+  votes those two cores take NIC interrupts that the isolation was meant to
+  keep off them; what that costs was not measured (backlog IRQ-AFFINITY-BNXT,
+  0.1.2).
+- **A leader's first slot can be built without a reward certificate**
+  (agave#16258; its backport to v4.4, agave#16304, was still open on
+  2026-11-01 and is not in v4.4.0-jito). The leader then loses that slot's
+  inflation reward; the PR's author saw it on about 2 % of leaders' first
+  slots on mainnet. v4.3.2-jito.0 does the same: the request is sent after the
+  wait for the parent and read with a non-blocking `try_recv`
+  (`certs_requestor.rs` differs between the two tags, the behaviour read from
+  the code does not). The node logs `<identity> trying to receive cert failed,
+  channel is empty` when it happens.
+- **`verify` checks the vote account against rent plus 0.8 SOL; the node's own
+  check in v4.4.0-jito adds the vote state's `pending_delegator_rewards`.**
+  The node logs the result as `VAT Health Check`: a warning when the account
+  falls short of what it needs for the next epoch. `verify` reads neither that
+  line nor the pending amount, and does not say which boundary decides the
+  admission (backlog VAT-HEALTH-PENDING, 0.1.2).
+- **The recommendation note does not warn about 4.4.0 prereleases.** It
+  compares MAJOR.MINOR.PATCH only, so the 4.4.0 alpha, beta and rc.0 tags (the
+  repository has `v4.4.0-alpha.2-jito` to `v4.4.0-beta.1-jito` and
+  `v4.4.0-rc.0-jito`, all below SFDP's 4.4.0-rc.1) get no warning at the
+  build, the upgrade or the render. `INSTALL.md`, `UPGRADE.md` and
+  `deeploy.conf.example` say so (backlog RECOMMENDATION-PRERELEASE, 0.1.2).
+- **With XDP cores asked for, an offline CPU can be taken as one.** Phase 2
+  walks the CPU ids from 0 up to the CPU count, not the online list, so an
+  offline CPU among the lowest physical-core primaries can be taken as an XDP
+  core. Not seen on a real box: the one measured had all 48 CPUs online.
+  `tests/test_tuning.sh` pins the behaviour by name, with a fixture that has a
+  hole in the online list (backlog ISOLATION-OFFLINE-CPU, 0.1.2).
+- **A dry-run still prints some lines as if it had acted,** such as phase 3's
+  "XFS tuning written (…) and applied" and `upgrade --dry-run`'s "Upgraded to
+  …". Listed in 0.1.0-rc10, unchanged.
+- **The XDP huge pages are counted once, in phase 2,** from the ring sizes at
+  that time; rings changed later need a recount. One NUMA node is the only
+  layout measured. Listed in 0.1.0-rc10, unchanged.
+- **On a data RAID array kept as one volume, a `SOLANA_HOME` set outside
+  `/mnt/data` takes the ledger off the array.** Phase 3 mounts the array at
+  `/mnt/data`, then creates the ledger, accounts and snapshots under
+  `SOLANA_HOME`, with no question. `deeploy.conf.example` sets
+  `SOLANA_HOME="/root/solana"`, on `/`; with a data RAID array, leave it
+  unset. Listed in 0.1.0-rc10, unchanged.
+- **`dz-connect` reports multicast from the tunnel status, not from
+  delivery.** With both BGP sessions up and `edge-solana-shreds` in the
+  multicast groups, it prints "publishing shreds to edge-solana-shreds".
+  Whether shreds reach the group is not checked, and it was not measured.
+  Listed in 0.1.0-rc10, unchanged.
+
 ## [0.1.0-rc10] - 2026-10-11
 
 0.1.0-rc9 ran on one mainnet box on 2026-10-05: from its release tarball,

@@ -171,8 +171,8 @@ shellcheck -x deeploy.sh get-deeploy.sh run_tests.sh lib/*.sh tests/*.sh   # she
 ## Releases
 
 Tags are annotated and must match `DEEPLOY_VERSION` in `lib/common.sh` (CI
-enforces this). They are **not GPG-signed** during the release-candidate
-series: the published `SHA256SUMS` proves integrity, not provenance — see
+enforces this). They are **not GPG-signed**: the published `SHA256SUMS`
+proves integrity, not provenance — see
 "Verify what you downloaded" in the README. Signing (`git tag -s vX.Y.Z`) is a
 separate, later step; do not document it as done until it is.
 
