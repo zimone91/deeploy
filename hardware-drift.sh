@@ -15,26 +15,30 @@ set -uo pipefail
 # ---------------------------------------------------------------------------
 # THE ANCHOR. One place, one line of provenance, and it is not a guess.
 #
-# 1729f1e — "version: 0.1.0-rc9", 2026-10-05, the commit tagged v0.1.0-rc9.
+# 7b5d812 — "verify, constants: Alpenglow is active, so say so, not "until
+# then"", 2026-10-22. An archive of this commit installed a second mainnet box
+# from scratch on 2026-10-23, after Alpenglow became active (epoch 1064,
+# 2026-10-21): phases 0-8 (7 skipped: DoubleZero was not enabled) with the
+# reboot between 7 and 8, to catchup 0 on the throwaway identity, and verify
+# with the vote account's BLS key and VAT balance read from the chain. The box
+# has a bnxt_en NIC and did not vote then.
 #
-# Its release tarball, fetched and checked by get-deeploy.sh, ran on one
-# mainnet box with an mlx5 NIC on 2026-10-05: install --dry-run; install,
-# phases 0-8 with the reboot between 7 and 8, to catchup 0 on the throwaway
-# identity, with XDP retransmit on two cores in zero-copy mode; verify;
-# upgrade --dry-run; upgrade with a private overlay, which rebuilt and
-# restarted solana; verify again. The node ran on into 2026-10-06.
+# Those runs did not include dz-connect, export, import, upgrade in any mode,
+# the printed key swap, or anything that reads the staked key: it was not on
+# the box then. On 2026-10-24 and 2026-10-25 phases 1, 2 and 6 were run on it again
+# at 50e96cf and d0bd90f, then a reboot and phase 8; those two commits are in
+# the figure, so it overstates by them.
 #
-# Those runs did not include dz-connect, export, import, upgrade --rollback,
-# or anything that reads the staked key: it was not on the box then. The swap
-# was rehearsed with decoy keys only.
-#
-# The anchor before it, 676be33 (2026-06-15, the last commit before the F
-# series), was a lower bound: the June hardware round closed at a HEAD the
-# rewritten public history no longer carries.
+# The anchor before it was 1729f1e ("version: 0.1.0-rc9", 2026-10-05): its
+# release tarball ran on one mainnet box with an mlx5 NIC, install to catchup 0
+# on the throwaway identity, verify, and an upgrade with a private overlay.
+# Before that, 676be33 (2026-06-15, the last commit before the F series) was a
+# lower bound: the June hardware round closed at a HEAD the rewritten public
+# history no longer carries.
 #
 # When a later tree runs on the box, this is the one line to edit.
 # ---------------------------------------------------------------------------
-HW_ANCHOR="${HW_ANCHOR:-1729f1e}"
+HW_ANCHOR="${HW_ANCHOR:-7b5d812}"
 
 die() { printf 'hardware-drift: %s\n' "$*" >&2; exit "${2:-1}"; }
 
