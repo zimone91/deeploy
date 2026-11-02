@@ -110,7 +110,7 @@ DEEPLOY_MIN_JITO_TAG="v4.2.0-jito"
 # (common.sh): the floor's own comparison, against this tag. It reads MAJOR.MINOR.PATCH
 # only, so a 4.4.0 prerelease of any kind raises no note - the 4.4.0 alpha, beta and
 # rc.0 tags included, which are below SFDP's 4.4.0-rc.1 (backlog RECOMMENDATION-PRERELEASE,
-# v0.1.1). It is SFDP's requirement and says nothing of which tags run Alpenglow:
+# v0.1.2). It is SFDP's requirement and says nothing of which tags run Alpenglow:
 # votor, the migration code and the vote-history guard are already in the v4.2.0-jito tree.
 DEEPLOY_RECOMMENDED_JITO_TAG="v4.4.0-rc.1-jito"
 DEEPLOY_RECOMMENDED_JITO_WHY="SFDP requires Agave 4.4.0-rc.1 or newer from epoch 1073"
