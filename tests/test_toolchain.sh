@@ -213,6 +213,8 @@ OUT=$( ( git() { echo "git $*" >>"$GITLOG"; [[ "$*" == *"rev-parse HEAD"* ]] && 
 check "fetch: the checkout, then the commit check, then the submodules" \
       "$(lines_with FETCHED "$OUT")|$(awk '/ checkout tags\//{c=NR} / rev-parse HEAD/{r=NR} / submodule update/{s=NR} END{print (c && r && s && c < r && r < s) ? "in order" : "c=" c " r=" r " s=" s}' "$GITLOG")" "FETCHED rc=0|in order"
 state_clear jito_commit
+# README Status names this as the one download that is checked.
+check "README: the pinned tag is the one checked download" "$(grep -c 'The one exception is the pinned jito-solana tag' "$ROOT/README.md")" "1"
 
 echo "== overlay seam: no patch -> vanilla =="
 OVERLAY_DIR="$WORK/empty"; mkdir -p "$OVERLAY_DIR"

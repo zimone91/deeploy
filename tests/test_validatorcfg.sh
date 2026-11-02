@@ -344,6 +344,11 @@ check "R4: NOT the permanent-down =5"                        "$(grep -c 'StartLi
 # RequiresMountsFor must be ABSENT on root layout (no separate mounts to wait on).
 state_set disk_layout root; validatorcfg_resolve_config
 check "no RequiresMountsFor on root layout" "$(grep -c 'RequiresMountsFor' "$(_vcfg_render_solana_service >"$WORK/sv"; echo "$WORK/sv")")" "0"
+# None on a RAID data volume either, and README Status discloses that. If this
+# ever writes one, the README line goes with it.
+state_set disk_layout raid-volume; validatorcfg_resolve_config
+check "no RequiresMountsFor on a RAID volume (README discloses it)" "$(grep -c 'RequiresMountsFor' "$(_vcfg_render_solana_service >"$WORK/sv"; echo "$WORK/sv")")" "0"
+check "README: a RAID data volume gets no RequiresMountsFor" "$(grep -c 'its mounts (.RequiresMountsFor.) only for the two-disk' "$ROOT/README.md")" "1"
 state_set disk_layout two-nvme
 
 echo "== metrics: mainnet-beta unless BAM is chosen; the choice is recorded =="

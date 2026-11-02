@@ -151,27 +151,57 @@ DeePloy is a release candidate. The full cycle, from install through
 `catchup 0` to the key swap, was proven on two production boxes in June 2026.
 0.1.0-rc9 ran on one mainnet box on 2026-10-05, from install to `catchup 0`
 on the throwaway identity, with `verify` and an `upgrade` that applied a
-private overlay; on 2026-10-06 its staked key was swapped in by hand, and the
-box has run as that validator since. Nothing changed after 0.1.0-rc9 has been
-executed on hardware, the revision you are reading included.
+private overlay; on 2026-10-06 its staked key was swapped in by hand. On that
+box the `upgrade` of 0.1.0-rc10 then ran twice, each time while the box was on
+its sync identity and the staked key voted on another node: on 2026-10-13 to
+4.3.0-jito.1 with a private overlay, and on 2026-10-19 to 4.3.2-jito with none.
+
+Mainnet-beta has run Alpenglow since epoch 1064 (2026-10-21). On 2026-10-23
+revision 7b5d812 of this code installed a second mainnet box from scratch:
+phases 0 to 8 (0 to 6 one at a time, 7 skipped: DoubleZero was not enabled)
+with the reboot between 7 and 8, `catchup 0` on the throwaway identity, and
+`verify` with the vote account's BLS key and VAT balance read from the chain.
+That box did not vote then. On 2026-10-24 and 2026-10-25 phases 1, 2 and 6 were
+run on it again at later revisions, then a reboot and phase 8. Nothing after
+those revisions has been executed on hardware, the revision you are reading
+included: the stored commission as the default of a phase 6 re-run, the
+DoubleZero multicast flag as DeePloy renders it (the same form, written by
+hand, has run on a mainnet node), `jq` in phase 4 and the pin. Of the changes
+before them, the needrestart deferral itself (the file was written on the box,
+no package was upgraded there), the preflight's online-CPU count and the
+warning for a leftover `POH_CORE` did not run there either. The pinned
+jito-solana 4.4.0-jito has run on two mainnet nodes since 2026-10-30, built
+there by the operator from the tag; nobody has built it with DeePloy.
 
 - Agave 4.2 inverted the AF_XDP default, so the generated `validator.sh`
   changed on a hardware-proven path. The new form ran on an mlx5 box with
-  zero-copy on 2026-10-05. On bnxt_en, which has no zero-copy, metal has not
-  seen it.
+  zero-copy on 2026-10-05. On bnxt_en, which has no zero-copy, it ran from
+  2026-10-23 on a box that did not vote then; read on 2026-10-24, the validator
+  held two AF_XDP sockets.
+- On bnxt_en, a failed AF_XDP check prints "Do not start the validator." and
+  the install goes on: phase 8 starts the validator anyway.
 - DeePloy sets no PoH core and pins no PoH thread: after the Alpenglow
   migration, jito-solana 4.4.0-rc.1-jito does not start PohService
   (`poh/src/poh_service.rs` 121-129), so there is nothing to pin. Phase 2
   isolates the XDP cores and their SMT siblings only. Over an older install,
   re-running phase 2 strips the old PoH core from GRUB (it takes effect at the
   next reboot) and re-running phase 6 removes the `solana-poh-pin` units.
-- `upgrade` is beta. Tests exercise it; a real client upgrade on a staked box
-  has not.
+- With the data on one RAID volume, `solana.service` does not wait for that
+  volume: the unit names its mounts (`RequiresMountsFor`) only for the two-disk
+  layout, and data mounts are `nofail`. A boot where the volume does not come
+  up still starts `solana.service`.
+- The hot swap and the cold bring-up that DeePloy prints follow the jito-solana
+  code under Alpenglow and are tested, not executed: no box has run them as
+  this version prints them.
+- `upgrade` has run on hardware only on a node that was not voting as the
+  staked identity (above). On one that is, it asks for a typed `yes` first;
+  that path has not run on hardware.
 - `dz-connect` hands your keypair path to `doublezero-solana`, which comes from
   an apt repository and is not pinned here.
-- The build downloads rustup-init, the anza installer, jito-solana at a mutable
-  tag and a clone of the XDP helper, and runs all of it as root without checking
-  a checksum or a signature.
+- The build downloads rustup-init, the anza installer, jito-solana and a clone
+  of the XDP helper, and runs all of it as root without checking a checksum or
+  a signature. The one exception is the pinned jito-solana tag, which must check
+  out the commit DeePloy pinned it to; any other tag is built as it is.
 - Disk eligibility is checked against the layouts this has run on. Read the
   table it prints before you type `yes`.
 - You are responsible for your keys, your stake, and your slots. No warranty.

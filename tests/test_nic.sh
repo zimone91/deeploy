@@ -192,6 +192,17 @@ WOUT=$( export CARGO_HOME="$WORK/nocargo_at_all" PATH="/usr/bin:/bin" XDP_COMPAT
 check "absent cargo -> returns 1 (do-not-start)"  "$(grep -c 'rc=1' <<<"$WOUT")" "1"
 check "absent cargo -> warns 'cargo not found'"   "$(grep -c 'cargo not found' <<<"$WOUT")" "1"
 
+echo "== README Status: a failed bnxt XDP check only warns =="
+# nic_bnxt_setup goes on after a failed check ("Proceeding, but XDP is
+# unverified"), and phase 8 starts the validator; the README says so. Here the
+# check fails and the tuning script is logged, not run.
+BOUT=$( nic_bnxt_xdp_test() { return 1; }
+        bash() { echo "bash $*" >>"$CALLS"; }
+        NIC_TUNING_SCRIPT="$WORK/bnxt-fail.sh" NIC_TUNING_SERVICE="$WORK/bnxt-fail.service"
+        nic_bnxt_setup 2>&1; echo "rc=$?" )
+check "failed bnxt XDP check -> setup returns 0 and warns" "$(grep -c '^rc=0$' <<<"$BOUT")|$(grep -c 'Proceeding, but XDP is unverified' <<<"$BOUT")" "1|1"
+check "README: a failed bnxt XDP check only warns" "$(grep -c 'On bnxt_en, a failed AF_XDP check prints "Do not start the validator." and' "$ROOT/README.md")" "1"
+
 echo ""
 echo "==================================="
 printf 'RESULT: %d passed, %d failed\n' "$PASS" "$FAIL"

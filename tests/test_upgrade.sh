@@ -143,6 +143,11 @@ reset_case; rpc_answers "$STAKED_PK"; GATE_RC=0; STAKED_RESTART=0
 upgrade_identity_guard >/dev/null 2>&1; GRC=$?
 check "RPC = another pubkey, confirmed -> proceed" "$GRC" "0"
 check "... and STAKED_RESTART is flagged"          "$STAKED_RESTART" "1"
+# README Status: what of this ran on hardware. The sync-identity path ran twice
+# (2026-10-13, 2026-10-19); the staked one, behind its typed yes, has not.
+check "README: the rc10 upgrades on hardware are named" "$(grep -c 'upgrade. of 0.1.0-rc10 then ran twice' "$ROOT/README.md")" "1"
+check "README: the staked-identity path is named as not run" "$(grep -c 'that path has not run on hardware' "$ROOT/README.md")" "1"
+check "README: no 'Nothing changed after 0.1.0-rc9'"   "$(grep -c 'Nothing changed after 0.1.0-rc9' "$ROOT/README.md")" "0"
 
 reset_case; rpc_answers DOWN
 ( upgrade_identity_guard ) >/dev/null 2>&1; GRC=$?
