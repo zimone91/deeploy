@@ -114,12 +114,12 @@ systemctl() {
 }
 _fd_tcp() { echo "$1" >>"$WORK/tcp"; [[ "$(is NET)" == yes ]]; }
 _fd_xdp_mode() { echo "$XDP"; }
-fd_unit_procs() { if [[ "$(is SVC)" == active ]]; then echo 4242; fi; }
+fd_unit_procs() { if [[ "$(is SVC)" == active || "$LEFT" == yes ]]; then echo 4242; fi; }
 sleep() { echo "$1" >>"$WORK/slept"; set_to CLOCK $(( $(is CLOCK) + ${1%.*} )); }
 date() { if [[ "$*" == +%s ]]; then is CLOCK; else command date "$@"; fi; }
 journalctl() { printf 'NOTICE  12-11 01:00:00 something\n\033[31mERR\033[0m     12-11 01:00:01 on %s: it broke\n' "$(uname -n)"; }
 node8() { box mlx5_core; : >"$CMDS"; : >"$WORK/tcp"; : >"$WORK/slept"; set_to SVC inactive; set_to TIMER inactive; set_to ENABLED no; set_to NET yes; set_to CLOCK 1000
-          XDP=1 START=works ARM=works TIMER_STAYS=no; }
+          XDP=1 START=works ARM=works TIMER_STAYS=no LEFT=no; }
 start() { ( fd_start_service ) >"$WORK/out" 2>&1; printf '%s|svc %s|timer %s|enabled %s|first %s' "$?" "$(is SVC)" "$(is TIMER)" "$(is ENABLED)" "$(state_get fd_first_start -)"; }
 
 echo "== the network check =="
@@ -152,6 +152,7 @@ node8; ( DRY_RUN=1 _STATE_SHADOW=""; fd_start_service ) >"$WORK/out" 2>&1; check
 
 echo "== a later start =="
 node8; state_set fd_first_start ok; check "a plain start, enabled, no reboot armed" "$(start)|$(grep -c 'systemd-run' "$CMDS")" "0|svc active|timer inactive|enabled yes|first ok|0"
+for f in ok armed; do node8; LEFT=yes; state_set fd_first_start $f; check "not running, but a process of it is left ($f) -> refused" "$(start)|$(said 'still has processes')|$(cat "$CMDS")" "1|svc inactive|timer inactive|enabled no|first $f|1|"; done
 node8; state_set fd_first_start ok; set_to SVC active; check "it runs -> left alone" "$(start)|$(cat "$CMDS")" "0|svc active|timer inactive|enabled no|first ok|"
 
 echo "== the kind of XDP program =="

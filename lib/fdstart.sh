@@ -174,19 +174,21 @@ fd_first_start_done() {
     ok "FireBAM runs and the network works: the reboot is called off, and solana.service starts at boot from now on"
 }
 
-# Stopped means no process left in the unit's cgroup. Firedancer has some fifty
-# processes, named after its tiles, and one can outlive the others.
+# Stopped means no process left in the unit's cgroup: Firedancer has some fifty, and one
+# can outlive the others. A new FireBAM is not started beside it.
 fd_unit_procs() { cat "${FD_CGROUP:-/sys/fs/cgroup/system.slice/solana.service}/cgroup.procs" 2>/dev/null || true; }
 
 fd_start_service() {
     local first; first=$(state_get fd_first_start "")
-    if systemctl is-active --quiet solana.service 2>/dev/null && [[ -n "$(fd_unit_procs)" ]]; then
+    if systemctl is-active --quiet solana.service 2>/dev/null; then
         ok "FireBAM is running already: it is not restarted"
         if [[ "$first" == armed ]]; then          # a first start whose run was cut off before it could look
             local why; why=$(_fd_first_start_problem)
             [[ -z "$why" ]] || fail "The first start of FireBAM did not go well: ${why}. The box reboots by itself, and FireBAM stays down after that."
             fd_first_start_done
         fi
+    elif [[ -n "$(fd_unit_procs)" ]]; then
+        fail "FireBAM is not started: solana.service is not running, but it still has processes. Wait a minute and run this again. If they are still there, reboot the box."
     elif [[ "$first" == ok ]]; then
         step "Starting FireBAM"
         run systemctl daemon-reload
