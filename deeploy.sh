@@ -39,6 +39,11 @@ _phase_is_interactive() { [[ "$1" -lt 8 ]]; }
 
 run_phase() {
     local n=$1
+    # A FireBAM box goes by what phase 0 recorded. And a box where a phase is done
+    # and no client recorded is taken for an Agave one (deeploy_client_check).
+    if [[ "$n" != 0 ]] && client_is_fd && [[ -z "$(state_get client "")" ]]; then
+        fail "Refusing: phase ${n} of a FireBAM install goes by what phase 0 records, and phase 0 has not passed on this box. Run phase 0 first: ${DEEPLOY_SELF} install --only 0"
+    fi
     phase_begin "$n" "$(phase_name "$n")"
     # Phase 3 erases disks and phase 4 builds the tag: while that build is still
     # ahead, the tag is checked first. Kept out of the case below, whose

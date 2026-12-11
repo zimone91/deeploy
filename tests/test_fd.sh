@@ -107,6 +107,33 @@ fresh; state_set fd_bin /opt/firebam/v26.11.3/bin/firedancer
 check "one that it has installed: install goes on"   "$(CLIENT=firebam foreign install)" "0|1"
 fresh; proc ""; check "none runs: install goes on"   "$(CLIENT=firebam foreign install)" "0|1"
 
+echo "== no phase of a FireBAM install before phase 0 =="
+# <CLIENT, or - for none> <the phase of --only, or ""> -> "rc|the phase functions that ran"
+phases() {
+    local f
+    : >"$WORK/ran"
+    (
+        require_root() { :; }; _install_reboot_boundary() { :; }
+        for f in preflight_run base_run tuning_run toolchain_check_tag disk_run toolchain_build keys_run validatorcfg_run nic_run start_run; do eval "$f() { echo $f >>\"\$WORK/ran\"; }"; done
+        unset CLIENT; [[ "$1" == - ]] || CLIENT=$1
+        ONLY_PHASE=$2 FORCE=0 POST_REBOOT=0
+        install_run
+    ) >"$WORK/out" 2>&1
+    printf '%s|%s' "$?" "$(tr '\n' ' ' <"$WORK/ran")"
+}
+for p in 1 2 3 4 5 6 7 8; do
+    fresh
+    check "phase $p alone, and phase 0 never ran -> refused" "$(phases firebam "$p")|$(grep -c 'Run phase 0 first: .* install --only 0$' "$WORK/out")|$(is_phase_done "$p" && echo marked)" "1||1|"
+    check "  the next run does not take the box for an Agave one" "$(client_check firebam)" "0|"
+done
+fresh; check "a dry run of one -> refused"           "$(DRY_RUN=1 phases firebam 4)" "1|"
+fresh; check "a whole install whose phase 0 left no record stops after it" "$(phases firebam "")" "1|preflight_run "
+fresh; check "phase 0 alone goes on"                 "$(phases firebam 0)" "0|preflight_run "
+n=0; for p in 1 2 3 4 5 6 7 8; do fresh; state_set client firebam; if [[ "$(phases - "$p")" == "0|"* ]] && is_phase_done "$p"; then n=$((n + 1)); fi; done
+check "with the record of phase 0 each goes on"      "$n" "8"
+n=0; for c in - jito; do for p in 0 1 2 3 4 5 6 7 8; do fresh; if [[ "$(phases "$c" "$p")" == "0|"* ]] && is_phase_done "$p"; then n=$((n + 1)); fi; done; done
+check "an Agave install: each goes on without one"   "$n" "18"
+
 echo "== what a FireBAM box does not do in this version =="
 refused() { ( "$@" ) >"$WORK/out" 2>&1; printf '%s|%s|%s' "$?" "$(grep -c "$WHAT" "$WORK/out")" "$(grep -c ACTED "$WORK/out")"; }
 fresh; state_set client firebam
