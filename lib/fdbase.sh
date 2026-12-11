@@ -141,4 +141,6 @@ fd_keys_run() {
     keys_validate
     is_dry_run || state_set sync_pubkey "$(_keys_pubkey "$SYNC_IDENTITY")"
     if declare -F dz_keypair_check_soft >/dev/null 2>&1; then dz_keypair_check_soft; fi
+    step "The staked key"
+    fd_print_key_move
 }

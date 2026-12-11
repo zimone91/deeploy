@@ -122,7 +122,7 @@ _pf_check_self_executable() {
 PF_REQUIRED_TOOLS=(
     apt-get bash blkdiscard getcap install ln mdadm mkdir mkfs.xfs
     mount mv rm setcap swapoff systemctl
-    update-grub useradd
+    systemd-run update-grub useradd
 )
 
 # The second subtraction, written down because CI needs it too: commands a later

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Self-contained tests for lib/fdstart.sh (CLIENT=firebam: the gate after the
-# reboot): no root, no such hardware. Every probe is a mock or a fixture.
+# reboot, the first start, the wait): no root, no such hardware, no systemd. Every
+# probe is a mock or a fixture.
 #
 # The mocks shadow real commands and are called indirectly.
 # shellcheck disable=SC2329,SC2034
@@ -86,6 +87,117 @@ box mlx5_core; check "where the install asks, a FireBAM box gets this gate" "$( 
 box mlx5_core; state_set client jito; ISOLATED=""; ( _install_verify_isolation ) >"$WORK/out" 2>&1
 check "an Agave box has its own check" "$?|$(said 'CPU isolation NOT applied')|$(said 'FireBAM')" "1|1|0"
 box mlx5_core; ISOLATED=""; ( DRY_RUN=1; fd_reboot_gate ) >"$WORK/out" 2>&1; check "a dry run reads nothing" "$?" "0"
+
+# --- phase 8: a small stand-in for systemd and the network. What the install does to them is applied, so the cases read the
+# outcome: SVC and TIMER (active|inactive), ENABLED (yes|no) are files.
+set_to() { printf '%s' "$2" >"$WORK/$1"; }
+is() { cat "$WORK/$1" 2>/dev/null; }
+CMDS="$WORK/cmds"
+run() {
+    printf '%s\n' "$*" >>"$CMDS"
+    case "$*" in
+        "systemctl start solana.service") [[ "$START" == fails ]] && return 1; set_to SVC active; [[ "$START" == cuts ]] && set_to NET no; return 0 ;;
+        "systemctl stop deeploy-fd-deadman.timer") [[ "$TIMER_STAYS" == yes ]] || set_to TIMER inactive ;;
+        systemd-run*) case "$ARM" in fails) return 1 ;; silent) ;; *) set_to TIMER active ;; esac ;;
+        "systemctl enable solana.service")  set_to ENABLED yes ;;
+        "systemctl disable solana.service") set_to ENABLED no ;;
+    esac
+    return 0
+}
+systemctl() {
+    case "$*" in
+        "is-active --quiet solana.service")  [[ "$(is SVC)" == active ]] ;;
+        "is-enabled --quiet solana.service") [[ "$(is ENABLED)" == yes ]] ;;
+        "show -p ActiveState --value deeploy-fd-deadman.timer") is TIMER ;;
+        *) echo "unexpected: systemctl $*" >>"$CMDS"; return 1 ;;
+    esac
+}
+_fd_tcp() { echo "$1" >>"$WORK/tcp"; [[ "$(is NET)" == yes ]]; }
+_fd_xdp_mode() { echo "$XDP"; }
+fd_unit_procs() { if [[ "$(is SVC)" == active ]]; then echo 4242; fi; }
+sleep() { echo "$1" >>"$WORK/slept"; set_to CLOCK $(( $(is CLOCK) + ${1%.*} )); }
+date() { if [[ "$*" == +%s ]]; then is CLOCK; else command date "$@"; fi; }
+journalctl() { printf 'NOTICE  12-11 01:00:00 something\n\033[31mERR\033[0m     12-11 01:00:01 on %s: it broke\n' "$(uname -n)"; }
+node8() { box mlx5_core; : >"$CMDS"; : >"$WORK/tcp"; : >"$WORK/slept"; set_to SVC inactive; set_to TIMER inactive; set_to ENABLED no; set_to NET yes; set_to CLOCK 1000
+          XDP=1 START=works ARM=works TIMER_STAYS=no; }
+start() { ( fd_start_service ) >"$WORK/out" 2>&1; printf '%s|svc %s|timer %s|enabled %s|first %s' "$?" "$(is SVC)" "$(is TIMER)" "$(is ENABLED)" "$(state_get fd_first_start -)"; }
+
+echo "== the network check =="
+node8; fd_net_works; check "one answers in each of three rounds, 5 s apart" "$?|$(tr '\n' ' ' <"$WORK/tcp")|$(tr '\n' ' ' <"$WORK/slept")" "0|1.1.1.1 1.1.1.1 1.1.1.1 |5 5 "
+node8; set_to NET no; fd_net_works; check "none answers -> no, after the first round" "$?|$(tr '\n' ' ' <"$WORK/tcp")" "1|1.1.1.1 8.8.8.8 9.9.9.9 "
+node8; n=0; _fd_tcp() { echo "$1" >>"$WORK/tcp"; [[ "$1" == 9.9.9.9 ]]; }; fd_net_works; check "only the third answers -> yes" "$?" "0"
+_fd_tcp() { echo "$1" >>"$WORK/tcp"; (( $(grep -c . "$WORK/tcp") < 3 )); }; node8; fd_net_works; check "it stops answering in the third round -> no" "$?" "1"
+_fd_tcp() { echo "$1" >>"$WORK/tcp"; [[ "$(is NET)" == yes ]]; }
+
+echo "== the first start =="
+node8; check "it goes well: enabled, the reboot called off"  "$(start)" "0|svc active|timer inactive|enabled yes|first ok"
+check "  in this order" "$(grep -E '^(systemd-run|systemctl (start|stop|enable) )' "$CMDS" | sed 's/^systemd-run.*/armed/' | tr '\n' ';')" \
+    "systemctl stop deeploy-fd-deadman.timer;armed;systemctl start solana.service;systemctl stop deeploy-fd-deadman.timer;systemctl enable solana.service;"
+check "  the reboot that was armed"                          "$(grep '^systemd-run' "$CMDS")" "systemd-run --unit=deeploy-fd-deadman --on-active=10min --timer-property=AccuracySec=1s /usr/bin/systemctl reboot"
+node8; set_to ENABLED yes; XDP=""; start >/dev/null; check "a unit that was enabled is not, until it has gone well" "$(is ENABLED)" "no"
+node8; set_to NET no; check "no network before it -> refused, nothing armed or started" "$(start)|$(said 'Nothing was started')|$(grep -c 'systemd-run\|start solana' "$CMDS")" "1|svc inactive|timer inactive|enabled no|first -|1|0"
+node8; ARM=fails;  check "the reboot cannot be armed -> refused"       "$(start)|$(said 'could not be armed')" "1|svc inactive|timer inactive|enabled no|first -|1"
+node8; ARM=silent; check "  nor is it there after the command -> refused" "$(start)|$(said 'could not be armed')" "1|svc inactive|timer inactive|enabled no|first -|1"
+node8; START=fails; check "it does not start -> the reboot stays armed"   "$(start)|$(said 'it did not start')" "1|svc inactive|timer active|enabled no|first armed|1"
+check "  its journal is printed, without colors and the host's name"   "$(said '^    ERR     12-11 01:00:01 on <host>: it broke$')|$(grep -c "$(uname -n)" "$WORK/out")" "1|0"
+node8; START=cuts; check "it cuts the network -> the reboot stays armed"  "$(start)|$(said 'the network does not work any more')" "1|svc active|timer active|enabled no|first armed|1"
+node8; XDP="";     check "XDP does not appear -> the reboot stays armed"  "$(start)|$(said 'XDP did not appear on enp1s0 within 120 s')" "1|svc active|timer active|enabled no|first armed|1"
+node8; TIMER_STAYS=yes; check "the reboot cannot be called off -> it says so, and nothing starts at boot" "$(start)|$(said 'could not be called off')" "1|svc active|timer active|enabled no|first armed|1"
+node8; state_set fd_first_start armed; check "once more after a bad one -> it warns, and tries" "$(start)|$(said 'did not end well')" "0|svc active|timer inactive|enabled yes|first ok|1"
+node8; set_to SVC active; set_to TIMER active; state_set fd_first_start armed
+check "it runs, but the run that started it was cut off: good -> called off, enabled, not restarted" "$(start)|$(grep -c 'start solana' "$CMDS")" "0|svc active|timer inactive|enabled yes|first ok|0"
+node8; set_to SVC active; set_to TIMER active; set_to NET no; state_set fd_first_start armed
+check "  the same, and the network is gone -> the reboot stays armed" "$(start)" "1|svc active|timer active|enabled no|first armed"
+node8; ( DRY_RUN=1 _STATE_SHADOW=""; fd_start_service ) >"$WORK/out" 2>&1; check "a dry run starts nothing" "$?|$(cat "$CMDS")|$(state_get fd_first_start -)" "0||-"
+
+echo "== a later start =="
+node8; state_set fd_first_start ok; check "a plain start, enabled, no reboot armed" "$(start)|$(grep -c 'systemd-run' "$CMDS")" "0|svc active|timer inactive|enabled yes|first ok|0"
+node8; state_set fd_first_start ok; set_to SVC active; check "it runs -> left alone" "$(start)|$(cat "$CMDS")" "0|svc active|timer inactive|enabled no|first ok|"
+
+echo "== the kind of XDP program =="
+unset -f _fd_xdp_mode
+# shellcheck disable=SC1090  # the functions the cases above stood in for, again
+eval "$(sed -n '/^_fd_xdp_mode()/p' "$ROOT/lib/fdstart.sh")"
+ip() { [[ "$*" == "-d -j link show enp1s0" ]] && printf '%s\n' "$LINK"; }
+LINK='[{"ifindex":2,"ifname":"enp1s0","mtu":1500,"xdp":{"mode":1,"prog":{"id":42,"jited":1}},"operstate":"UP"}]'; check "in the driver: 1" "$(_fd_xdp_mode enp1s0)" "1"
+LINK='[{"ifindex":2,"ifname":"enp1s0","mtu":1500,"xdp":{"mode":2,"prog":{"id":42}},"operstate":"UP"}]';           check "in the kernel: 2" "$(_fd_xdp_mode enp1s0)" "2"
+LINK='[{"ifindex":2,"ifname":"enp1s0","mtu":1500,"operstate":"UP"}]';                                              check "none: nothing"    "$(_fd_xdp_mode enp1s0)" ""
+
+echo "== until it has caught up =="
+# LAGS: what each reading finds, one word each; the last one stays. "-" is no answer.
+fd_lag_read() { local -a w; read -r -a w <<<"$LAGS"; local n; n=$(is READS); set_to READS $((n + 1)); (( n < ${#w[@]} )) || n=$((${#w[@]} - 1)); _FD_LAG=${w[n]}; [[ "$_FD_LAG" != - ]] || _FD_LAG=""; _FD_LAG_SAYS="lag ${w[n]}"; }
+wait8() { node8; set_to SVC active; set_to READS 0; LAGS=$1; ( CATCHUP_INTERVAL=15 FD_CATCHUP_TIMEOUT=600; fd_wait_catchup ) >"$WORK/out" 2>&1; printf '%s after %s s' "$?" "$(( $(is CLOCK) - 1000 ))"; }
+check "within 50 slots twice, a minute apart -> caught up"   "$(wait8 '9000 50 10 5 1 0')" "0 after 75 s"
+check "51 slots behind does not count"                       "$(wait8 '51')|$(said 'has not caught up in 600 s')" "1 after 615 s|1"
+check "it falls back in between -> the minute starts again"  "$(wait8 '10 10 200 10')" "0 after 105 s"
+check "no answer in between -> the same"                     "$(wait8 '10 10 - 10')" "0 after 105 s"
+check "ahead of the cluster's RPC counts"                    "$(wait8 '-3')" "0 after 60 s"
+check "never an answer -> it gives up"                       "$(wait8 '-')" "1 after 615 s"
+node8; set_to READS 0; LAGS=0; ( fd_wait_catchup ) >"$WORK/out" 2>&1; check "FireBAM is not running -> it does not wait" "$?|$(said 'not active')" "1|1"
+
+echo "== the key move is printed, and no more =="
+swap() { node8; state_set fd_base /mnt/ledger/firedancer; state_set vote_account_pubkey Vote111111111111111111111111111111111111111; fd_print_swap_steps "$@"; }
+OUT=$(swap /root/solana/mainnet-validator-keypair.json)
+BIN=/opt/firebam/v26.11.3/bin/firedancer CFG=/opt/firebam/v26.11.3/config.toml
+check "with the vote history, the binary and the config of the running unit" "$(grep -c "^ *$BIN set-identity /root/solana/mainnet-validator-keypair.json --vote-history-file /root/vote_history-staked.bin --config $CFG\$" <<<"$OUT")" "1"
+check "every command of FireBAM has its full path and its config" "$(grep -E '(^|[ /])firedancer ' <<<"$OUT" | grep -vE '<its firedancer>|runs Firedancer' | grep -cvE "$BIN .* --config $CFG")" "0"
+check "the old validator first"                                   "$(grep -n 'set-identity' <<<"$OUT" | head -1 | grep -c 'old-unstaked-keypair')" "1"
+OFF=$(swap)
+check "offbox: the key is read from standard input, and no command carries it" "$(grep -c "set-identity - --vote-history-file" <<<"$OFF")|$(grep -cE '< *[a-z]*\.json|mainnet-validator-keypair' <<<"$OFF")" "1|0"
+check "the vote history is never left out"                        "$(grep -c 'do-not-require' <<<"$OUT$OFF")" "0"
+keymove() { node8; [[ -z "$1" ]] || state_set staked_key_mode "$1"; state_set staked_keypair /k.json; fd_print_key_move 2>&1; }
+check "file mode: where the key goes, and the move with it"       "$(keymove file | grep -cE 'Place the staked keypair at:  /k.json|set-identity /k.json ')" "2"
+check "offbox mode: no path of a key"                             "$(keymove offbox | grep -cE '/k.json|Place the staked keypair')|$(keymove offbox | grep -c 'set-identity - ')" "0|1"
+
+echo "== phase 8 as a whole =="
+phase8() { node8; ( CLIENT=firebam; for f in fd_reboot_gate start_precheck_disk fd_start_service; do eval "$f() { echo $f; }"; done
+    eval "fd_wait_catchup() { echo fd_wait_catchup; return $1; }; fd_verify_run() { echo fd_verify_run; return $2; }"
+    fd_print_summary() { echo "summary $*"; }; start_run ) >"$WORK/out" 2>&1; printf '%s: %s' "$?" "$(tr '\n' ' ' <"$WORK/out")"; }
+check "all well"                          "$(phase8 0 0)" "0: fd_reboot_gate start_precheck_disk fd_start_service fd_wait_catchup fd_verify_run summary 0 0 "
+check "it does not catch up -> not done"  "$(phase8 1 0)" "1: fd_reboot_gate start_precheck_disk fd_start_service fd_wait_catchup fd_verify_run summary 1 0 "
+check "the verification finds something -> done, and said" "$(phase8 0 1)" "0: fd_reboot_gate start_precheck_disk fd_start_service fd_wait_catchup fd_verify_run summary 0 1 "
+node8; state_set staked_keypair /k.json; ( fd_print_summary 1 0 ) >"$WORK/out" 2>&1; check "not caught up -> no key move is printed" "$(said 'DO NOT move the staked key')|$(said 'set-identity')" "1|0"
+( fd_print_summary 0 1 ) >"$WORK/out" 2>&1; check "caught up -> it is, with the verification's finding" "$(said 'set-identity /k.json')|$(said 'The verification found something')" "1|1"
 
 echo ""
 echo "==================================="

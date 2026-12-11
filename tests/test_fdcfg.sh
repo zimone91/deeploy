@@ -175,9 +175,9 @@ before6 ice; check "the config, its check, the memory, the unit, its guard, then
 echo "== phase 5 of a FireBAM box =="
 before6 ice
 ( for f in keys_resolve_config keys_config_cli keys_generate keys_validate dz_keypair_check_soft; do eval "$f() { echo $f; }"; done
-  SYNC_IDENTITY=/x; _keys_pubkey() { [[ "$1" == /x ]] && echo PUB; }; keys_print_manual() { echo AGAVE-SWAP; }
+  fd_print_key_move() { echo FD-KEY-MOVE; }; SYNC_IDENTITY=/x; _keys_pubkey() { [[ "$1" == /x ]] && echo PUB; }; keys_print_manual() { echo AGAVE-SWAP; }
   keys_run ) >"$WORK/out" 2>&1
-check "the Agave path's steps, without its swap"    "$(tr '\n' ' ' <"$WORK/out")" "keys_resolve_config keys_config_cli keys_generate keys_validate dz_keypair_check_soft "
+check "the Agave path's steps, and FireBAM's key move in place of its own" "$(grep -oE '^[a-zA-Z_-]+$' "$WORK/out" | tr '\n' ' ')" "keys_resolve_config keys_config_cli keys_generate keys_validate dz_keypair_check_soft FD-KEY-MOVE "
 check "the sync identity's pubkey is recorded"      "$(state_get sync_pubkey -)" "PUB"
 
 echo ""
