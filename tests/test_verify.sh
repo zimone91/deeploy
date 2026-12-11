@@ -354,8 +354,12 @@ unset -f curl
 echo "== R10-8: BAM connection attempts in the window of solana.log =="
 # Lines in the rc9 box's format (jito c21f9074, the sites read again at d545d8c2:
 # core/src/bam_manager.rs 187, 199-203, 210, 222; core/src/bam_connection.rs 204
-# at d545d8c2, 202 at 7037b4f4, 199 as cited for c21f9074). Times and pubkey are
-# synthetic. bl <date-time> <kind> [elapsed] [max allowed] prints one line.
+# at d545d8c2, 202 at 7037b4f4, 199 as cited for c21f9074), and, the kinds whose
+# name ends in 5, in the form of 3b99039a = v4.5.0-jito (bam_manager.rs 281, 313,
+# 325, 333-336, 380-383, and the datapoint of 58-69; composed from that code, not
+# taken from a log). Times, url and pubkey are synthetic.
+# bl <date-time> <kind> [elapsed] [max allowed] prints one line, or for ls5 and ce5,
+# a whole refused attempt of 4.5, the three it logs.
 mkdir -p "$WORK/bamhome"; state_set solana_home "$WORK/bamhome"; state_set mev_mode bam
 BLOG="$WORK/bamhome/solana.log"
 bl() {
@@ -368,6 +372,15 @@ bl() {
         lost)  echo "$t WARN  solana_core::bam_manager] BAM connection unhealthy" ;;
         ce)    echo "$t ERROR solana_core::bam_connection] Failed to receive message from inbound stream: Status { code: PermissionDenied, message: \"Challenge expired (elapsed since creation: $3, max allowed: ${4:-30ms}). Check latency from bam node to validator\", source: None }" ;;
         ls)    echo "$t ERROR solana_core::bam_connection] Failed to receive message from inbound stream: Status { code: PermissionDenied, message: \"Validator is not on the leader schedule: Sync1111111111111111111111111111111111111111\", source: None }" ;;
+        est5)  echo "$t INFO  solana_core::bam_manager] BAM connection established to http://bam.example.invalid:50055" ;;
+        lost5) echo "$t WARN  solana_core::bam_manager] BAM connection to http://bam.example.invalid:50055 unhealthy, disconnecting" ;;
+        fee)   echo "$t ERROR solana_core::bam_manager] BAM initial builder config could not publish a fee snapshot; falling back to Block Engine" ;;
+        nh5)   echo "$t WARN  solana_core::bam_manager] BAM connection to http://bam.example.invalid:50055 failed: ${3:-no heartbeat or builder config after 6s}; will retry" ;;
+        cf5)   echo "$t ERROR solana_core::bam_manager] Failed to connect to BAM with url: http://bam.example.invalid:50055: Failed to start stream: PermissionDenied: Validator is not on the leader schedule: Sync1111111111111111111111111111111111111111" ;;
+        ls5)   bl "$1" ls; bl "$1" nh5 "inbound stream: PermissionDenied: Validator is not on the leader schedule: Sync1111111111111111111111111111111111111111"
+               echo "$t WARN  solana_metrics::metrics] datapoint: bam_manager-connection,event=connect_failed url=\"http://bam.example.invalid:50055\" error=\"inbound stream: PermissionDenied: Validator is not on the leader schedule: Sync1111111111111111111111111111111111111111\" attempts=1i" ;;
+        ce5)   bl "$1" ce "$3" "${4:-30ms}"; bl "$1" nh5 "inbound stream: PermissionDenied: Challenge expired (elapsed since creation: $3, max allowed: ${4:-30ms}). Check latency from bam node to validator"
+               echo "$t WARN  solana_metrics::metrics] datapoint: bam_manager-connection,event=connect_failed url=\"http://bam.example.invalid:50055\" error=\"inbound stream: PermissionDenied: Challenge expired (elapsed since creation: $3, max allowed: ${4:-30ms}). Check latency from bam node to validator\" attempts=1i" ;;
         tick)  echo "$t INFO  solana_metrics::metrics] datapoint: bam_connection-metrics unhealthy_connection_count=1i" ;;
     esac
 }
@@ -473,6 +486,39 @@ check "R10-8: the window across a year's end" "$(grep -cF '2026-12-31T23:55:00Z 
 { bl 2100-02-28T23:54:59 nh; bl 2100-02-28T23:55:00 nh; bl 2100-03-01T00:05:00 tick; } >"$BLOG"
 bam
 check "R10-8: the window across February's end in 2100 (not a leap year)" "$(grep -cF '2100-02-28T23:55:00Z to 2100-03-01T00:05:00Z (last 10 min): 0 established, 1 not healthy' "$WORK/bam")" "1"
+# The same attempts as jito-solana 4.5 logs them.
+{ bl ${D}14:00:00 tick; bl ${D}14:41:00 ls5; bl ${D}14:42:00 ls5; bl ${D}14:43:00 ls5; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "4.5: refused as not on the leader schedule, as on the sync identity -> WARN, each refusal counted once" \
+    "$_VF_WARN|$(grep -cF 'BAM: not connected, last event 2026-10-05T14:43:00Z (not healthy), 2026-10-05T14:35:00Z to 2026-10-05T14:45:00Z (last 10 min): 0 established, 3 not healthy, 0 connect failed, 0 lost after established; Challenge expired 0, not on the leader schedule 3' "$WORK/bam")" "1|1"
+{ bl ${D}14:00:00 tick; bl ${D}14:41:00 ce5 34ms 45ms; bl ${D}14:42:00 ce5 31ms; bl ${D}14:43:00 ce5 33ms; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "4.5: Challenge expired -> each counted once, p50 and max allowed over them" \
+    "$(grep -cF '0 established, 3 not healthy, 0 connect failed, 0 lost after established; Challenge expired 3 (elapsed p50 33ms, max allowed 45ms, 30ms), not on the leader schedule 0' "$WORK/bam")" "1"
+{ bl ${D}14:00:00 tick; bl ${D}14:41:00 nh5; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "4.5: no heartbeat -> WARN, not healthy, no reason counted" \
+    "$_VF_WARN|$(grep -cF 'last event 2026-10-05T14:41:00Z (not healthy), 2026-10-05T14:35:00Z to 2026-10-05T14:45:00Z (last 10 min): 0 established, 1 not healthy, 0 connect failed, 0 lost after established; Challenge expired 0, not on the leader schedule 0' "$WORK/bam")" "1|1"
+{ bl ${D}14:00:00 tick; bl ${D}14:41:00 cf5; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "4.5: a failed connect that names the reason -> connect failed, the reason counted" \
+    "$_VF_WARN|$(grep -cF 'last event 2026-10-05T14:41:00Z (connect failed), 2026-10-05T14:35:00Z to 2026-10-05T14:45:00Z (last 10 min): 0 established, 0 not healthy, 1 connect failed, 0 lost after established; Challenge expired 0, not on the leader schedule 1' "$WORK/bam")" "1|1"
+{ bl ${D}14:00:00 tick; bl ${D}14:40:00 ls5; bl ${D}14:41:00 est5; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "4.5: refused, then established -> ok" \
+    "$_VF_WARN|$(grep -cF '[OK] BAM: connected since 2026-10-05T14:41:00Z, 2026-10-05T14:35:00Z to 2026-10-05T14:45:00Z (last 10 min): 1 established, 1 not healthy, 0 connect failed, 0 lost after established; Challenge expired 0, not on the leader schedule 1' "$WORK/bam")" "0|1"
+{ bl ${D}14:00:00 tick; bl ${D}14:40:00 est5; bl ${D}14:43:00 lost5; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "4.5: established, then unhealthy -> WARN, lost" \
+    "$_VF_WARN|$(grep -cF 'BAM: not connected, last event 2026-10-05T14:43:00Z (lost), 2026-10-05T14:35:00Z to 2026-10-05T14:45:00Z (last 10 min): 1 established, 0 not healthy, 0 connect failed, 1 lost after established' "$WORK/bam")" "1|1"
+{ bl ${D}14:00:00 tick; bl ${D}14:40:00 est5; bl ${D}14:43:00 lost5; bl ${D}14:43:30 ls5; bl ${D}14:44:00 ls5; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "4.5: established, unhealthy, refused twice -> WARN, all three counted" \
+    "$_VF_WARN|$(grep -cF 'last event 2026-10-05T14:44:00Z (not healthy), 2026-10-05T14:35:00Z to 2026-10-05T14:45:00Z (last 10 min): 1 established, 2 not healthy, 0 connect failed, 1 lost after established; Challenge expired 0, not on the leader schedule 2' "$WORK/bam")" "1|1"
+{ bl ${D}14:00:00 tick; bl ${D}14:40:00 est5; bl ${D}14:40:01 fee; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "established, then no fee snapshot: back on the Block Engine -> WARN, lost" \
+    "$_VF_WARN|$(grep -cF 'BAM: not connected, last event 2026-10-05T14:40:01Z (lost), 2026-10-05T14:35:00Z to 2026-10-05T14:45:00Z (last 10 min): 1 established, 0 not healthy, 0 connect failed, 1 lost after established' "$WORK/bam")" "1|1"
 # Probes that only record a read: with relayer nothing is read or printed.
 : >"$WORK/bamreads"; state_set mev_mode relayer
 OUT=$( _vf_log_last() { echo read >>"$WORK/bamreads"; }; _vf_log_first() { echo read >>"$WORK/bamreads"; }
