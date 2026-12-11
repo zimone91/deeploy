@@ -486,6 +486,36 @@ check_true "X1: generate wrote NO validator.sh"                "[[ ! -e \"$WORK/
 check_true "X1: generate executed nothing"                     "[[ ! -e \"$WORK/pwned\" ]]"
 seed; validatorcfg_resolve_config   # restore clean state
 
+echo "== the RPC port: recorded as validator.sh has it, kept by a run that names none, asked by the probes =="
+# port_run [port]: phase 6 as a run of its own, which names a port only when its conf does -> "the port in validator.sh|the recorded one"
+# SC2030/SC2031: the paths and the port are that run's own.
+# shellcheck disable=SC2030,SC2031
+port_run() {
+    ( unset RPC_PORT; [[ -z "${1:-}" ]] || RPC_PORT=$1
+      export VALIDATOR_SH="$WORK/port.sh" SOLANA_SERVICE="$WORK/port.service" LOGROTATE_FILE="$WORK/port.logrotate"
+      MEV_MODE=bam; validatorcfg_resolve_config && validatorcfg_generate ) >"$WORK/port.out" 2>&1
+    printf '%s|%s' "$(sed -n 's/^  --rpc-port "\(.*\)"$/\1/p' "$WORK/port.sh" 2>/dev/null)" "$(state_get rpc_port '<none>')"
+}
+# where the node is asked: by the catch-up wait and verify, and by upgrade's identity check
+asked() { : >"$WORK/asked"; ( curl() { printf '%s\n' "${!#}" >>"$WORK/asked"; }; deeploy_catchup_status; deeploy_live_identity ) >/dev/null 2>&1; grep -F 127.0.0.1 "$WORK/asked" | tr '\n' ' '; }
+state_clear rpc_port
+check "none recorded: the probes ask 8899"                  "$(asked)"         "http://127.0.0.1:8899 http://127.0.0.1:8899 "
+check "no port named, none recorded -> 8899, and recorded"  "$(port_run)"      "8899|8899"
+check "  the probes ask 8899"                               "$(asked)"         "http://127.0.0.1:8899 http://127.0.0.1:8899 "
+check "a conf with RPC_PORT=8901 -> rendered and recorded"  "$(port_run 8901)" "8901|8901"
+check "  the probes of a later run ask 8901"                "$(asked)"         "http://127.0.0.1:8901 http://127.0.0.1:8901 "
+check "a later run without that conf keeps 8901"            "$(port_run)"      "8901|8901"
+check "a later conf with 8902 -> 8902"                      "$(port_run 8902)" "8902|8902"
+check "  the probes follow"                                 "$(asked)"         "http://127.0.0.1:8902 http://127.0.0.1:8902 "
+check "a port that is none: refused, the file and the record stay" "$(port_run 88999)|$(grep -c 'invalid value(s): RPC_PORT' "$WORK/port.out")" "8902|8902|1"
+( CONFIG_FILE="$WORK/port.conf" config_export ) >/dev/null 2>&1
+check "export carries it"                                   "$(grep -c '^RPC_PORT="8902"$' "$WORK/port.conf")" "1"
+# import records the port too: phase 6 of a later run renders that one
+printf '%s\n' 'JITO_TAG="v4.2.1-jito"' 'SOLANA_HOME="/root/solana"' 'VOTE_ACCOUNT_PUBKEY="Vote1111111111111111111111111111111111111111"' 'RPC_PORT="8903"' >"$WORK/port.conf"
+( CONFIG_FILE="$WORK/port.conf" RESCORE=0 config_import ) >/dev/null 2>&1
+check "imported 8903 -> rendered"                           "$(port_run)"      "8903|8903"
+state_clear rpc_port
+
 echo "== R3: phase 6 over an older install removes its PoH pinning and restarts nothing =="
 SYSCALLS="$WORK/systemctl-calls"
 systemctl() {                        # records every call; SOLANA_ACTIVE_RC answers is-active

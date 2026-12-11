@@ -59,7 +59,7 @@ validatorcfg_resolve_config() {
 
     # Network / threads / snapshot knobs (memo defaults).
     GOSSIP_PORT="${GOSSIP_PORT:-8001}"
-    RPC_PORT="${RPC_PORT:-8899}"
+    RPC_PORT="${RPC_PORT:-$(state_get rpc_port 8899)}"   # none named: the recorded one (validatorcfg_generate)
     RPC_BIND_ADDRESS="${RPC_BIND_ADDRESS:-127.0.0.1}"
     RPC_THREADS="${RPC_THREADS:-8}"
     DYNAMIC_PORT_RANGE="${DYNAMIC_PORT_RANGE:-8900-9000}"
@@ -464,6 +464,10 @@ validatorcfg_generate() {
     # only at its next start: say so below. Phase 6 never restarts solana.
     if [[ -e "$VALIDATOR_SH" ]] && ! cmp -s <(printf '%s' "$_vsh") "$VALIDATOR_SH"; then changed=1; fi
     write_file "$VALIDATOR_SH"    "$_vsh"                                0755
+    # The port this validator.sh serves RPC on. The probes of phase 8, verify and
+    # upgrade ask there (deeploy_catchup_status, deeploy_live_identity), and the
+    # next render keeps it when the run names none.
+    state_set rpc_port "$RPC_PORT"
     write_file "$SOLANA_SERVICE"  "$(_vcfg_render_solana_service)"
     write_file "$LOGROTATE_FILE"  "$(_vcfg_render_logrotate)"
     validatorcfg_remove_poh_pin
