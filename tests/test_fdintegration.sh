@@ -160,9 +160,9 @@ snapshot() { ( cd "$WORK" && find . \( -path ./tmp -o -path ./calls -o -path ./o
 # deploy <what main would set> : the phases under main's own flags and traps; its rc
 deploy() { ( set -Eeuo pipefail; deeploy_init_traps; deeploy_client_check; eval "$1"; install_run ) >"$WORK/out" 2>&1 </dev/null; printf '%s' "$?"; }
 
-echo "== ${CARD}: install --dry-run on the untouched box =="
+echo "== ${CARD}: install --dry-run on the untouched box, with DoubleZero =="
 mkdir "$WORK/tmp"; : >"$WORK/before"; : >"$WORK/out"; snapshot >"$WORK/before"
-( TMPDIR="$WORK/tmp" main install --dry-run ) >"$WORK/out" 2>&1 </dev/null
+( DZ_ENABLED=true TMPDIR="$WORK/tmp" main install --dry-run ) >"$WORK/out" 2>&1 </dev/null
 check "it ends well"                             "$?|$(said '\[FAIL\]')" "0|0"
 check "it stops where the install reboots"       "$(phases)|$(said 'dry-run\] systemctl reboot')" "0 1 2 3 4 5 6 7 |1"
 check "the kernel command line is planned"       "$(said 'dry-run\] update-grub')|$(said "would update $GRUB_FILE")|$(said 'CPUs 1-23,25-47')|$(said 'as many as FireBAM asks for')" "1|1|1|1"

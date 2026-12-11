@@ -119,7 +119,7 @@ _fd_deadman_arm() {
 }
 # Called off, and seen to be gone: systemd has to say "inactive" itself.
 _fd_deadman_cancel() {
-    run systemctl stop "${FD_DEADMAN}.timer" || true
+    [[ "$(_fd_deadman_state)" == inactive ]] || run systemctl stop "${FD_DEADMAN}.timer" || true
     [[ "$(_fd_deadman_state)" == inactive ]]
 }
 

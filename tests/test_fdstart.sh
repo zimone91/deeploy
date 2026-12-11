@@ -157,7 +157,7 @@ check "it runs, but the run that started it was cut off: good -> called off, ena
 node8; set_to SVC active; set_to TIMER active; set_to NET no; state_set fd_first_start armed
 check "  the same, and the network is gone -> the reboot stays armed" "$(start)" "1|svc active|timer active|enabled no|first armed"
 node8; set_to SVC active
-check "started by hand, and it is well -> enabled, not restarted" "$(start)|$(grep -c 'start solana' "$CMDS")" "0|svc active|timer inactive|enabled yes|first ok|0"
+check "started by hand, and it is well -> enabled, nothing else" "$(start)|$(cat "$CMDS")" "0|svc active|timer inactive|enabled yes|first ok|systemctl enable solana.service"
 node8; set_to SVC active; XDP=""
 check "  the same, without XDP -> not enabled, and it says why" "$(start)|$(said 'not as it should: XDP did not appear')|$(said 'reboots by itself')" "1|svc active|timer inactive|enabled no|first -|1|0"
 node8; set_to SVC active; ( DRY_RUN=1 _STATE_SHADOW=""; fd_start_service ) >"$WORK/out" 2>&1; check "  a dry run leaves it" "$?|$(cat "$CMDS")" "0|"
