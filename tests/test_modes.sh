@@ -185,8 +185,9 @@ check "  and the changelog really does name it" \
 # box whose disks were erased three phases earlier. That is how rc6 failed.
 #
 # Exactly one ExecStart points into the checkout today: deeploy.sh, via
-# DEEPLOY_SELF. Every other unit runs a script this repo GENERATES, and those are
-# written with an explicit 0755. That second half is asserted here rather than
+# DEEPLOY_SELF. Every other unit runs a system binary, FireBAM's, which phase 4
+# installs 0755, or a script this repo GENERATES, and those are written with an
+# explicit 0755. That second half is asserted here rather than
 # taken on trust — a generated script switched to 0644 would join the class the
 # gate exists for, and nothing else would notice.
 #
@@ -195,9 +196,10 @@ check "  and the changelog really does name it" \
 # it (the checkout), an assignment under an absolute base is generated. A target
 # this cannot place is a refusal, never a skip.
 # ---------------------------------------------------------------------------
+# shellcheck disable=SC2016  # literal shell text in the patterns
 gate_b() {                                        # <root> -> 0 and a summary, or 1 and a reason
     local root="$1" f line val tgt var rhs owner m
-    local in_checkout=0 generated=0 system=0 resets=0
+    local in_checkout=0 generated=0 installed=0 system=0 resets=0
 
     while IFS= read -r line; do
         f="${line%%:*}"; val="${line#*:}"; val="${val#*ExecStart=}"
@@ -234,6 +236,11 @@ gate_b() {                                        # <root> -> 0 and a summary, o
                 [[ "$m" =~ ^[0-7]{3,4}$ ]] || { echo "could not read a mode for the ExecStart target ${owner}"; return 1; }
                 (( (8#$m & 0111) != 0 )) || { echo "ExecStart points into the checkout at ${owner} and it is not executable — systemctl enable accepts this and the boot fails 203/EXEC"; return 1; }
                 in_checkout=$((in_checkout + 1))
+            elif [[ "$rhs" == *'$(fd_bin)'* ]]; then
+                # FireBAM's binary: phase 4 builds it and puts it there.
+                grep -qE '^[[:space:]]*run install -m 0755 "\$_FD_BUILT" ' "$root"/lib/fdbuild.sh 2>/dev/null \
+                    || { echo "ExecStart points at FireBAM's binary (\$${var}), and lib/fdbuild.sh does not install it 0755"; return 1; }
+                installed=$((installed + 1))
             elif [[ "$rhs" == *'$'* ]]; then
                 _gb_assert_0755 "$root" "$var" "\$${var}" || return 1
                 generated=$((generated + 1))
@@ -247,7 +254,7 @@ gate_b() {                                        # <root> -> 0 and a summary, o
 
     (( in_checkout > 0 )) || { echo "no ExecStart resolves into the checkout — the derivation broke, not the units"; return 1; }
     (( generated > 0 ))   || { echo "no generated ExecStart target found — the derivation broke"; return 1; }
-    echo "${in_checkout} into the checkout, ${generated} generated (all 0755), ${system} system path(s), ${resets} reset line(s)"
+    echo "${in_checkout} into the checkout, ${generated} generated (all 0755), ${installed} built and installed (0755), ${system} system path(s), ${resets} reset line(s)"
     return 0
 }
 
@@ -283,6 +290,7 @@ check "gate passes on this tree"           "$RC" "0"
 check "  and exactly one points at the checkout" \
       "$(grep -cE '^1 into the checkout' <<<"$OUT")" "1"
 check "  and it placed every other target"  "$(grep -cE 'generated \(all 0755\)' <<<"$OUT")" "1"
+check "  FireBAM's binary among them"       "$(grep -cE ', 1 built and installed \(0755\),' <<<"$OUT")" "1"
 
 D=$(craft execstart_noexec)
 chmod 644 "$D/deeploy.sh"
@@ -299,6 +307,12 @@ D=$(craft execstart_nomode)
 # shellcheck disable=SC2016  # literal shell text in the pattern
 sed -i.bak 's|\(write_file "\$VALIDATOR_SH".*\)0755|\1|' "$D/lib/validatorcfg.sh" && rm -f "$D"/lib/*.bak
 control gate_b "a generated ExecStart target with no mode argument" "$D" "no explicit mode"
+
+D=$(craft execstart_built)
+# shellcheck disable=SC2016  # literal shell text in the pattern
+TEXT=$(sed 's|run install -m 0755 "\$_FD_BUILT"|run install -m 0644 "$_FD_BUILT"|' "$ROOT/lib/fdbuild.sh")
+printf '%s\n' "$TEXT" >"$D/lib/fdbuild.sh"
+control gate_b "FireBAM's binary installed 0644" "$D" "does not install it 0755"
 
 D=$(craft execstart_unknown)
 # shellcheck disable=SC2016  # the unexpanded text is what the crafted file must hold
