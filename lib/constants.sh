@@ -125,15 +125,37 @@ DEEPLOY_PIN_JITO_TAG="v4.5.0-jito"
 # pin refuses any other commit (toolchain_check_commit). Bump the two together.
 DEEPLOY_PIN_JITO_COMMIT="3b99039a9f8c145c4c3cd01db00cba44a5058e5d"
 
-# The Anza CLI release phase 4 installs before the build. It is the scaffold of the
-# install: the directories (~/.local/share/solana/install and active_release) and the
-# PATH line in root's .profile. Its programs run nothing here: the jito-solana
-# build brings its own solana and solana-keygen, and active_release points at that
-# build from then on. So the release need not be the one JITO_TAG is based on, and
-# it is not derived from the tag: Agave 4.5.0 came out with no CLI build
+# The Anza CLI release phase 4 installs before the build, for either client. On a
+# FireBAM box its solana and solana-keygen are the ones in use. On a jito-solana box
+# it is the scaffold of the install: the directories (~/.local/share/solana/install
+# and active_release) and the PATH line in root's .profile. Its programs run nothing
+# there: the build brings its own solana and solana-keygen, and active_release points
+# at that build from then on. So the release need not be the one JITO_TAG is based on,
+# and it is not derived from the tag: Agave 4.5.0 came out with no CLI build
 # (2026-12-08; https://release.anza.xyz/v4.5.0/install still answered 404 on
 # 2026-12-11), and for want of it v4.5.0-jito could not have been installed.
 DEEPLOY_ANZA_CLI_TAG="v4.4.2"
+
+# --- FireBAM (CLIENT=firebam) -------------------------------------------------
+# The pin: the FireBAM release a run builds unless deeploy.conf names another
+# (FIREBAM_TAG). Its tags are lightweight, so a tag names its commit itself; the pin
+# must be at this one (git ls-remote on 2026-12-11), and the one submodule the build
+# needs at the commit that tree records for it. Any other tag is built as it is.
+FIREBAM_REPO="${FIREBAM_REPO:-https://github.com/jito-labs/firebam.git}"
+DEEPLOY_PIN_FIREBAM_TAG="v26.11.3"
+DEEPLOY_PIN_FIREBAM_COMMIT="6805ad3517e63d8ff4c99454ecaad16300c055b6"
+FIREBAM_SUBMODULE="src/disco/bam/proto/bam-protos"
+DEEPLOY_PIN_FIREBAM_SUBMODULE_COMMIT="642c49ae6da23dcbc6c0c621288d4479799a8910"
+
+# The oldest FireBAM release DeePloy builds. The config phase 6 writes is known to
+# be read by 26.11.1 and newer; Firedancer does not start on a config key it does not
+# know.
+DEEPLOY_MIN_FIREBAM_TAG="v26.11.1"
+
+# Below this one the run only warns. SFDP's requirement, from the same row as the
+# jito-solana one above: firedancer_full_min_version is 26.11.2 from epoch 1113.
+DEEPLOY_RECOMMENDED_FIREBAM_TAG="v26.11.2"
+DEEPLOY_RECOMMENDED_FIREBAM_WHY="SFDP requires Firedancer 26.11.2 or newer from epoch 1113"
 
 # Public community metrics endpoints (NOT secrets). mainnet-beta is the default:
 # it is the endpoint Anza's cluster docs and Jito's BAM guide give (docs/INSTALL.md,

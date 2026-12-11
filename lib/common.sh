@@ -285,6 +285,25 @@ deeploy_tag_recommendation_note() {               # <tag>
     return 0
 }
 
+# The same two questions about a FireBAM tag, which is vMAJOR.MINOR.PATCH and
+# nothing more. Why it cannot be built: prints it and returns 1; nothing and 0 when
+# it can.
+deeploy_fd_tag_problem() {                        # <tag>
+    if ! [[ "${1:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        printf "'%s' is not a FireBAM release tag (expected vMAJOR.MINOR.PATCH, such as %s)" "${1:-}" "${DEEPLOY_PIN_FIREBAM_TAG:-}"
+        return 1
+    fi
+    deeploy_tag_floor_problem "$1" "${DEEPLOY_MIN_FIREBAM_TAG:-}"
+}
+# And one line when it is below the recommended one; nothing otherwise. Always
+# returns 0 (read inside $( ), like the note above).
+deeploy_fd_tag_note() {                           # <tag>
+    deeploy_fd_tag_problem "${1:-}" >/dev/null || return 0
+    deeploy_tag_floor_problem "$1" "${DEEPLOY_RECOMMENDED_FIREBAM_TAG:-}" >/dev/null \
+        || printf '%s is below the recommended %s: %s' "$1" "$DEEPLOY_RECOMMENDED_FIREBAM_TAG" "$DEEPLOY_RECOMMENDED_FIREBAM_WHY"
+    return 0
+}
+
 # ensure_cargo_env — make the rustup-installed cargo/rustc resolvable for THIS
 # process. rustup installs to $HOME/.cargo/bin and writes $HOME/.cargo/env, but a
 # fresh install only affects PATH if that env is sourced — and it must reach

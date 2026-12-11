@@ -44,6 +44,7 @@ SNAPSHOTS_PATH snapshots_path
 @ Build
 CLIENT client
 JITO_TAG jito_tag
+FIREBAM_TAG firebam_tag
 @ Keys (PATHS and PUBKEYS only — no key material)
 UNSTAKED_KEYPAIR sync_identity
 STAKED_KEY_MODE staked_key_mode
@@ -107,6 +108,7 @@ ACCOUNTS_PATH path
 SNAPSHOTS_PATH path
 CLIENT client
 JITO_TAG tag
+FIREBAM_TAG tag
 UNSTAKED_KEYPAIR path
 STAKED_KEY_MODE keymode
 STAKED_KEYPAIR path
