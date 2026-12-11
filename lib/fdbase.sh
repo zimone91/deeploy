@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # ============================================================================
-# DeePloy — lib/fdbase.sh   (CLIENT=firebam, phases 1 and 3)
+# DeePloy — lib/fdbase.sh   (CLIENT=firebam, phases 1, 3 and 5)
 # Phase 1 is the Agave path's, plus the user Firedancer drops its privileges to.
 # Phase 3 is the Agave path's too, with two differences: no layout on the system
-# volume, and Firedancer's own data directories on the data disks.
+# volume, and Firedancer's own data directories on the data disks. Phase 5 makes the
+# same unstaked identity.
 #
-# Requires: common.sh, base.sh, disk.sh, fdpreflight.sh and fd.sh sourced.
+# Requires: common.sh, base.sh, disk.sh, keys.sh, fdpreflight.sh and fd.sh sourced.
 # ============================================================================
 
 [[ -n "${_DEEPLOY_FDBASE_SOURCED:-}" ]] && return 0
@@ -92,4 +93,19 @@ fd_disk_run() {
         esac
     fi
     fd_data_dirs
+}
+
+# --- phase 5 -----------------------------------------------------------------
+# The Agave path's: the unstaked sync identity, made by solana-keygen as root, in a
+# root-owned 0600 file. Not by 'firedancer keys new': as root it drops to FD_USER
+# first, which cannot write under /root. Firedancer reads the file while it is still
+# root. Its pubkey is recorded: the start guard goes by it.
+fd_keys_run() {
+    require_root
+    keys_resolve_config
+    keys_config_cli
+    keys_generate
+    keys_validate
+    is_dry_run || state_set sync_pubkey "$(_keys_pubkey "$SYNC_IDENTITY")"
+    if declare -F dz_keypair_check_soft >/dev/null 2>&1; then dz_keypair_check_soft; fi
 }

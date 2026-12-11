@@ -61,6 +61,7 @@ COMMISSION_BPS="0"                     # 0 is required by many pools (you are pr
 
 # --- Metrics ---
 METRICS_TARGET="mainnet-beta"          # mainnet-beta (metrics.solana.com) | bam
+#FD_TELEMETRY="false"                  # CLIENT="firebam": true also sends diagnostics to Firedancer's developers (their default)
 
 # --- DoubleZero (optional) ---
 DZ_ENABLED="false"                     # true = prepare DZ in Phase 7 AND add the DZ multicast shred address to validator.sh

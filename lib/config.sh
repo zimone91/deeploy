@@ -60,6 +60,7 @@ COMMISSION_BPS commission_bps
 RELAYER_URL relayer_url
 @ Metrics
 METRICS_TARGET metrics_target
+FD_TELEMETRY fd_telemetry
 @ Validator network (advanced; usually auto/default — env or conf override)
 GOSSIP_PORT gossip_port
 RPC_PORT rpc_port
@@ -121,6 +122,7 @@ SHRED_RECEIVER_ADDRESS hostport
 COMMISSION_BPS bps
 RELAYER_URL url
 METRICS_TARGET metrics
+FD_TELEMETRY bool
 GOSSIP_PORT port
 RPC_PORT port
 RPC_BIND_ADDRESS ip

@@ -1,0 +1,63 @@
+── Summary ─────────────────────────────────────────────────────────────────────
+  Total Tiles              54
+  Total Memory Locked      157 GiB + 990 MiB + 460 KiB  (169616027648 bytes)
+  Required Gigantic Pages  151
+  Required Huge Pages      3532
+  Required Normal Pages    18035
+
+── Tiles (54) ──────────────────────────────────────────────────────
+   ID       MLOCK  NAME           KIND  WKSP   CPU  NUMA  LINKS / OBJE
+    0    34.0 MiB  netlnk            0   108   any     0  in=[-99, -10
+    1     1.4 GiB  net               0   107     1     0  in=[98, -1,
+    2     1.4 GiB  net               1   107     2     0  in=[98, -1,
+    3    52.0 MiB  metric            0     0   any     0  in=[]  out=[
+    4    16.0 MiB  diag              0     1   any     0  in=[]  out=[
+    5   316.0 MiB  snapct            0    83    13     0  in=[25, 10,
+    6    86.0 MiB  snapld            0    84    23     0  in=[ 9]  out
+    7   562.0 MiB  snapdc            0    85    20     0  in=[10]  out
+    8   562.0 MiB  snapdc            1    85    21     0  in=[10]  out
+    9   562.0 MiB  snapdc            2    85    22     0  in=[10]  out
+   10   119.4 GiB  snapin            0    86    15     0  in=[11, 12,
+   11   118.8 GiB  snapin            1    86    16     0  in=[11, 12,
+   12   118.8 GiB  snapin            2    86    17     0  in=[11, 12,
+   13   118.8 GiB  snapin            3    86    18     0  in=[11, 12,
+   14   118.8 GiB  snapin            4    86    19     0  in=[11, 12,
+   15   310.0 MiB  genesi            0     2   any     0  in=[]  out=[
+   16    70.0 MiB  ipecho            0     3   any     0  in=[21]  out
+   17     1.8 GiB  gossvf            0     4    12     0  in=[-101, -1
+   18     2.1 GiB  gossip            0     5    34     0  in=[31, 22,
+   19     9.6 GiB  shred             0     6    10     0  in=[-103, -1
+   20     9.6 GiB  shred             1     6    31     0  in=[-103, -1
+   21     8.3 GiB  rotor             0     7    26     0  in=[-85, -86
+   22     8.6 GiB  rserve            0     8    25     0  in=[-105, -1
+   23   130.6 GiB  replay            0     9    33     0  in=[87, 21,
+   24   118.1 GiB  accdb             0    10    35     0  in=[]  out=[
+   25   125.6 GiB  execrp            0    11    15     0  in=[35]  out
+   26   125.6 GiB  execrp            1    11    16     0  in=[36]  out
+   27   125.6 GiB  execrp            2    11    17     0  in=[37]  out
+   28   125.6 GiB  execrp            3    11    18     0  in=[38]  out
+   29   125.6 GiB  execrp            4    11    19     0  in=[39]  out
+   30   125.6 GiB  execrp            5    11    20     0  in=[40]  out
+   31   125.6 GiB  execrp            6    11    21     0  in=[41]  out
+   32   125.6 GiB  execrp            7    11    22     0  in=[42]  out
+   33   125.6 GiB  execrp            8    11    23     0  in=[43]  out
+   34   125.6 GiB  execrp            9    11    47     0  in=[44]  out
+   35     7.3 GiB  votor             0    12    36     0  in=[33, 31,
+   36     4.0 GiB  quic              0    16     3     0  in=[-107, -1
+   37     1.4 GiB  verify            0    17     5     0  in=[-27, 64,
+   38     1.4 GiB  verify            1    17     6     0  in=[-27, 64,
+   39     1.4 GiB  verify            2    17    29     0  in=[-27, 64,
+   40     1.4 GiB  dedup             0    18     7     0  in=[28, 29,
+   41   119.2 GiB  resolv            0    19    30     0  in=[53, 33]
+   42     1.5 GiB  pack              0    20     8     0  in=[54, 32,
+   43   121.7 GiB  execle            0    21    13     0  in=[58]  out
+   44   121.7 GiB  execle            1    21    37     0  in=[59]  out
+   45   330.0 MiB  motor             0    22    14     0  in=[56, 57,
+   46   144.1 MiB  sign              0    13    27     0  in=[-65, -11
+   47    20.1 MiB  sign              1    13     9     0  in=[-79]  ou
+   48    76.0 MiB  bam               0    94    28     0  in=[-68, -69
+   49   117.3 GiB  rpc               0   112    11     0  in=[33, 21,
+   50    13.0 GiB  admin             0    14   any     0  in=[46, 48]
+   51   228.0 MiB  bundle            0   119     4     0  in=[-111, -3
+   52   190.0 MiB  failov            0    15   any     0  in=[52, 47,
+   53    18.0 MiB  waker             0   120   any     0  in=[]  out=[

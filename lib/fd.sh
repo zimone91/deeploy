@@ -30,8 +30,6 @@ fd_nic()    { state_get fd_nic ""; }              # the card the default route g
 _fd_not_yet() { fail "CLIENT=firebam: ${1} is not written yet"; }
 
 fd_tuning_run()       { _fd_not_yet "phase 2 (Tuning)"; }
-fd_keys_run()         { _fd_not_yet "phase 5 (Keys)"; }
-fd_validatorcfg_run() { _fd_not_yet "phase 6 (ValidatorConfig)"; }
 fd_nic_run()          { _fd_not_yet "phase 6 (the NIC)"; }
 fd_start_run()        { _fd_not_yet "phase 8 (Start)"; }
 fd_verify_run()       { _fd_not_yet "verify"; }
