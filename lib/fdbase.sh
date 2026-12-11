@@ -6,7 +6,8 @@
 # volume, and Firedancer's own data directories on the data disks. Phase 5 makes the
 # same unstaked identity.
 #
-# Requires: common.sh, base.sh, timesync.sh, disk.sh, keys.sh, fdpreflight.sh and fd.sh sourced.
+# Requires: common.sh, base.sh, timesync.sh, disk.sh, keys.sh, fdpreflight.sh and
+# fd.sh sourced.
 # ============================================================================
 
 [[ -n "${_DEEPLOY_FDBASE_SOURCED:-}" ]] && return 0

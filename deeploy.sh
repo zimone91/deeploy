@@ -16,7 +16,7 @@ LIB="${DEEPLOY_LIB_DIR:-$DEEPLOY_DIR/lib}"
 
 # shellcheck source=lib/common.sh
 source "$LIB/common.sh"
-for _m in constants region preflight base timesync tuning disk toolchain keys validatorcfg nic doublezero start verify config upgrade fd fdpreflight fdbase fdbuild fdcfg fdtune fdnic fdunit fdguard; do
+for _m in constants region preflight base timesync tuning disk toolchain keys validatorcfg nic doublezero start verify config upgrade fd fdpreflight fdbase fdbuild fdcfg fdtune fdnic fdunit fdguard fdstart; do
     # shellcheck disable=SC1090
     source "$LIB/${_m}.sh"
 done
@@ -71,6 +71,7 @@ _install_read_cmdline()  { cat /proc/cmdline 2>/dev/null; }                     
 # for XDP retransmit — so on mismatch we log FAIL and refuse to start the
 # validator. No XDP cores means no recorded set, and nothing to verify.
 _install_verify_isolation() {
+    client_is_fd && { fd_reboot_gate; return; }
     local want actual cmdline cmd_isol count
     want="$(state_get isolated_set "")"
     [[ -z "$want" ]] && { info "No isolated set recorded — skipping isolation verification"; return 0; }
