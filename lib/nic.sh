@@ -200,6 +200,7 @@ nic_bnxt_setup() {
 
 # --- orchestrator ------------------------------------------------------------
 nic_run() {
+    client_is_fd && { fd_nic_run; return; }
     require_root
     nic_resolve_config
     case "$NIC_DRIVER" in

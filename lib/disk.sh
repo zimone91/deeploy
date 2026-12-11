@@ -735,6 +735,7 @@ fs.xfs.xfssyncd_centisecs=${XFS_SYNCD_CENTISECS}
 
 # --- orchestrator ------------------------------------------------------------
 disk_run() {
+    client_is_fd && { fd_disk_run; return; }
     require_root
     _disk_adopt_existing_layout && return 0        # a re-run is a different question
     _disk_resolve

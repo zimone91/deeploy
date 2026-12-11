@@ -452,6 +452,7 @@ _pf_check_existing() {
 
 # --- orchestrator ------------------------------------------------------------
 preflight_run() {
+    client_is_fd && { fd_preflight_run; return; }
     require_root
     _PF_HARD=0; _PF_WARN=0
     _pf_check_checkout          # N8: cheapest possible failure, before anything is touched
@@ -474,5 +475,6 @@ preflight_run() {
     if [[ "$_PF_HARD" -gt 0 ]]; then
         fail "Preflight found ${_PF_HARD} blocking issue(s) above — resolve and re-run"
     fi
+    state_set client "$(deeploy_client)"     # from here on this box keeps it (deeploy_client_check)
     ok "Preflight passed"
 }

@@ -16,7 +16,7 @@ LIB="${DEEPLOY_LIB_DIR:-$DEEPLOY_DIR/lib}"
 
 # shellcheck source=lib/common.sh
 source "$LIB/common.sh"
-for _m in constants region preflight base tuning disk toolchain keys validatorcfg nic doublezero start verify config upgrade; do
+for _m in constants region preflight base tuning disk toolchain keys validatorcfg nic doublezero start verify config upgrade fd; do
     # shellcheck disable=SC1090
     source "$LIB/${_m}.sh"
 done
@@ -404,6 +404,8 @@ main() {
     debug "flags: dry_run=${DRY_RUN:-0} net_test=${NET_TEST:-0} force=${FORCE:-0} post_reboot=${POST_REBOOT:-0}"
     deeploy_init_traps
     _load_config
+    # The client is decided before anything acts: export and the help need none.
+    case "$SUBCMD" in install|upgrade|verify|import|dz-connect|dz-finalize) deeploy_client_check ;; esac
     # N11: mutating subcommands are serialized; verify/export/--dry-run bypass.
     # import IS mutating (it state_sets every whitelisted key, + region keys
     # under --rescore), so it takes the lock too — an import racing the resume

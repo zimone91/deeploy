@@ -317,6 +317,7 @@ keys_print_swap_steps() {      # <agave-validator command> <ledger> [<staked key
 
 # --- orchestrator ------------------------------------------------------------
 keys_run() {
+    client_is_fd && { fd_keys_run; return; }
     require_root
     keys_resolve_config
     keys_config_cli

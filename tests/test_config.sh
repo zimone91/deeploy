@@ -90,6 +90,12 @@ cp "$CONFIG_FILE" "$WORK/mat.conf"; echo 'LEAK="[174,12,99]"' >>"$WORK/mat.conf"
 ( _config_validate "$WORK/mat.conf" ) >/dev/null 2>&1; check "key material -> reject" "$?" "1"
 grep -v '^JITO_TAG=' "$CONFIG_FILE" >"$WORK/nojito.conf"
 ( _config_validate "$WORK/nojito.conf" ) >/dev/null 2>&1; check "missing JITO_TAG -> reject" "$?" "1"
+{ cat "$WORK/nojito.conf"; echo 'CLIENT="firebam"'; } >"$WORK/nojito-fd.conf"
+( _config_validate "$WORK/nojito-fd.conf" ) >/dev/null 2>&1; check "missing JITO_TAG, CLIENT=firebam -> accept (a FireBAM box builds no jito-solana)" "$?" "0"
+{ cat "$WORK/nojito.conf"; echo 'CLIENT="jito"'; } >"$WORK/nojito-j.conf"
+( _config_validate "$WORK/nojito-j.conf" ) >/dev/null 2>&1; check "missing JITO_TAG, CLIENT=jito -> reject" "$?" "1"
+{ cat "$WORK/nojito.conf"; echo '#CLIENT="firebam"'; } >"$WORK/nojito-c.conf"
+( _config_validate "$WORK/nojito-c.conf" ) >/dev/null 2>&1; check "missing JITO_TAG, CLIENT=firebam commented out -> reject" "$?" "1"
 sed 's/^VOTE_ACCOUNT_PUBKEY=.*/VOTE_ACCOUNT_PUBKEY="bad!key"/' "$CONFIG_FILE" >"$WORK/badvote.conf"
 ( _config_validate "$WORK/badvote.conf" ) >/dev/null 2>&1; check "bad pubkey -> reject" "$?" "1"
 ( _config_validate "$CONFIG_FILE" ) >/dev/null 2>&1; check "valid conf -> accept" "$?" "0"
@@ -185,6 +191,7 @@ type_reject "bps junk"           'COMMISSION_BPS="1e9"'
 type_reject "bps 2^64 wrap"      'COMMISSION_BPS="18446744073709561616"'
 type_reject "bps 6 digits"       'COMMISSION_BPS="100000"'
 type_reject "R10-6: keymode not file/offbox" 'STAKED_KEY_MODE="both"'
+type_reject "CLIENT neither jito nor firebam" 'CLIENT="agave"'
 type_reject "R10-6: staked pubkey charset" 'STAKED_PUBKEY="0OIl1111111111111111111111111111111"'
 
 echo "== S2: VALID values of every type ACCEPTED (incl. portrange under set -u) =="
@@ -205,6 +212,8 @@ type_accept "bps 0"      'COMMISSION_BPS="0"'               COMMISSION_BPS      
 type_accept "bps 10000"  'COMMISSION_BPS="10000"'           COMMISSION_BPS      "10000"
 type_accept "R10-6: keymode offbox" 'STAKED_KEY_MODE="offbox"' STAKED_KEY_MODE "offbox"
 type_accept "R10-6: keymode file"   'STAKED_KEY_MODE="file"'   STAKED_KEY_MODE "file"
+type_accept "CLIENT firebam" 'CLIENT="firebam"' CLIENT "firebam"
+type_accept "CLIENT jito"    'CLIENT="jito"'    CLIENT "jito"
 
 echo "== S2: unknown key ignored — sets no global, parse still succeeds =="
 unset EVIL 2>/dev/null || true
@@ -289,6 +298,9 @@ echo "== METRICS_TARGET: exported, imported, typed mainnet-beta|bam =="
 seed_state; state_set metrics_target bam
 CONFIG_FILE="$WORK/metrics.conf" config_export >/dev/null 2>&1
 check "export carries METRICS_TARGET"          "$(grep -c '^METRICS_TARGET="bam"$' "$WORK/metrics.conf")" "1"
+check "export: no client recorded -> no CLIENT line" "$(grep -c '^CLIENT=' "$WORK/metrics.conf")" "0"
+seed_state; state_set client firebam; CONFIG_FILE="$WORK/client.conf" config_export >/dev/null 2>&1
+check "export carries CLIENT"                  "$(grep -c '^CLIENT="firebam"$' "$WORK/client.conf")" "1"
 rm -rf "${DEEPLOY_STATE_DIR:?}/state.d"; mkdir -p "$DEEPLOY_STATE_DIR/state.d"
 ( CONFIG_FILE="$WORK/metrics.conf" RESCORE=0 config_import ) >/dev/null 2>&1
 check "import restores it to state"            "$(state_get metrics_target '<none>')" "bam"

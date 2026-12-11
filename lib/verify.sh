@@ -422,6 +422,7 @@ verify_vote_account() {
 
 # --- orchestrator ------------------------------------------------------------
 verify_run() {
+    client_is_fd && { fd_verify_run; return; }
     step "Post-install verification"
     # Re-resolve WITHOUT $HOME: verify runs inside Phase 8 via the systemd resume
     # service, where $HOME is empty (the source-time default would be "/.local/..").

@@ -378,13 +378,16 @@ while read -r f; do
 done < <(sed -n '/^preflight_run()/,/^}/p' "$ROOT/lib/preflight.sh" \
          | grep -oE '^[[:space:]]+_pf_check_[a-z_]+' | tr -d ' ')
 check "7d: every check in preflight_run was stubbed" "$((stubbed >= 12))" "1"
+state_clear client
 _pf_check_platform() { pf_bad "synthetic blocking issue"; }
 PFOUT=$( ( preflight_run ) 2>&1 ); PFRC=$?
 check "7d: one hard issue -> preflight aborts (rc1)" "$PFRC" "1"
 check "7d: abort message counts the blockers"        "$(grep -c 'Preflight found 1 blocking issue' <<<"$PFOUT")" "1"
+check "7d: ...and the client is not recorded"        "$(state_get client '<none>')" "<none>"
 _pf_check_platform() { pf_warn "soft issue only"; }
 ( preflight_run ) >/dev/null 2>&1
 check "7d: warnings alone -> preflight passes (rc0)" "$?" "0"
+check "a preflight that passed records the client"   "$(state_get client '<none>')" "jito"
 
 echo ""
 echo "==================================="

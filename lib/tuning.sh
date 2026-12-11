@@ -468,6 +468,7 @@ tuning_limits() {
 
 # --- orchestrator ------------------------------------------------------------
 tuning_run() {
+    client_is_fd && { fd_tuning_run; return; }
     require_root
     tuning_resolve_config
     tuning_grub

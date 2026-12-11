@@ -141,6 +141,7 @@ upgrade_rollback() {
 
 # --- orchestrator ------------------------------------------------------------
 upgrade_run() {
+    client_is_fd && { fd_upgrade_run; return; }
     require_root
     # shellcheck disable=SC2034  # read by deeploy_sync_pubkey (common.sh) in the identity guard
     SOLANA_BIN="$(deeploy_solana_bin)"        # $HOME-independent (identity guard reads pubkeys via solana-keygen)

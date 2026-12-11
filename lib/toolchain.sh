@@ -112,6 +112,7 @@ toolchain_resolve_config() {
 # code, not curl's status: under -f a 404 came back as rc 56. "Does not exist"
 # and "could not check" are told apart, and both refuse.
 toolchain_check_tag() {
+    client_is_fd && { fd_check_tag; return; }
     _toolchain_tag_resolve
     local url code rc=0
     GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code --tags "$JITO_REPO" "refs/tags/${JITO_TAG}" >/dev/null 2>&1 || rc=$?
@@ -351,6 +352,7 @@ toolchain_verify() {
 
 # --- orchestrator ------------------------------------------------------------
 toolchain_build() {
+    client_is_fd && { fd_toolchain_run; return; }
     require_root
     toolchain_resolve_config
     toolchain_deps

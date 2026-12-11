@@ -167,6 +167,7 @@ start_print_summary() {
 }
 
 start_run() {
+    client_is_fd && { fd_start_run; return; }
     require_root
     # Universal CPU-isolation gate: EVERY route to start — the post-reboot resume,
     # a manual --resume, AND `install --only 8` (which bypasses the reboot boundary)

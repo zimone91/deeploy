@@ -360,6 +360,7 @@ base_firewall() {
 
 # --- orchestrator ------------------------------------------------------------
 base_run() {
+    client_is_fd && { fd_base_run; return; }
     require_root
     _base_resolve_config
     base_needrestart

@@ -42,6 +42,7 @@ LEDGER_PATH ledger_path
 ACCOUNTS_PATH accounts_path
 SNAPSHOTS_PATH snapshots_path
 @ Build
+CLIENT client
 JITO_TAG jito_tag
 @ Keys (PATHS and PUBKEYS only — no key material)
 UNSTAKED_KEYPAIR sync_identity
@@ -104,6 +105,7 @@ SOLANA_HOME path
 LEDGER_PATH path
 ACCOUNTS_PATH path
 SNAPSHOTS_PATH path
+CLIENT client
 JITO_TAG tag
 UNSTAKED_KEYPAIR path
 STAKED_KEY_MODE keymode
@@ -169,6 +171,7 @@ _cfg_t_tag()       { [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]]; }
 _cfg_t_word()      { [[ "$1" =~ ^[A-Za-z0-9_-]+$ ]]; }
 _cfg_t_mev()       { [[ "$1" =~ ^(bam|relayer)$ ]]; }
 _cfg_t_metrics()   { [[ "$1" =~ ^(mainnet-beta|bam)$ ]]; }
+_cfg_t_client()    { [[ "$1" =~ ^(jito|firebam)$ ]]; }
 _cfg_t_keymode()   { [[ "$1" =~ ^(file|offbox)$ ]]; }
 _cfg_t_ip()        { [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; }
 
@@ -190,6 +193,7 @@ _cfg_validate_type() {
         word)      _cfg_t_word      "$2" ;;
         mev)       _cfg_t_mev       "$2" ;;
         metrics)   _cfg_t_metrics   "$2" ;;
+        client)    _cfg_t_client    "$2" ;;
         keymode)   _cfg_t_keymode   "$2" ;;
         ip)        _cfg_t_ip        "$2" ;;
         *)         return 1 ;;
@@ -283,6 +287,7 @@ config_export() {
 # --- validate (before acting) ------------------------------------------------
 _config_validate() {
     local f=$1 k vote
+    local -a need=(JITO_TAG SOLANA_HOME VOTE_ACCOUNT_PUBKEY)
     [[ -f "$f" ]] || { warn "config not found: $f"; return 1; }
     # Refuse anything that looks like embedded key material (a keypair is a JSON
     # array of ints, e.g. [174,12,...]).
@@ -290,7 +295,9 @@ _config_validate() {
         warn "Refusing import: $f appears to contain key material (a JSON int array). Configs must hold PATHS ONLY."
         return 1
     fi
-    for k in JITO_TAG SOLANA_HOME VOTE_ACCOUNT_PUBKEY; do
+    # A FireBAM box builds no jito-solana, so its conf need not name a tag of it.
+    if grep -qE '^CLIENT="?firebam"?([[:space:]#]|$)' "$f"; then need=(SOLANA_HOME VOTE_ACCOUNT_PUBKEY); fi
+    for k in "${need[@]}"; do
         grep -qE "^${k}=" "$f" || { warn "config missing required key: ${k}"; return 1; }
     done
     vote=$(awk -F'"' '/^VOTE_ACCOUNT_PUBKEY=/{print $2; exit}' "$f")

@@ -310,6 +310,31 @@ deeploy_solana_bin() {
     printf '%s' "${SOLANA_INSTALL_HOME:-/root}/.local/share/solana/install/active_release/bin"
 }
 
+# --- which client this box runs -----------------------------------------------
+# CLIENT=jito, the default, is Agave with Jito's changes (jito-solana);
+# CLIENT=firebam is FireBAM, Jito's build of Firedancer. Phase 0 records it
+# (state key "client") and every later run keeps it: DeePloy does not move a box
+# from one client to the other. A box with no record runs jito: it was installed
+# before there was a choice.
+deeploy_client() { state_get client "${CLIENT:-jito}"; }
+client_is_fd()   { [[ "$(deeploy_client)" == firebam ]]; }
+
+# Refuses a CLIENT this box cannot have: neither of the two, or not the one it
+# was installed with. Runs before any subcommand acts (main in deeploy.sh).
+deeploy_client_check() {
+    local want=${CLIENT:-} have p
+    case "$want" in
+        ""|jito|firebam) ;;
+        *) fail "CLIENT must be jito or firebam, not '${want}'" ;;
+    esac
+    have=$(state_get client "")
+    if [[ -z "$have" ]]; then                     # no record, but phases done: an install from before CLIENT
+        for p in 0 1 2 3 4 5 6 7 8; do if is_phase_done "$p"; then have=jito; break; fi; done
+    fi
+    [[ -z "$want" || -z "$have" || "$want" == "$have" ]] \
+        || fail "CLIENT=${want}, but this box was set up with CLIENT=${have}, and DeePloy does not move a box from one client to the other. Set CLIENT=\"${have}\", or reinstall the OS and start again. If nothing but phase 0 has run here, remove the record instead: rm $(_state_file client)"
+}
+
 # --- an older install's PoH pinning (shared by validatorcfg.sh and verify.sh) -
 # The four files an older DeePloy wrote for it: the two scripts in the solana
 # home, the two units beside solana.service (SOLANA_SERVICE names that one).

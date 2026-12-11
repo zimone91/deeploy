@@ -485,6 +485,7 @@ validatorcfg_generate() {
 
 # --- orchestrator ------------------------------------------------------------
 validatorcfg_run() {
+    client_is_fd && { fd_validatorcfg_run; return; }
     require_root
     validatorcfg_resolve_config
     validatorcfg_generate
