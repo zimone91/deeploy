@@ -16,7 +16,7 @@ LIB="${DEEPLOY_LIB_DIR:-$DEEPLOY_DIR/lib}"
 
 # shellcheck source=lib/common.sh
 source "$LIB/common.sh"
-for _m in constants region preflight base tuning disk toolchain keys validatorcfg nic doublezero start verify config upgrade fd; do
+for _m in constants region preflight base tuning disk toolchain keys validatorcfg nic doublezero start verify config upgrade fd fdpreflight; do
     # shellcheck disable=SC1090
     source "$LIB/${_m}.sh"
 done

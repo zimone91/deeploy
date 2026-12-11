@@ -14,7 +14,6 @@ _DEEPLOY_FD_SOURCED=1
 
 _fd_not_yet() { fail "CLIENT=firebam: ${1} is not written yet"; }
 
-fd_preflight_run()    { _fd_not_yet "phase 0 (Preflight)"; }
 fd_base_run()         { _fd_not_yet "phase 1 (Base)"; }
 fd_tuning_run()       { _fd_not_yet "phase 2 (Tuning)"; }
 fd_check_tag()        { _fd_not_yet "the check of the FireBAM tag before the disks are erased"; }
