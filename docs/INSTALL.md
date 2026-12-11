@@ -238,8 +238,8 @@ neither protects nor blocks its ports. Its RPC listens on 127.0.0.1 only.
 ### `render`
 
 `deeploy.sh render --out <dir>` is for a box that runs FireBAM already, one set up
-by hand for example. It writes every file an install would write, GRUB's aside,
-under `<dir>/files`, and the comparison with what the box has into
+by hand for example; `install` refuses on it. It writes every file an install would
+write, GRUB's aside, under `<dir>/files`, and the comparison with what the box has into
 `<dir>/compare.txt`. It changes nothing outside `<dir>`, and it needs a
 `deeploy.conf` with `CLIENT`, `VOTE_ACCOUNT_PUBKEY`, `BAM_URL`, `BLOCK_ENGINE_URL`
 and `SHRED_RECEIVER_ADDRESS`.

@@ -414,6 +414,8 @@ main() {
     _load_config
     # The client is decided before anything acts: export and the help need none.
     case "$SUBCMD" in install|upgrade|verify|import|render|dz-connect|dz-finalize) deeploy_client_check ;; esac
+    # And nothing acts on a box whose Firedancer somebody else installed.
+    case "$SUBCMD" in install|upgrade|import|dz-connect|dz-finalize) fd_not_ours_check "$SUBCMD" ;; esac
     # N11: mutating subcommands are serialized; verify/export/--dry-run bypass.
     # import IS mutating (it state_sets every whitelisted key, + region keys
     # under --rescore), so it takes the lock too — an import racing the resume

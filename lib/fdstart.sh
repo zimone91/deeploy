@@ -136,7 +136,8 @@ _fd_first_start_problem() {
     local nic; nic=$(fd_nic)
     if ! systemctl is-active --quiet solana.service 2>/dev/null; then echo "solana.service is not running"
     elif ! _fd_xdp_appears "$nic" "$FD_XDP_WAIT"; then echo "XDP did not appear on ${nic} within ${FD_XDP_WAIT} s"
-    elif ! fd_net_works; then echo "the network does not work any more"; fi
+    elif ! fd_net_works; then echo "the network does not work any more"
+    elif ! systemctl is-active --quiet solana.service 2>/dev/null; then echo "solana.service was running, and is not any more"; fi
 }
 
 fd_first_start() {
@@ -150,6 +151,7 @@ fd_first_start() {
     fd_net_works || fail "Refusing the first start: none of ${FD_NET_TARGETS[*]} answers on port 443 as it is, so a start that cuts the network could not be told from a good one. Nothing was started."
 
     state_set fd_first_start armed
+    run sync                                      # a kernel panic right after the start must not take the mark with it
     if ! _fd_deadman_arm; then
         run systemctl stop "${FD_DEADMAN}.timer" 2>/dev/null || true
         state_clear fd_first_start
@@ -171,7 +173,7 @@ fd_first_start_done() {
     _fd_deadman_cancel || fail "FireBAM runs and the network works, but the armed reboot could not be called off: the box is going to reboot, and FireBAM will not start by itself after that. Try 'systemctl stop ${FD_DEADMAN}.timer' at once."
     state_set fd_first_start ok
     run systemctl enable solana.service
-    ok "FireBAM runs and the network works: the reboot is called off, and solana.service starts at boot from now on"
+    ok "FireBAM runs and the network works: no reboot is armed, and solana.service starts at boot from now on"
 }
 
 # Stopped means no process left in the unit's cgroup: Firedancer has some fifty, and one
@@ -179,12 +181,13 @@ fd_first_start_done() {
 fd_unit_procs() { cat "${FD_CGROUP:-/sys/fs/cgroup/system.slice/solana.service}/cgroup.procs" 2>/dev/null || true; }
 
 fd_start_service() {
-    local first; first=$(state_get fd_first_start "")
+    local first why; first=$(state_get fd_first_start "")
     if systemctl is-active --quiet solana.service 2>/dev/null; then
         ok "FireBAM is running already: it is not restarted"
-        if [[ "$first" == armed ]]; then          # a first start whose run was cut off before it could look
-            local why; why=$(_fd_first_start_problem)
-            [[ -z "$why" ]] || fail "The first start of FireBAM did not go well: ${why}. The box reboots by itself, and FireBAM stays down after that."
+        if [[ "$first" != ok ]] && ! is_dry_run; then      # started by hand, or by a run that was cut off before it could look
+            why=$(_fd_first_start_problem)
+            [[ -z "$why" || "$first" != armed ]] || fail "The first start of FireBAM did not go well: ${why}. The box reboots by itself, and FireBAM stays down after that."
+            [[ -z "$why" ]] || fail "FireBAM runs, but not as it should: ${why}. So it was not set to start at boot. See 'journalctl -u solana.service'; once it is well, run this again."
             fd_first_start_done
         fi
     elif [[ -n "$(fd_unit_procs)" ]]; then
@@ -243,13 +246,24 @@ fd_wait_catchup() {
 }
 
 # --- the key move, printed ---------------------------------------------------
+# The binary and the config of the FireBAM that runs; when none does, those of
+# solana.service; before there is such a unit, those it will have. Into _FD_USED_BIN
+# and _FD_USED_CONFIG.
+_fd_in_use() {
+    local line
+    line=$(cat "${PROC_ROOT:-/proc}/$(_fdv_show MainPID)/cmdline" 2>/dev/null | tr '\0' ' ' || true)
+    [[ "$line" == *" run --config "* ]] || line=$(sed -n 's/^ExecStart *= *//p' "$(fd_unit_file)" 2>/dev/null | tail -n 1 || true)
+    [[ "$line" == *" run --config "* ]] || line="$(fd_bin) run --config $(fd_config)"
+    read -r _FD_USED_BIN _ _ _FD_USED_CONFIG _ <<<"$line"
+}
+
 # DeePloy prints these steps and never runs one of them: it does not make, copy, move
-# or pass on the staked key. Each command names the binary and the config solana.service
-# runs. A command of another build, or with another config, does not find the running
-# one's memory.
+# or pass on the staked key. Each command names the binary and the config in use: a
+# command of another build, or with another config, does not find the running one's
+# memory.
 fd_print_swap_steps() {                           # [<the staked keypair's path>; none: it never is on this box]
     local bin config cli key=${1:-} vh=/root/vote_history-staked.bin
-    bin=$(fd_bin); config=$(fd_config); cli=$(deeploy_solana_bin)
+    _fd_in_use; bin=$_FD_USED_BIN config=$_FD_USED_CONFIG; cli=$(deeploy_solana_bin)
     info "     a) The OLD validator first: it stops voting as staked, by an identity without stake."
     info "          runs Agave:       agave-validator --ledger <old-ledger> set-identity <old-unstaked-keypair.json>"
     info "          runs Firedancer:  <its firedancer> set-identity <old-unstaked-keypair.json> --config <its config>"

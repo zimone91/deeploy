@@ -71,7 +71,8 @@ COMPACTION=0;  check "as phase 2 set it"                   "$(run_vf fd_verify_s
 COMPACTION=20; check "one key is another"                  "$(run_vf fd_verify_sysctl)|$(said 'as phase 2 set it')|$(said "vm.compaction_proactiveness is '20', not '0'")" "0/1|0|1"
 COMPACTION=""; check "one key cannot be read"              "$(run_vf fd_verify_sysctl)|$(said "is 'unknown', not '0'")" "0/1|1"
 systemctl() { case "$1" in is-enabled) case "$2" in "$OFF.service") echo disabled; return 1 ;; *) echo enabled ;; esac ;; is-failed) [[ "$3" == "$FAILED.service" ]] ;; esac; }
-OFF="" FAILED="";                   check "the three units are in place"      "$(run_vf fd_verify_units)|$(said 'are in place')" "0/0|1"
+OFF="" FAILED="";                   check "every unit is in place"      "$(run_vf fd_verify_units)|$(said 'are in place')" "0/0|1"
+OFF=solana FAILED="";               check "FireBAM does not start at boot"    "$(run_vf fd_verify_units)|$(said 'solana.service is disabled')|$(said 'are in place')" "0/1|1|0"
 OFF=deeploy-fd-guard FAILED="";     check "the guard is not enabled"          "$(run_vf fd_verify_units)|$(said 'deeploy-fd-guard.service is disabled')|$(said 'are in place')" "0/1|1|0"
 OFF="" FAILED=deeploy-fd-irqpin;    check "the interrupts' unit failed"       "$(run_vf fd_verify_units)|$(said 'deeploy-fd-irqpin.service failed')|$(said 'are in place')" "0/1|1|0"
 unset -f systemctl
@@ -80,10 +81,11 @@ echo "== caught up, and as whom =="
 fd_lag_read() { _FD_LAG=$LAG; _FD_LAG_SAYS="lag ${LAG:-unknown}"; }
 for l in 0:0/0 50:0/0 -3:0/0 51:0/1 :0/1; do LAG=${l%:*}; check "${LAG:-no answer}" "$(run_vf fd_verify_catchup)" "${l#*:}"; done
 fresh; state_set sync_pubkey SYNC1; _vf_identity() { echo "$LIVE"; }
-LIVE=SYNC1;  check "the sync identity"                    "$(run_vf fd_verify_identity)|$(said 'the sync identity')" "0/0|1"
-LIVE=OTHER9; check "another -> wrong"                     "$(run_vf fd_verify_identity)" "1/0"
+LIVE=SYNC1;  check "the sync identity, the staked one not recorded: not known which is right" "$(run_vf fd_verify_identity)|$(said 'on the sync identity')|$(said '\[')" "0/0|1|0"
+LIVE=OTHER9; check "  another: it can be the staked one"  "$(run_vf fd_verify_identity)|$(said 'identity OTHER9: the staked one.s pubkey is not recorded')|$(said '\[')" "0/0|1|0"
 state_set staked_pubkey STAKE2; LIVE=STAKE2; check "the staked one" "$(run_vf fd_verify_identity)|$(said 'the staked identity')" "0/0|1"
-LIVE=SYNC1;  check "the sync one, where the staked one is known" "$(run_vf fd_verify_identity)|$(said 'the sync identity')" "0/0|1"
+LIVE=SYNC1;  check "the sync one, where the staked one is known -> said" "$(run_vf fd_verify_identity)|$(said 'expected before the key move')" "0/1|1"
+LIVE=OTHER9; check "neither of the two -> wrong"          "$(run_vf fd_verify_identity)|$(said 'neither the sync identity nor the staked one')" "1/0|1"
 LIVE="";     check "no answer -> not known"               "$(run_vf fd_verify_identity)|$(said 'is not known')" "0/1|1"
 unset -f _vf_identity
 # The form of Firedancer's answer, through the reader the Agave path has (common.sh).

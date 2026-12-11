@@ -11,7 +11,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 export DEEPLOY_STATE_DIR="$WORK/state" DEEPLOY_BACKUP_DIR="$WORK/backups" DEEPLOY_LOG_DIR="$WORK/logs"
-export NONINTERACTIVE=1 DEEPLOY_COLOR=never DEEPLOY_DEFAULT_CONF="$WORK/absent.conf"
+export NONINTERACTIVE=1 DEEPLOY_COLOR=never DEEPLOY_DEFAULT_CONF="$WORK/absent.conf" PROC_ROOT="$WORK/proc"
 unset CLIENT
 
 # shellcheck source-path=SCRIPTDIR source=../deeploy.sh
@@ -51,6 +51,8 @@ check "set up as firebam, no CLIENT -> goes on"         "$(client_check -)" "0|"
 check "set up as firebam, CLIENT=jito -> refused"       "$(client_check jito)" "1|  [FAIL] CLIENT=jito, but this box was set up with CLIENT=firebam"
 fresh; mark_phase_done 4
 check "an install from before CLIENT (phase 4 done, no record), CLIENT=firebam -> refused" "$(client_check firebam)" "1|  [FAIL] CLIENT=firebam, but this box was set up with CLIENT=jito"
+n=0; for p in 0 1 2 3 4 5 6 7 8; do fresh; mark_phase_done "$p"; if [[ "$(client_check firebam)" == "1|"* ]]; then n=$((n + 1)); fi; done
+check "  the same after any one phase of it"             "$n" "9"
 check "  the same, CLIENT=jito -> goes on"              "$(client_check jito)" "0|"
 check "  the same, no CLIENT -> goes on, and it is jito" "$(client_check -)|$(client_of -)" "0||jito"
 
@@ -85,6 +87,25 @@ done
 check "install --dry-run: refused, nothing done" "$(CLIENT=firebam acted install --dry-run)" "1|0"
 check "export: goes on"                          "$(CLIENT=firebam acted export)" "0|1"
 check "control: the box's own client goes on"    "$(CLIENT=jito acted install)" "0|1"
+
+echo "== a Firedancer that DeePloy has not installed =="
+proc() { rm -rf "$PROC_ROOT"; mkdir -p "$PROC_ROOT/1" "$PROC_ROOT/77"; if [[ -n "$1" ]]; then ln -s "$1" "$PROC_ROOT/77/exe"; fi; }
+runs() { proc "$1"; fd_runs && echo yes || echo no; }
+for exe in /opt/fd/bin/firedancer "/opt/fd/bin/firedancer (deleted)" /opt/fd/bin/firedancer-dev /home/u/fdctl /home/u/fddev; do check "$exe is one" "$(runs "$exe")" "yes"; done
+for exe in "" /usr/bin/bash /opt/firedancer/bin/x /opt/bin/notfiredancer /opt/bin/firedancer.sh; do check "'$exe' is not" "$(runs "$exe")" "no"; done
+foreign() { ( main "$@" ) >"$WORK/main" 2>&1; printf '%s' "$(grep -c "DeePloy has not installed" "$WORK/main")|$(grep -c 'ACTED' "$WORK/main")"; }
+proc /opt/fd/bin/firedancer
+for c in jito firebam; do
+    fresh
+    check "CLIENT=$c: install is refused"            "$(CLIENT=$c foreign install)" "1|0"
+    check "  one phase of it, a dry run"             "$(CLIENT=$c foreign install --only 1) $(CLIENT=$c foreign install --dry-run)" "1|0 1|0"
+    for s in upgrade import dz-connect dz-finalize; do check "  $s is refused" "$(CLIENT=$c foreign "$s")" "1|0"; done
+    for s in verify export; do check "  $s goes on" "$(CLIENT=$c foreign "$s")" "0|1"; done
+done
+check "  render goes on"                             "$(CLIENT=firebam foreign render --out "$WORK/render")" "0|1"
+fresh; state_set fd_bin /opt/firebam/v26.11.3/bin/firedancer
+check "one that it has installed: install goes on"   "$(CLIENT=firebam foreign install)" "0|1"
+fresh; proc ""; check "none runs: install goes on"   "$(CLIENT=firebam foreign install)" "0|1"
 
 echo "== what a FireBAM box does not do in this version =="
 refused() { ( "$@" ) >"$WORK/out" 2>&1; printf '%s|%s|%s' "$?" "$(grep -c "$WHAT" "$WORK/out")" "$(grep -c ACTED "$WORK/out")"; }

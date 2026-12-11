@@ -27,6 +27,19 @@ fd_bin()    { printf '%s/bin/firedancer' "$(fd_dir)"; }
 fd_config() { printf '%s/config.toml' "$(fd_dir)"; }
 fd_nic()    { state_get fd_nic ""; }              # the card the default route goes out of (phase 0)
 
+# Does a Firedancer run on this box, whoever started it?
+fd_runs() {
+    { find "${PROC_ROOT:-/proc}" -maxdepth 2 -name exe -printf '%l\n' 2>/dev/null || true; } \
+        | grep -E '/(firedancer|firedancer-dev|fdctl|fddev)( \(deleted\))?$' >/dev/null
+}
+
+# DeePloy keeps off a box whose Firedancer it has not installed: an update, a setting of
+# the network card or a reboot could take that one down. Phase 4 records fd_bin.
+fd_not_ours_check() {                             # <command>
+    if [[ -n "$(state_get fd_bin "")" ]] || ! fd_runs; then return 0; fi
+    fail "Refusing '${1}': a Firedancer that DeePloy has not installed runs on this box, and this could disturb it. Nothing was changed. To see what DeePloy would put here:  ${DEEPLOY_CMD} render --out <dir>"
+}
+
 # The text of a script of share/, into _FD_SCRIPT. Not printed: inside $( ) the
 # refusal would be lost, and an empty file would go on the box.
 fd_share() {                                      # <name>

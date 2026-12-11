@@ -24,7 +24,7 @@ check() { if [[ "$2" == "$3" ]]; then PASS=$((PASS+1)); printf '  ok   %s\n' "$1
 DRY_RUN=0 common_init
 require_root() { :; }
 said() { grep -c -- "$1" "$WORK/out"; }
-PROC_CPUINFO="$WORK/cpuinfo"; HUGEPAGES_1G="$WORK/nr"; MODULE_SYSFS_ROOT="$WORK/module"; AUX_SYSFS_ROOT="$WORK/aux"
+PROC_ROOT="$WORK/proc"; SOLANA_SERVICE="$WORK/solana.service"; PROC_CPUINFO="$WORK/cpuinfo"; HUGEPAGES_1G="$WORK/nr"; MODULE_SYSFS_ROOT="$WORK/module"; AUX_SYSFS_ROOT="$WORK/aux"
 _install_read_cmdline()  { printf 'BOOT_IMAGE=/vmlinuz root=UUID=x ro %s\n' "$BOOTED"; }
 _install_read_isolated() { printf '%s\n' "$ISOLATED"; }
 ethtool() {                                       # -g: the rings, -k: the offloads
@@ -100,6 +100,7 @@ run() {
         "systemctl start solana.service") [[ "$START" == fails ]] && return 1; set_to SVC active; [[ "$START" == cuts ]] && set_to NET no; return 0 ;;
         "systemctl stop deeploy-fd-deadman.timer") [[ "$TIMER_STAYS" == yes ]] || set_to TIMER inactive ;;
         systemd-run*) case "$ARM" in fails) return 1 ;; silent) ;; *) set_to TIMER active ;; esac ;;
+        sync) set_to SYNCED "$(state_get fd_first_start -)" ;;
         "systemctl enable solana.service")  set_to ENABLED yes ;;
         "systemctl disable solana.service") set_to ENABLED no ;;
     esac
@@ -110,6 +111,7 @@ systemctl() {
         "is-active --quiet solana.service")  [[ "$(is SVC)" == active ]] ;;
         "is-enabled --quiet solana.service") [[ "$(is ENABLED)" == yes ]] ;;
         "show -p ActiveState --value deeploy-fd-deadman.timer") is TIMER ;;
+        "show -p MainPID --value solana.service") echo "$PID" ;;
         *) echo "unexpected: systemctl $*" >>"$CMDS"; return 1 ;;
     esac
 }
@@ -119,8 +121,8 @@ fd_unit_procs() { if [[ "$(is SVC)" == active || "$LEFT" == yes ]]; then echo 42
 sleep() { echo "$1" >>"$WORK/slept"; set_to CLOCK $(( $(is CLOCK) + ${1%.*} )); }
 date() { if [[ "$*" == +%s ]]; then is CLOCK; else command date "$@"; fi; }
 journalctl() { printf 'NOTICE  12-11 01:00:00 something\n\033[31mERR\033[0m     12-11 01:00:01 on %s: it broke\n' "$(uname -n)"; }
-node8() { box mlx5_core; : >"$CMDS"; : >"$WORK/tcp"; : >"$WORK/slept"; set_to SVC inactive; set_to TIMER inactive; set_to ENABLED no; set_to NET yes; set_to CLOCK 1000
-          XDP=1 START=works ARM=works TIMER_STAYS=no LEFT=no; }
+node8() { box mlx5_core; : >"$CMDS"; rm -f "$WORK/SYNCED"; : >"$WORK/tcp"; : >"$WORK/slept"; set_to SVC inactive; set_to TIMER inactive; set_to ENABLED no; set_to NET yes; set_to CLOCK 1000
+          XDP=1 START=works ARM=works TIMER_STAYS=no LEFT=no PID=0; }
 start() { ( fd_start_service ) >"$WORK/out" 2>&1; printf '%s|svc %s|timer %s|enabled %s|first %s' "$?" "$(is SVC)" "$(is TIMER)" "$(is ENABLED)" "$(state_get fd_first_start -)"; }
 
 echo "== the network check =="
@@ -133,7 +135,8 @@ _fd_tcp() { echo "$1" >>"$WORK/tcp"; [[ "$(is NET)" == yes ]]; }
 echo "== the first start =="
 node8; check "it goes well: enabled, the reboot called off"  "$(start)" "0|svc active|timer inactive|enabled yes|first ok"
 check "  in this order" "$(sed 's/^systemd-run.*/armed/' "$CMDS" | tr '\n' ';')" \
-    "systemctl stop deeploy-fd-deadman.timer;systemctl reset-failed deeploy-fd-deadman.timer deeploy-fd-deadman.service;armed;systemctl daemon-reload;systemctl start solana.service;systemctl stop deeploy-fd-deadman.timer;systemctl enable solana.service;"
+    "sync;systemctl stop deeploy-fd-deadman.timer;systemctl reset-failed deeploy-fd-deadman.timer deeploy-fd-deadman.service;armed;systemctl daemon-reload;systemctl start solana.service;systemctl stop deeploy-fd-deadman.timer;systemctl enable solana.service;"
+check "  the mark of a first start is on the disk before it"  "$(is SYNCED)" "armed"
 check "  the reboot that was armed"                          "$(grep '^systemd-run' "$CMDS")" "systemd-run --unit=deeploy-fd-deadman --on-active=10min --timer-property=AccuracySec=1s /usr/bin/systemctl reboot"
 node8; set_to ENABLED yes; XDP=""; start >/dev/null; check "a unit that was enabled is not, until it has gone well" "$(is ENABLED)" "no"
 node8; set_to NET no; check "no network before it -> refused, nothing armed or started" "$(start)|$(said 'Nothing was started')|$(grep -c 'systemd-run\|start solana' "$CMDS")" "1|svc inactive|timer inactive|enabled no|first -|1|0"
@@ -144,12 +147,20 @@ node8; START=fails; check "it does not start -> the reboot stays armed"   "$(sta
 check "  its journal is printed, without colors and the host's name"   "$(said '^    ERR     12-11 01:00:01 on <host>: it broke$')|$(grep -c "$(uname -n)" "$WORK/out")" "1|0"
 node8; START=cuts; check "it cuts the network -> the reboot stays armed"  "$(start)|$(said 'the network does not work any more')" "1|svc active|timer active|enabled no|first armed|1"
 node8; XDP="";     check "XDP does not appear -> the reboot stays armed"  "$(start)|$(said 'XDP did not appear on enp1s0 within 120 s')" "1|svc active|timer active|enabled no|first armed|1"
+_fd_tcp() { set_to SVC inactive; return 0; }      # the network answers, and FireBAM is gone meanwhile
+node8; check "it dies while the network is looked at -> the reboot stays armed" "$(start)|$(said 'was running, and is not any more')" "1|svc inactive|timer active|enabled no|first armed|1"
+_fd_tcp() { echo "$1" >>"$WORK/tcp"; [[ "$(is NET)" == yes ]]; }
 node8; TIMER_STAYS=yes; check "the reboot cannot be called off -> it says so, and nothing starts at boot" "$(start)|$(said 'could not be called off')" "1|svc active|timer active|enabled no|first armed|1"
 node8; state_set fd_first_start armed; check "once more after a bad one -> it warns, and tries" "$(start)|$(said 'did not end well')" "0|svc active|timer inactive|enabled yes|first ok|1"
 node8; set_to SVC active; set_to TIMER active; state_set fd_first_start armed
 check "it runs, but the run that started it was cut off: good -> called off, enabled, not restarted" "$(start)|$(grep -c 'start solana' "$CMDS")" "0|svc active|timer inactive|enabled yes|first ok|0"
 node8; set_to SVC active; set_to TIMER active; set_to NET no; state_set fd_first_start armed
 check "  the same, and the network is gone -> the reboot stays armed" "$(start)" "1|svc active|timer active|enabled no|first armed"
+node8; set_to SVC active
+check "started by hand, and it is well -> enabled, not restarted" "$(start)|$(grep -c 'start solana' "$CMDS")" "0|svc active|timer inactive|enabled yes|first ok|0"
+node8; set_to SVC active; XDP=""
+check "  the same, without XDP -> not enabled, and it says why" "$(start)|$(said 'not as it should: XDP did not appear')|$(said 'reboots by itself')" "1|svc active|timer inactive|enabled no|first -|1|0"
+node8; set_to SVC active; ( DRY_RUN=1 _STATE_SHADOW=""; fd_start_service ) >"$WORK/out" 2>&1; check "  a dry run leaves it" "$?|$(cat "$CMDS")" "0|"
 node8; ( DRY_RUN=1 _STATE_SHADOW=""; fd_start_service ) >"$WORK/out" 2>&1; check "a dry run starts nothing" "$?|$(cat "$CMDS")|$(state_get fd_first_start -)" "0||-"
 
 echo "== a later start =="
@@ -198,7 +209,7 @@ node8; set_to READS 0; LAGS=0; ( fd_wait_catchup ) >"$WORK/out" 2>&1; check "Fir
 node8; ( DRY_RUN=1; fd_wait_catchup ) >"$WORK/out" 2>&1; check "a dry run does not wait either" "$?|$(said 'would compare')" "0|1"
 
 echo "== the key move is printed, and no more =="
-swap() { node8; state_set fd_base /mnt/ledger/firedancer; state_set vote_account_pubkey Vote111111111111111111111111111111111111111; fd_print_swap_steps "$@"; }
+swap() { node8; PID=${RUNS:-0}; state_set fd_base /mnt/ledger/firedancer; state_set vote_account_pubkey Vote111111111111111111111111111111111111111; fd_print_swap_steps "$@"; }
 OUT=$(swap /root/solana/mainnet-validator-keypair.json)
 BIN=/opt/firebam/v26.11.3/bin/firedancer CFG=/opt/firebam/v26.11.3/config.toml
 check "with the vote history, the binary and the config of the running unit" "$(grep -c "^ *$BIN set-identity /root/solana/mainnet-validator-keypair.json --vote-history-file /root/vote_history-staked.bin --config $CFG\$" <<<"$OUT")" "1"
@@ -207,6 +218,13 @@ check "the old validator first"                                   "$(grep -n 'se
 OFF=$(swap)
 check "offbox: the key is read from standard input, and no command carries it" "$(grep -c "set-identity - --vote-history-file" <<<"$OFF")|$(grep -cE '< *[a-z]*\.json|mainnet-validator-keypair' <<<"$OFF")" "1|0"
 check "the vote history is never left out"                        "$(grep -c 'do-not-require' <<<"$OUT$OFF")" "0"
+mkdir -p "$PROC_ROOT/42"; printf '/opt/firebam/v1.0.0/bin/firedancer\0run\0--config\0/opt/firebam/v1.0.0/config.toml\0' >"$PROC_ROOT/42/cmdline"
+printf '[Service]\nExecStart=/opt/firebam/v2.0.0/bin/firedancer run --config /opt/firebam/v2.0.0/config.toml\nRestart=always\n' >"$SOLANA_SERVICE"
+used() { swap | grep -oE '/opt/firebam/v[0-9.]+/(bin/firedancer|config.toml)' | sort -u | tr '\n' ' '; }
+check "the unit has another build than phase 4 recorded -> the unit's" "$(used)" "/opt/firebam/v2.0.0/bin/firedancer /opt/firebam/v2.0.0/config.toml "
+check "the process that runs is yet another -> the process's"          "$(RUNS=42; used)" "/opt/firebam/v1.0.0/bin/firedancer /opt/firebam/v1.0.0/config.toml "
+rm "$SOLANA_SERVICE"
+check "  control: neither -> what phase 4 recorded"                    "$(used)" "/opt/firebam/v26.11.3/bin/firedancer /opt/firebam/v26.11.3/config.toml "
 keymove() { node8; [[ -z "$1" ]] || state_set staked_key_mode "$1"; state_set staked_keypair /k.json; fd_print_key_move 2>&1; }
 check "file mode: where the key goes, and the move with it"       "$(keymove file | grep -cE 'Place the staked keypair at:  /k.json|set-identity /k.json ')" "2"
 check "offbox mode: no path of a key"                             "$(keymove offbox | grep -cE '/k.json|Place the staked keypair')|$(keymove offbox | grep -c 'set-identity - ')" "0|1"

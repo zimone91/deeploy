@@ -128,8 +128,9 @@ box 'quiet' 'GRUB_DEFAULT=0'; sed -i.bak '1s/.*/GRUB_DEFAULT=saved/' "$GRUB_FILE
 check "  the last one in the file is the one that counts"        "$?|$(said 'GRUB_DEFAULT')" "0|0"
 box 'quiet'; before=$(cat "$GRUB_FILE"); ( DRY_RUN=1; grub )
 check "a dry run writes nothing"                                 "$([[ "$(cat "$GRUB_FILE")" == "$before" ]] && echo same)|$(armed)" "same|-/-"
-box 'quiet'; state_clear fd_hugepages; ( DRY_RUN=1; grub )
-check "  before FireBAM is built it does not know the pages, and says so" "$?|$(said 'once FireBAM has said how many')|$(line)" '0|1|"quiet"'
+box 'quiet'; state_clear fd_hugepages; ( DRY_RUN=1; TMPDIR="$WORK" _state_shadow_init; grub; state_get fd_hk - >"$WORK/hk" )
+check "  before FireBAM is built: planned, all but how many pages" "$(cat "$CMDS")|$(said 'as many as FireBAM asks for')|$(said FAIL)|$(line)|$(cat "$WORK/hk")" 'update-grub|1|0|"quiet"|0,24'
+box 'quiet'; state_set fd_hugepages many; ( DRY_RUN=1; grub ); check "  a number that is none is refused in a dry run too" "$?|$(cat "$CMDS")" "1|"
 check "the Agave path's own keys are as they were"               "${TUNING_MANAGED_GRUB_KEYS[*]}" "amd_pstate nvme_core.default_ps_max_latency_us isolcpus nohz_full rcu_nocbs irqaffinity"
 check "  and it leaves the operator's huge pages and panic alone" "$(_grub_strip_managed 'quiet hugepagesz=1G hugepages=4 panic=5 isolcpus=1')" "quiet hugepagesz=1G hugepages=4 panic=5"
 

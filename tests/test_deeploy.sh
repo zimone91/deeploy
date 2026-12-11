@@ -14,7 +14,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 export DEEPLOY_STATE_DIR="$WORK/state" DEEPLOY_BACKUP_DIR="$WORK/backups" DEEPLOY_LOG_DIR="$WORK/logs"
-export NONINTERACTIVE=1 DEEPLOY_COLOR=never
+export NONINTERACTIVE=1 DEEPLOY_COLOR=never PROC_ROOT="$WORK/proc"
 export RESUME_SERVICE_FILE="$WORK/deeploy-resume.service"
 export DEEPLOY_CONF="$WORK/none.conf"   # no config to load
 

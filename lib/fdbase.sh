@@ -134,12 +134,15 @@ fd_disk_run() {
 # first, which cannot write under /root. Firedancer reads the file while it is still
 # root. Its pubkey is recorded: the start guard goes by it.
 fd_keys_run() {
+    local pubkey
     require_root
     keys_resolve_config
     keys_config_cli
     keys_generate
     keys_validate
-    is_dry_run || state_set sync_pubkey "$(_keys_pubkey "$SYNC_IDENTITY")"
+    pubkey=$(_keys_pubkey "$SYNC_IDENTITY")
+    if is_dry_run && [[ -z "$pubkey" ]]; then pubkey=11111111111111111111111111111111; fi      # no key is made in a dry run, and phase 6 goes by its pubkey
+    state_set sync_pubkey "$pubkey"
     if declare -F dz_keypair_check_soft >/dev/null 2>&1; then dz_keypair_check_soft; fi
     step "The staked key"
     fd_print_key_move

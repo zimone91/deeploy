@@ -85,16 +85,16 @@ fd_verify_sysctl() {
     (( bad )) || vf_ok "sysctl as phase 2 set it"
 }
 
-# The units DeePloy puts beside FireBAM. FireBAM starts without them, and then it is
+# FireBAM's unit has to start at boot. It starts without those beside it, and then it is
 # the next restart, or the interrupts, that go wrong.
 fd_verify_units() {
     local u state bad=0
-    for u in deeploy-fd-guard deeploy-fd-irqpin deeploy-fd-hk; do
+    for u in solana deeploy-fd-guard deeploy-fd-irqpin deeploy-fd-hk; do
         state=$(systemctl is-enabled "$u.service" 2>/dev/null || true)
         if [[ "$state" != enabled ]]; then vf_warn "$u.service is ${state:-not there}, not enabled"; bad=1
         elif systemctl is-failed --quiet "$u.service" 2>/dev/null; then vf_warn "$u.service failed: see 'systemctl status $u'"; bad=1; fi
     done
-    (( bad )) || vf_ok "the start guard, the interrupts' unit and the housekeeping unit are in place"
+    (( bad )) || vf_ok "FireBAM starts at boot; the start guard, the interrupts' unit and the housekeeping unit are in place"
 }
 
 fd_verify_catchup() {
@@ -104,14 +104,18 @@ fd_verify_catchup() {
     else vf_warn "not caught up: ${_FD_LAG_SAYS}"; fi
 }
 
-# On the sync identity until the key move, on the staked one after it; any other is
-# wrong.
+# The sync identity until the key move, the staked one after it. Whether it has been
+# made is not known here, and the staked pubkey not always: in file mode the key can
+# come after phase 5.
 fd_verify_identity() {
-    local live sync staked
+    local live sync staked on_sync
     live=$(_vf_identity); sync=$(state_get sync_pubkey ""); staked=$(state_get staked_pubkey "")
+    on_sync="it runs on the sync identity, and does not vote as the staked one: expected before the key move; after it, a restart has brought the sync identity back"
     if [[ -z "$live" ]]; then vf_warn "its identity is not known: getIdentity on the node's RPC did not answer"
-    elif [[ -n "$staked" && "$live" == "$staked" ]]; then vf_ok "it runs on the staked identity"
-    elif [[ "$live" == "$sync" ]]; then vf_ok "it runs on the sync identity: without stake, and not voting as the staked one"
+    elif [[ "$live" == "$staked" ]]; then vf_ok "it runs on the staked identity"
+    elif [[ "$live" == "$sync" && -n "$staked" ]]; then vf_warn "$on_sync"
+    elif [[ "$live" == "$sync" ]]; then info "$on_sync"
+    elif [[ -z "$staked" ]]; then info "it runs on the identity ${live}: the staked one's pubkey is not recorded, so whether it is that one is not known"
     else vf_fail "it runs on the identity ${live}, which is neither the sync identity nor the staked one"; fi
 }
 

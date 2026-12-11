@@ -19,7 +19,8 @@ section has run on hardware.
   binary read its config before the file is written, and reserves the 1 GiB huge
   pages the binary asks for. The first start has a reboot armed, which is called off
   once the network is seen to work. `verify` reads Firedancer's metrics, journal and
-  RPC. `upgrade` and `import` refuse on a FireBAM box in this version.
+  RPC. `upgrade` and `import` refuse on a FireBAM box in this version, and whatever
+  changes a box refuses beside a Firedancer that DeePloy has not installed.
 - **`deeploy.sh render --out <dir>`** writes the files an install of FireBAM would
   write, and a comparison with a box that runs it already. It changes nothing outside
   that directory.

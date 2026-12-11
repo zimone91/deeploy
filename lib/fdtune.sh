@@ -91,16 +91,16 @@ fd_grub() {
     local grub="${GRUB_FILE:-/etc/default/grub}" hk hk_list iso pages params kept c
     step "The kernel command line: CPUs and huge pages"
     hk=$(_fd_hk_cpus); iso=$(_fd_iso_cpus "$hk"); pages=$(state_get fd_hugepages "")
-    if is_dry_run && [[ -z "$pages" ]]; then info "${C_DIM}[dry-run]${C_NC} would write the kernel command line once FireBAM has said how many huge pages it needs"; return 0; fi
     [[ -n "$hk" && -n "$iso" ]] || fail "could not read the CPUs, so none can be set aside"
-    [[ "$pages" =~ ^[0-9]+$ ]]  || fail "how many huge pages FireBAM needs is not recorded"
+    if is_dry_run && [[ -z "$pages" ]]; then pages="N, as many as FireBAM asks for once it is built"
+    elif ! [[ "$pages" =~ ^[0-9]+$ ]]; then fail "how many huge pages FireBAM needs is not recorded"; fi
     hk_list=" $(_expand_list "$hk" | tr '\n' ' ')"
     for c in $(_expand_list "$(state_get fd_tile_cpus "")"); do
         if [[ "$hk_list" == *" $c "* ]]; then
             fail "Refusing: FireBAM would run a tile on CPU ${c}, one of those left for everything else (${hk}). This is not a layout DeePloy knows."
         fi
     done
-    params=$(_fd_grub_params "$iso" "$hk" "$pages")
+    params=$(_fd_grub_params "$iso" "$hk" "${pages%%,*}")
     info "for FireBAM's tiles alone:   CPUs ${iso}"
     info "for everything else:         CPUs ${hk}"
     info "1 GiB huge pages:            ${pages}"

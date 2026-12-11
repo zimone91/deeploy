@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Self-contained tests for lib/fdbase.sh (CLIENT=firebam, phases 1 and 3): no
+# Self-contained tests for lib/fdbase.sh (CLIENT=firebam, phases 1, 3 and 5): no
 # root, no disks. Commands are recorded, never run.
 #
 # The mocks shadow real commands and are called indirectly.
@@ -95,6 +95,15 @@ LAYOUT=emergency; check "the system volume after all -> refused, nothing erased"
 RAID0="" ADOPT=yes ELIGIBLE=""
 check "a re-run on mounted data disks -> adopted, the directories again" "$(phase3)|$(grep -c '^install' "$CMDS")" "0|ADOPTED |3"
 check "control: an Agave box's phase 3 takes none of this" "$(fresh; ADOPT=yes; ( CLIENT=jito; disk_run ) >"$WORK/out" 2>&1; printf '%s|%s' "$?" "$(tr '\n' ' ' <"$CMDS")")" "0|ADOPTED "
+
+echo "== phase 5: the pubkey phase 6 goes by =="
+_keys_pubkey() { echo "$PUB"; }
+phase5() { fresh; ( for f in keys_resolve_config keys_config_cli keys_generate keys_validate dz_keypair_check_soft fd_print_key_move; do eval "$f() { :; }"; done
+    CLIENT=firebam SYNC_IDENTITY=/k.json; if is_dry_run; then TMPDIR="$WORK" _state_shadow_init; fi; keys_run >"$WORK/out" 2>&1; state_get sync_pubkey - ); }
+PUB=Key9; check "the sync identity's"                "$(phase5)" "Key9"
+check "  in a dry run on a box that has the key"     "$(DRY_RUN=1; phase5)" "Key9"
+PUB="";   check "  and on one that does not yet: a stand-in" "$(DRY_RUN=1; phase5)" "11111111111111111111111111111111"
+check "control: the real run makes nothing up"       "$(phase5)" ""
 
 echo ""
 echo "==================================="

@@ -86,17 +86,10 @@ _fd_render_values() {
 # How many huge pages FireBAM needs, its binary says; phase 6 asks it. Not beside a
 # Firedancer that runs: then, and without the binary, it is what the running kernel
 # was started with.
-_fd_render_fd_runs() {
-    local e
-    for e in "${PROC_ROOT:-/proc}"/[0-9]*/exe; do
-        case "$(readlink "$e" 2>/dev/null || true)" in */firedancer|*/firedancer-dev|*/fdctl|*/fddev) return 0 ;; esac
-    done
-    return 1
-}
 _fd_render_memory() {
     local bin config kb why pages
     bin=$(fd_bin)
-    if _fd_render_fd_runs; then why="FD running"
+    if fd_runs; then why="FD running"
     elif [[ ! -x "$bin" ]]; then why="there is no ${bin}"
     else
         config=$(_mktemp)                         # Firedancer opens the log its config names: one in here
