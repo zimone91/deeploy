@@ -29,13 +29,44 @@ fd_user() {
     ok "user ${FD_USER} is already there"
 }
 
+# Ubuntu upgrades packages by itself every night, kernels among them: the next reboot
+# would then start another kernel than the one FireBAM was installed under. Off, before
+# anything else in this phase: such a run also holds apt's lock.
+FD_APT_FILE="${FD_APT_FILE:-/etc/apt/apt.conf.d/99deeploy-firebam}"
+fd_no_unattended_upgrades() {
+    step "No unattended upgrades"
+    write_file "$FD_APT_FILE" '// Written by DeePloy: on a FireBAM box packages are upgraded by hand, at a planned time.
+APT::Periodic::Unattended-Upgrade "0";
+' 0644
+    ok "unattended upgrades are off (${FD_APT_FILE})"
+}
+
+# After a key move the staked key is in Firedancer's memory, and a core file would
+# put it on the disk. apport turns core files on at every boot (it sets both values
+# below), so it goes off; solana.service sets LimitCORE=0 besides.
+FD_CORE_SYSCTL="${FD_CORE_SYSCTL:-/etc/sysctl.d/91-deeploy-no-core-dumps.conf}"
+fd_no_core_dumps() {
+    step "No core dumps"
+    if systemctl cat apport.service >/dev/null 2>&1; then run systemctl disable --now apport.service; fi
+    write_file "$FD_CORE_SYSCTL" '# Written by DeePloy: no core dumps. The memory of a validator holds its identity key.
+kernel.core_pattern = core
+fs.suid_dumpable = 0
+' 0644
+    apply_sysctl_file "$FD_CORE_SYSCTL"
+    ok "apport is off, and core dumps of privileged processes with it"
+}
+
 fd_base_run() {
     require_root
+    fd_no_unattended_upgrades
     _base_resolve_config
     base_needrestart
+    # The package's boot script runs as it is installed, and sets ondemand without this file.
+    _tuning_write_cpufreq_governor "${CPUFREQ_DEFAULT_FILE:-/etc/default/cpufrequtils}"
     base_packages
     base_ssh_port
     base_firewall
+    fd_no_core_dumps
     fd_user
 }
 

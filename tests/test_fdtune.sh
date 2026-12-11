@@ -126,6 +126,64 @@ check "a dry run writes nothing"                                 "$([[ "$(cat "$
 check "the Agave path's own keys are as they were"               "${TUNING_MANAGED_GRUB_KEYS[*]}" "amd_pstate nvme_core.default_ps_max_latency_us isolcpus nohz_full rcu_nocbs irqaffinity"
 check "  and it leaves the operator's huge pages and panic alone" "$(_grub_strip_managed 'quiet hugepagesz=1G hugepages=4 panic=5 isolcpus=1')" "quiet hugepagesz=1G hugepages=4 panic=5"
 
+echo "== phase 2 of a FireBAM box =="
+steps2() { ( for f in fd_sysctl fd_governor fd_hk_unit tuning_grub tuning_sysctl tuning_perf tuning_limits; do eval "$f() { echo $f; }"; done; CLIENT=firebam; rm -f "$DEEPLOY_STATE_DIR/state.d/client"; info() { :; }; tuning_run ) 2>&1 | tr '\n' ' '; }
+check "its own steps, none of the Agave path's, no GRUB" "$(steps2)" "fd_sysctl fd_governor fd_hk_unit "
+apply_sysctl_file() { echo "sysctl $1" >>"$CMDS"; }
+FD_SYSCTL_FILE="$WORK/90-firebam.conf"; : >"$CMDS"; ( fd_sysctl ) >"$WORK/out" 2>&1
+check "sysctl: these four keys, applied" "$?|$(grep -vE '^(#|$)' "$FD_SYSCTL_FILE" | tr '\n' ';')|$(cat "$CMDS")" "0|net.core.rmem_max = 8388608;net.ipv4.tcp_rmem = 4096 131072 33554432;vm.min_free_kbytes = 262144;vm.compaction_proactiveness = 0;|sysctl $FD_SYSCTL_FILE"
+
+CPUFREQ_DEFAULT_FILE="$WORK/cpufrequtils"; printf 'ENABLE="true"\nGOVERNOR="ondemand"\n' >"$CPUFREQ_DEFAULT_FILE"; topo 24 far
+( fd_governor ) >"$WORK/out" 2>&1
+check "no cpufreq driver -> one line, no failure"  "$?|$(said 'no cpufreq driver')|$(said WARN)" "0|1|0"
+check "  the file of the boot script names performance, once, and keeps the rest" "$(tr '\n' ';' <"$CPUFREQ_DEFAULT_FILE")" 'ENABLE="true";GOVERNOR="performance";'
+for c in 0 1 2; do mkdir -p "$CPU_SYSFS_ROOT/cpu$c/cpufreq"; echo ondemand >"$CPU_SYSFS_ROOT/cpu$c/cpufreq/scaling_governor"; done
+( fd_governor ) >"$WORK/out" 2>&1
+check "a driver -> every CPU on performance now"   "$?|$(cat "$CPU_SYSFS_ROOT"/cpu*/cpufreq/scaling_governor | sort | uniq -c | tr -s ' ')|$(said 'performance on 3 CPUs')" "0| 3 performance|1"
+rm "$CPU_SYSFS_ROOT/cpu1/cpufreq/scaling_governor"; mkdir "$CPU_SYSFS_ROOT/cpu1/cpufreq/scaling_governor"; ( fd_governor ) >"$WORK/out" 2>&1
+check "one does not take it -> a warning"          "$?|$(said '1 of 3 CPUs')" "0|1"
+topo 24 far; mkdir -p "$CPU_SYSFS_ROOT/cpu0/cpufreq"; echo ondemand >"$CPU_SYSFS_ROOT/cpu0/cpufreq/scaling_governor"; ( DRY_RUN=1; fd_governor ) >"$WORK/out" 2>&1
+check "a dry run leaves it"                        "$(cat "$CPU_SYSFS_ROOT/cpu0/cpufreq/scaling_governor")" "ondemand"
+
+FD_HK_SCRIPT="$WORK/sbin/deeploy-fd-hk.sh"; FD_HK_UNIT="$WORK/deeploy-fd-hk.service"; topo 24 far; : >"$CMDS"
+( fd_hk_unit ) >"$WORK/out" 2>&1
+check "housekeeping: the script and the unit"      "$?|$(cmp "$ROOT/share/deeploy-fd-hk.sh" "$FD_HK_SCRIPT" && deeploy_path_mode "$FD_HK_SCRIPT")|$(deeploy_path_mode "$FD_HK_UNIT")|$(tr '\n' ';' <"$CMDS")" "0|755|644|systemctl daemon-reload;systemctl enable deeploy-fd-hk.service;"
+check "  it runs for CPUs 0,24, before solana.service and without it" "$(grep -E '^(ExecStart|Before|WantedBy|RequiredBy|Type)=' "$FD_HK_UNIT" | tr '\n' ';')" "Before=solana.service;Type=oneshot;ExecStart=$FD_HK_SCRIPT 0,24;WantedBy=multi-user.target;"
+topo 32 none; ( fd_hk_unit ) >"$WORK/out" 2>&1
+check "  a box without SMT: CPU 0"                 "$(grep -c "^ExecStart=$FD_HK_SCRIPT 0\$" "$FD_HK_UNIT")" "1"
+rm -f "$FD_HK_SCRIPT"; ( FD_SHARE="$WORK/empty"; fd_hk_unit ) >"$WORK/out" 2>&1
+check "  the script is missing from the checkout -> refused, no empty script on the box" "$?|$(ls "$FD_HK_SCRIPT" 2>/dev/null)|$(said 'share/deeploy-fd-hk.sh is missing')" "1||1"
+
+echo "== the housekeeping script =="
+HK="$ROOT/share/deeploy-fd-hk.sh"; mkdir -p "$WORK/bin"
+# Stand-ins: pgrep names the threads of the case; taskset writes the list into the thread's status, unless it is told not to.
+cat >"$WORK/bin/pgrep" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == '-x kswapd[0-9]+|kcompactd[0-9]+' ]] || exit 2
+for p in $THREADS; do echo "$p"; done
+STUB
+cat >"$WORK/bin/taskset" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == -pc && "$3" != "$STUCK" ]] || exit 1
+printf 'Name:\tx\nCpus_allowed_list:\t%s\n' "$2" >"$DEEPLOY_PROC/$3/status"
+STUB
+chmod 755 "$WORK/bin/pgrep" "$WORK/bin/taskset"
+idle() { mkdir -p "$WORK/cpu/cpu$1/cpuidle/state$2"; echo "$3" >"$WORK/cpu/cpu$1/cpuidle/state$2/name"; echo 0 >"$WORK/cpu/cpu$1/cpuidle/state$2/disable"; }
+hk_box() { rm -rf "$WORK/cpu" "$WORK/proc"; mkdir -p "$WORK/cpu"; local c p; for c in 0 1 24; do idle $c 0 POLL; idle $c 1 C1E; idle $c 2 C6; idle $c 3 C6P; done
+    for p in 101 102; do mkdir -p "$WORK/proc/$p"; printf 'Name:\tx\nCpus_allowed_list:\t0-47\n' >"$WORK/proc/$p/status"; echo "kswapd0" >"$WORK/proc/$p/comm"; done; }
+hk() { PATH="$WORK/bin:$PATH" THREADS="101 102" STUCK="${STUCK:-}" DEEPLOY_SYS_CPU="$WORK/cpu" DEEPLOY_PROC="$WORK/proc" bash "$HK" "$@" >"$WORK/out" 2>&1; }
+off() { grep -lx 1 "$WORK"/cpu/cpu*/cpuidle/state*/disable 2>/dev/null | sed -E 's#.*/cpu([0-9]+)/cpuidle/state([0-9]+)/.*#\1:\2#' | tr '\n' ' '; }
+lists() { awk '/Cpus_allowed_list/ {print $2}' "$WORK"/proc/*/status | tr '\n' ' '; }
+hk_box; hk 0,24
+check "C6 and C6P off on CPUs 0 and 24 only, both threads moved" "$?|$(off)|$(lists)|$(cat "$WORK/out")" "0|0:2 0:3 24:2 24:3 |0,24 0,24 |deeploy-fd-hk: CPUs 0,24: 4 C6 state(s) off, 2 kernel thread(s) moved here"
+hk 0,24; check "once more -> the same"                  "$?|$(off)" "0|0:2 0:3 24:2 24:3 "
+hk_box; hk 0-1; check "another list of CPUs"            "$?|$(off)|$(lists)" "0|0:2 0:3 1:2 1:3 |0-1 0-1 "
+hk_box; rm -rf "$WORK"/cpu/cpu*/cpuidle; hk 0,24; check "a kernel without cpuidle -> no error" "$?|$(lists)|$(grep -c '0 C6 state' "$WORK/out")" "0|0,24 0,24 |1"
+hk_box; STUCK=102 hk 0,24; check "a thread that does not move -> named, exit 1" "$?|$(lists)|$(grep -c 'kswapd0 is on CPUs 0-47' "$WORK/out")" "1|0,24 0-47 |1"
+hk_box; rm "$WORK/cpu/cpu24/cpuidle/state2/disable"; mkdir "$WORK/cpu/cpu24/cpuidle/state2/disable"; hk 0,24
+check "a state that stays on -> named, exit 1, the rest done" "$?|$(off)|$(grep -c 'CPU 24: C6 is still on' "$WORK/out")" "1|0:2 0:3 24:3 |1"
+for a in '' 'x' '0;reboot' '0,'; do hk_box; hk "$a"; check "'$a' is not a list of CPUs -> nothing done" "$?|$(off)|$(lists)" "$([[ -z "$a" ]] && echo 1 || echo 2)||0-47 0-47 "; done
+
 echo ""
 echo "==================================="
 printf 'RESULT: %d passed, %d failed\n' "$PASS" "$FAIL"

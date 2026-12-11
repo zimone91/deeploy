@@ -480,6 +480,19 @@ deeploy_path_mode() { echo 755; }
 mkdir -p "$SURF/emptylib"
 SW=$(deeploy_root_surface_unsafe_reason "$SURF" "$SURF/deeploy.sh" "$SURF/emptylib"); SRC=$?
 check "no modules -> rc0, no phantom path"   "${SRC}/${SW}" "0/"
+
+# share/ holds scripts that go onto a FireBAM box and run there as root: the same surface.
+mkdir -p "$SURF/share"; : > "$SURF/share/guard.sh"
+SW=$(deeploy_root_surface_unsafe_reason "$SURF" "$SURF/deeploy.sh" "$SURF/lib"); SRC=$?
+check "share/ all root-owned -> rc0"         "${SRC}/${SW}" "0/"
+# shellcheck disable=SC2329  # called by the function under test
+deeploy_path_uid() { case "$1" in */share/guard.sh) echo 501 ;; *) echo 0 ;; esac; }
+SW=$(deeploy_root_surface_unsafe_reason "$SURF" "$SURF/deeploy.sh" "$SURF/lib"); SRC=$?
+check "a user-owned script in share/ -> rc1, named" "$SRC|$(grep -c 'share/guard.sh is not root-owned' <<<"$SW")" "1|1"
+deeploy_path_uid() { echo 0; }
+deeploy_path_mode() { case "$1" in */share) echo 777 ;; *) echo 755 ;; esac; }
+SW=$(deeploy_root_surface_unsafe_reason "$SURF" "$SURF/deeploy.sh" "$SURF/lib"); SRC=$?
+check "share/ itself writable -> rc1, named" "$SRC|$(grep -c 'share is group/world-writable' <<<"$SW")" "1|1"
 unset -f deeploy_path_uid deeploy_path_mode
 
 echo "== tag parsing: vMAJOR.MINOR.PATCH out of jito-solana tag shapes =="

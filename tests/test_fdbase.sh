@@ -37,9 +37,19 @@ UID_OF=0; fresh; ( fd_user ) >"$WORK/out" 2>&1
 check "there, but it is root -> refused"            "$?|$(cat "$CMDS")|$(said 'is root (uid 0)')" "1||1"
 UID_OF=997
 
-echo "== phase 1: the Agave path's steps, then the user =="
-steps() { ( for f in _base_resolve_config base_needrestart base_packages base_ssh_port base_firewall fd_user; do eval "$f() { echo $f; }"; done; fd_base_run ) 2>&1 | tr '\n' ' '; }
-check "in this order" "$(steps)" "_base_resolve_config base_needrestart base_packages base_ssh_port base_firewall fd_user "
+echo "== phase 1 =="
+steps() { ( for f in fd_no_unattended_upgrades _base_resolve_config base_needrestart _tuning_write_cpufreq_governor base_packages base_ssh_port base_firewall fd_no_core_dumps fd_user; do eval "$f() { echo $f; }"; done; fd_base_run ) 2>&1 | tr '\n' ' '; }
+check "the Agave path's steps among FireBAM's, in this order" "$(steps)" "fd_no_unattended_upgrades _base_resolve_config base_needrestart _tuning_write_cpufreq_governor base_packages base_ssh_port base_firewall fd_no_core_dumps fd_user "
+
+echo "== what Ubuntu does by itself =="
+FD_APT_FILE="$WORK/99deeploy-firebam"; FD_CORE_SYSCTL="$WORK/91-core.conf"; apply_sysctl_file() { echo "sysctl $1" >>"$CMDS"; }
+fresh; ( fd_no_unattended_upgrades ) >"$WORK/out" 2>&1
+check "unattended upgrades: the one line apt reads" "$?|$(grep -v '^//' "$FD_APT_FILE")|$(deeploy_path_mode "$FD_APT_FILE")" '0|APT::Periodic::Unattended-Upgrade "0";|644'
+systemctl() { [[ "$*" == "cat apport.service" && "$APPORT" == yes ]]; }
+APPORT=yes; fresh; ( fd_no_core_dumps ) >"$WORK/out" 2>&1
+check "core dumps: apport off, the two values written and applied" "$?|$(tr '\n' ';' <"$CMDS")|$(grep -v '^#' "$FD_CORE_SYSCTL" | tr '\n' ';')" "0|systemctl disable --now apport.service;sysctl $FD_CORE_SYSCTL;|kernel.core_pattern = core;fs.suid_dumpable = 0;"
+APPORT=no; fresh; ( fd_no_core_dumps ) >"$WORK/out" 2>&1
+check "  no apport on the box -> only the values"   "$?|$(tr '\n' ';' <"$CMDS")" "0|sysctl $FD_CORE_SYSCTL;"
 
 echo "== where the data goes =="
 paths() { _FD_BASE=- _FD_SNAPSHOTS=- _FD_ACCOUNTS=-; _fd_data_paths "$1"; printf '%s|%s|%s|%s' "$?" "$_FD_BASE" "$_FD_SNAPSHOTS" "$_FD_ACCOUNTS"; }

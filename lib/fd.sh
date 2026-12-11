@@ -27,9 +27,15 @@ fd_bin()    { printf '%s/bin/firedancer' "$(fd_dir)"; }
 fd_config() { printf '%s/config.toml' "$(fd_dir)"; }
 fd_nic()    { state_get fd_nic ""; }              # the card the default route goes out of (phase 0)
 
+# The text of a script of share/, into _FD_SCRIPT. Not printed: inside $( ) the
+# refusal would be lost, and an empty file would go on the box.
+fd_share() {                                      # <name>
+    [[ -s "$FD_SHARE/$1" ]] || fail "share/${1} is missing from this copy of DeePloy — unpack it again"
+    _FD_SCRIPT=$(cat "$FD_SHARE/$1")$'\n'
+}
+
 _fd_not_yet() { fail "CLIENT=firebam: ${1} is not written yet"; }
 
-fd_tuning_run()       { _fd_not_yet "phase 2 (Tuning)"; }
 fd_nic_run()          { _fd_not_yet "phase 6 (the NIC)"; }
 fd_start_run()        { _fd_not_yet "phase 8 (Start)"; }
 fd_verify_run()       { _fd_not_yet "verify"; }

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # ============================================================================
 # DeePloy — lib/fdtune.sh   (CLIENT=firebam: the kernel and the CPUs)
-# The kernel command line, in phase 6: which CPUs Firedancer's tiles have to
-# themselves, and the huge pages it needs. On the Agave path phase 2 writes it;
+# Phase 2: sysctl, the governor, the housekeeping CPUs. And in phase 6 the kernel
+# command line: which CPUs Firedancer's tiles have to themselves, and the huge
+# pages it needs. On the Agave path phase 2 writes it;
 # here it waits until the binary has said how many pages (fdcfg.sh).
 #
 # Requires: common.sh, tuning.sh (the topology and the GRUB helpers), fd.sh and
@@ -124,4 +125,91 @@ fd_grub() {
     state_clear reboot_done                       # an earlier reboot was for another line
     state_clear reboot_pending
     ok "GRUB updated — reboot required to apply the kernel parameters"
+}
+
+# --- phase 2 -----------------------------------------------------------------
+FD_SYSCTL_FILE="${FD_SYSCTL_FILE:-/etc/sysctl.d/90-deeploy-firebam.conf}"
+FD_HK_SCRIPT="${FD_HK_SCRIPT:-$FD_SBIN/deeploy-fd-hk.sh}"
+FD_HK_UNIT="${FD_HK_UNIT:-$FD_UNIT_DIR/deeploy-fd-hk.service}"
+
+# These four and no other. What Firedancer's own configure stages set (the sysctl one,
+# and hugetlbfs) is theirs.
+fd_sysctl_text() {
+    cat <<'EOT'
+# Written by DeePloy for FireBAM. What Firedancer sets itself at every start is not here.
+
+# The connections to BAM and the block engine ask for large receive buffers, and the
+# kernel cuts them down to this without a word.
+net.core.rmem_max = 8388608
+# A snapshot comes over one connection: with Ubuntu's own window, a round trip of 64 ms
+# held it at 32 MB a second.
+net.ipv4.tcp_rmem = 4096 131072 33554432
+# Memory for packets is taken inside an interrupt, where there is no waiting for it.
+vm.min_free_kbytes = 262144
+# No compaction in the background: it would run on the few CPUs left for everything
+# but Firedancer's tiles, and Firedancer compacts the memory itself when it starts.
+vm.compaction_proactiveness = 0
+EOT
+}
+fd_sysctl() {
+    step "sysctl for FireBAM"
+    write_file "$FD_SYSCTL_FILE" "$(fd_sysctl_text)"$'\n' 0644
+    apply_sysctl_file "$FD_SYSCTL_FILE"
+    ok "sysctl applied (${FD_SYSCTL_FILE})"
+}
+
+# The governor: at every boot the cpufrequtils script sets the one its file names;
+# now, here. A box can show no cpufreq driver at all: its firmware sets the clock.
+fd_governor() {
+    local f n=0 bad=0
+    step "CPU governor: performance"
+    _tuning_write_cpufreq_governor "${CPUFREQ_DEFAULT_FILE:-/etc/default/cpufrequtils}"
+    for f in "${CPU_SYSFS_ROOT:-/sys/devices/system/cpu}"/cpu[0-9]*/cpufreq/scaling_governor; do
+        [[ -e "$f" ]] || continue
+        n=$((n + 1))
+        is_dry_run && continue
+        echo performance >"$f" 2>/dev/null || true
+        if [[ "$(cat "$f" 2>/dev/null || true)" != performance ]]; then bad=$((bad + 1)); fi
+    done
+    if (( n == 0 )); then info "the kernel shows no cpufreq driver here: there is no governor to set"
+    elif (( bad > 0 )); then warn "${bad} of ${n} CPUs did not take the governor performance"
+    else ok "governor performance on ${n} CPUs, now and at every boot"; fi
+}
+
+# The housekeeping CPUs at boot (share/deeploy-fd-hk.sh). solana.service does not
+# require it: if it fails, FireBAM still starts.
+fd_hk_unit_text() {                               # <the housekeeping CPUs>
+    cat <<EOT
+[Unit]
+Description=Housekeeping CPUs of a FireBAM box: no C6, kswapd and kcompactd on them (DeePloy)
+After=systemd-modules-load.service
+Before=solana.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=${FD_HK_SCRIPT} ${1}
+
+[Install]
+WantedBy=multi-user.target
+EOT
+}
+fd_hk_unit() {
+    local hk; hk=$(_fd_hk_cpus)
+    step "Housekeeping CPUs ${hk}"
+    [[ -n "$hk" ]] || fail "could not read the CPUs, so none can be set aside"
+    fd_share deeploy-fd-hk.sh
+    write_file "$FD_HK_SCRIPT" "$_FD_SCRIPT" 0755
+    write_file "$FD_HK_UNIT" "$(fd_hk_unit_text "$hk")"$'\n' 0644
+    run systemctl daemon-reload
+    run systemctl enable deeploy-fd-hk.service
+    ok "deeploy-fd-hk.service will run at every boot, before FireBAM"
+}
+
+fd_tuning_run() {
+    require_root
+    fd_sysctl
+    fd_governor
+    fd_hk_unit
+    info "The kernel command line is written in phase 6, when FireBAM has said how many huge pages it needs."
 }
