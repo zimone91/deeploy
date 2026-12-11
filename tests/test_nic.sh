@@ -18,6 +18,8 @@ export NONINTERACTIVE=1 DEEPLOY_COLOR=never
 
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
 source "$ROOT/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/constants.sh
+source "$ROOT/lib/constants.sh"
 # shellcheck source-path=SCRIPTDIR source=../lib/nic.sh
 source "$ROOT/lib/nic.sh"
 
@@ -110,16 +112,74 @@ check "Before=solana.service"  "$(grep -c 'Before=solana.service' <<<"$MS")" "1"
 check "RemainAfterExit=yes"    "$(grep -c 'RemainAfterExit=yes' <<<"$MS")" "1"
 check "ExecStart = script"     "$(grep -c "ExecStart=$WORK/mlx5.sh" <<<"$MS")" "1"
 
-echo "== bnxt ring/offload script =="
-B=$(_nic_render_bnxt_script)
-check "ring rx 512 tx 512"     "$(grep -c 'rx 512 tx 512' <<<"$B")" "1"
-check "offloads off"           "$(grep -c 'gro off lro off gso off tso off' <<<"$B")" "1"
-check "interface via ip route" "$(grep -c 'ip route show default' <<<"$B")" "1"
+echo "== bnxt: the offloads off first, then the rings; a refusal fails the unit =="
+# The script on a card that keeps its own settings (files in $CARD) and follows a bnxt_en's rules: while GRO is on it takes rx 2047 at most, a
+# ring above its maximum is refused with 81, and ethtool -K answers 0 when it changed only some of what was asked (ethtool 6.7 does that).
+# KEEPS: the offloads it will not turn off. TAKES: the largest rx it takes, whatever maximum it names.
+CARD="$WORK/card"; mkdir -p "$CARD"
+card() {    # <max rx> <max tx>: a card as a boot leaves it
+    local f; for f in gro lro gso tso; do echo on >"$CARD/$f"; done
+    echo 511 >"$CARD/rx"; echo 511 >"$CARD/tx"; echo "$1" >"$CARD/maxrx"; echo "$2" >"$CARD/maxtx"; KEEPS="" TAKES=99999
+}
+# the card's side; runs in the script's own bash
+card_ethtool() {
+    local maxrx maxtx; maxrx=$(cat "$CARD/maxrx"); maxtx=$(cat "$CARD/maxtx")
+    echo "$*" >>"$CARD/calls"
+    [[ "$2" == enp1s0 ]] || { echo "Cannot get device settings: No such device" >&2; return 71; }
+    if [[ "$maxrx" =~ ^[0-9]+$ && "$(cat "$CARD/gro")" == on ]] && (( maxrx > 2047 )); then maxrx=2047; fi
+    case "$1" in
+        -K) shift 2; while (( $# )); do [[ " $KEEPS " == *" $1 "* ]] || echo "$2" >"$CARD/$1"; shift 2; done ;;
+        -k) printf 'Features for %s:\nrx-checksumming: on\ntcp-segmentation-offload: %s\n\ttx-tcp-segmentation: on\ngeneric-segmentation-offload: %s\ngeneric-receive-offload: %s\nlarge-receive-offload: %s\n' \
+                "$2" "$(cat "$CARD/tso")" "$(cat "$CARD/gso")" "$(cat "$CARD/gro")" "$(cat "$CARD/lro")" ;;
+        -g) printf 'Ring parameters for %s:\nPre-set maximums:\nRX:\t\t%s\nRX Mini:\tn/a\nTX:\t\t%s\nCurrent hardware settings:\nRX:\t\t%s\nRX Mini:\tn/a\nTX:\t\t%s\n' \
+                "$2" "$maxrx" "$maxtx" "$(cat "$CARD/rx")" "$(cat "$CARD/tx")" ;;
+        -G) [[ "$maxrx" =~ ^[0-9]+$ ]] || maxrx=99999; [[ "$maxtx" =~ ^[0-9]+$ ]] || maxtx=99999
+            (( $4 <= maxrx && $6 <= maxtx && $4 <= TAKES )) || { echo "netlink error: Invalid argument" >&2; return 81; }
+            echo "$4" >"$CARD/rx"; echo "$6" >"$CARD/tx" ;;
+    esac
+}
+tune() {    # [default-route NIC] -> "its status|gro lro gso tso|rx/tx", and what it logged is in $CARD/log
+    _nic_render_bnxt_script >"$CARD/tune.sh"; : >"$CARD/calls"; : >"$CARD/log"
+    ( MOCK_NIC=${1-enp1s0}
+      ip()      { [[ -n "$MOCK_NIC" ]] && echo "default via 10.0.0.1 dev $MOCK_NIC proto static"; }
+      ethtool() { card_ethtool "$@"; }
+      logger()  { printf '%s\n' "${*: -1}" >>"$CARD/log"; }
+      export -f ip ethtool card_ethtool logger; export MOCK_NIC CARD KEEPS TAKES
+      bash "$CARD/tune.sh" ) >"$CARD/out" 2>&1
+    printf '%s|%s %s %s %s|%s/%s' "$?" "$(cat "$CARD/gro")" "$(cat "$CARD/lro")" "$(cat "$CARD/gso")" "$(cat "$CARD/tso")" "$(cat "$CARD/rx")" "$(cat "$CARD/tx")"
+}
+logged() { grep -cF -- "$1" "$CARD/log"; }
+card 8191 2047
+check "a card as a boot leaves it -> offloads off, rings 2048/512"  "$(tune)" "0|off off off off|2048/512"
+check "  it says so once, and nothing was refused"                  "$(logged 'tuned enp1s0 (gro/lro/gso/tso off, rings 2048/512)')|$(logged refused)" "1|0"
+check "  again: the same"                                           "$(tune)" "0|off off off off|2048/512"
+( BNXT_RX_RING=4096 BNXT_TX_RING=1024; card 8191 2047; tune ) >"$CARD/other"
+check "the numbers are BNXT_RX_RING and BNXT_TX_RING"               "$(cat "$CARD/other")" "0|off off off off|4096/1024"
+card 2048 512;  check "a maximum of exactly 2048/512"               "$(tune)" "0|off off off off|2048/512"
+card 2047 511;  check "a lower maximum -> the largest power of two it takes" "$(tune)|$(logged 'rings 1024/256)')" "0|off off off off|1024/256|1"
+card 100 60;    check "a much lower one"                            "$(tune)" "0|off off off off|64/32"
+card n/a n/a;   check "no maximum to read -> 2048/512 is asked for" "$(tune)" "0|off off off off|2048/512"
+# what the card refuses: exit 1, and the log names it; the rest is done
+card 8191 2047; KEEPS=gro; check "gro stays on -> exit 1; the rings it takes with GRO on" "$(tune)|$(logged 'refused: generic-receive-offload off')" "1|on off off off|1024/512|1"
+card 8191 2047; KEEPS=lro; check "lro stays on -> exit 1" "$(tune)|$(logged 'refused: large-receive-offload off')"        "1|off on off off|2048/512|1"
+card 8191 2047; KEEPS=gso; check "gso stays on -> exit 1" "$(tune)|$(logged 'refused: generic-segmentation-offload off')" "1|off off on off|2048/512|1"
+card 8191 2047; KEEPS=tso; check "tso stays on -> exit 1" "$(tune)|$(logged 'refused: tcp-segmentation-offload off')"     "1|off off off on|2048/512|1"
+check "  then nothing claims the card is tuned"           "$(logged tuned)" "0"
+card 8191 2047; TAKES=1024; check "2048/512 refused -> exit 1, rings 512/512" "$(tune)|$(logged 'refused: rings rx 2048 tx 512')" "1|off off off off|512/512|1"
+card 8191 2047; TAKES=256;  check "512/512 refused too -> exit 1, rings as they were" "$(tune)" "1|off off off off|511/511"
+card 8191 2047; check "no default route -> exit 1, nothing is asked of any card" "$(tune "")|$(grep -c . "$CARD/calls")|$(logged 'no default-route NIC')" "1|on on on on|511/511|0|1"
+card 8191 2047; check "a NIC that is not there -> exit 1"           "$(tune enp9s9)" "1|on on on on|511/511"
+check "nothing in the script hides a refusal"                       "$(_nic_render_bnxt_script | grep -cE '\|\| *(true|:|logger|echo)')" "0"
 
 echo "== bnxt service =="
 BS=$(_nic_render_bnxt_service)
 check "Before=solana.service" "$(grep -c 'Before=solana.service' <<<"$BS")" "1"
 check "RemainAfterExit=yes"   "$(grep -c 'RemainAfterExit=yes' <<<"$BS")" "1"
+# A failed unit must not keep the validator down: nothing may need this one.
+needs_it() { grep -rhE '^[^#]*(Requires|Requisite|BindsTo|PartOf|Wants|Upholds)=.*nic-tuning' "$@" | grep -c .; }
+printf 'Requires=network.target nic-tuning.service\n' >"$WORK/needs"
+check "a unit that needs it would be seen"         "$(needs_it "$WORK/needs")" "1"
+check "no unit needs it, so solana.service starts after it failed too" "$(needs_it "$ROOT/lib" "$ROOT/deeploy.sh")|$(grep -cE '^(RequiredBy|UpheldBy)=' <<<"$BS")" "0|0"
 
 echo "== dispatch: mlx5_core =="
 state_set nic_driver mlx5_core; : >"$CALLS"
@@ -132,10 +192,32 @@ check_false "no nic-tuning for mlx5" "[[ -f \"$WORK/nic.service\" ]]"
 echo "== dispatch: bnxt_en =="
 state_set nic_driver bnxt_en; : >"$CALLS"; rm -f "$WORK/nic.sh" "$WORK/nic.service"
 nic_bnxt_xdp_test() { return 0; }   # stub the heavy clone/build for the setup test
+bash()  { echo "bash $*" >>"$CALLS"; }   # and the tuning script: it is not for the card of the host this runs on
+pgrep() { return 1; }
 nic_run >/dev/null 2>&1
 check_true "nic-tuning script written"  "[[ -x \"$WORK/nic.sh\" ]]"
 check_true "nic-tuning service written" "[[ -f \"$WORK/nic.service\" ]]"
 check "nic-tuning enabled"              "$(grep -c 'systemctl enable nic-tuning.service' "$CALLS")" "1"
+check "the card is tuned now, once"     "$(grep -c "^bash $WORK/nic.sh$" "$CALLS")" "1"
+unset -f bash pgrep
+
+echo "== bnxt: phase 6 goes on after a refusal, and leaves the card of a running validator alone =="
+# setup <the tuning script's status> <pgrep's status>, as the installer runs it -> "its status|runs of the script|XDP tests"
+setup() {
+    local script_rc=$1 pgrep_rc=$2; : >"$CALLS"
+    ( set -Eeuo pipefail; deeploy_init_traps; trap - EXIT
+      bash()  { echo "bash $*" >>"$CALLS"; return "$script_rc"; }
+      pgrep() { echo "pgrep $*" >>"$CALLS"; return "$pgrep_rc"; }
+      nic_bnxt_xdp_test() { echo xdp >>"$CALLS"; }
+      nic_bnxt_setup ) >"$WORK/setup.out" 2>&1
+    printf '%s|%s|%s' "$?" "$(grep -c "^bash $WORK/nic.sh$" "$CALLS")" "$(grep -c '^xdp$' "$CALLS")"
+}
+said() { grep -c -- "$1" "$WORK/setup.out"; }
+check "the card takes it all -> no warning"           "$(setup 0 1)|$(said 'did not go through')" "0|1|1|0"
+check "the card refuses -> a warning, and it goes on" "$(setup 1 1)|$(said 'WARN.*did not go through')|$(said FAIL)" "0|1|1|1|0"
+check "the validator runs -> the card is left alone, and it says so" "$(setup 0 0)|$(said 'the card is left as it is')" "0|0|1|1"
+check "  asked by the validator's own command line"   "$(grep -c '^pgrep -f ^agave-validator --identity$' "$CALLS")" "1"
+check "  the script and the unit are written all the same" "$([[ -x "$WORK/nic.sh" && -f "$WORK/nic.service" ]] && echo yes || echo no)|$(grep -c 'systemctl enable nic-tuning.service' "$CALLS")" "yes|1"
 
 echo "== dispatch: other driver -> nothing =="
 state_set nic_driver r8169; rm -f "$WORK/mlx5.service" "$WORK/nic.service"
@@ -197,7 +279,7 @@ echo "== README Status: a failed bnxt XDP check only warns =="
 # unverified"), and phase 8 starts the validator; the README says so. Here the
 # check fails and the tuning script is logged, not run.
 BOUT=$( nic_bnxt_xdp_test() { return 1; }
-        bash() { echo "bash $*" >>"$CALLS"; }
+        bash() { echo "bash $*" >>"$CALLS"; }; pgrep() { return 1; }
         NIC_TUNING_SCRIPT="$WORK/bnxt-fail.sh" NIC_TUNING_SERVICE="$WORK/bnxt-fail.service"
         nic_bnxt_setup 2>&1; echo "rc=$?" )
 check "failed bnxt XDP check -> setup returns 0 and warns" "$(grep -c '^rc=0$' <<<"$BOUT")|$(grep -c 'Proceeding, but XDP is unverified' <<<"$BOUT")" "1|1"

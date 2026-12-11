@@ -351,8 +351,9 @@ WantedBy=multi-user.target
 # huge pages first (jito xdp/src/tx_loop.rs, umem.rs). With none reserved it
 # falls back to regular pages and WARNs, once per queue per start: 2 WARN per
 # start on the rc9 box. One XDP queue per XDP core; reserve twice what they
-# take, from the default-route NIC's ring sizes now. Rings changed later need
-# a recount. The pool is global: one NUMA node is the only layout measured.
+# take, from the default-route NIC's ring sizes now; on bnxt_en, from the ones
+# phase 6 gives it. Rings changed later need a recount. The pool is global: one
+# NUMA node is the only layout measured.
 _tuning_nic_rings() {                             # stdout: "<rx> <tx>" now, or nothing
     local nic
     nic=$(ip route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}' || true)
@@ -371,7 +372,11 @@ tuning_sysctl() {
     step "sysctl 21-agave-validator"
     xdp=$(state_get xdp_cores "")
     if [[ "$(state_get retransmit_supported 0)" == "1" && -n "$xdp" ]]; then  # XDP on: validatorcfg's test
-        read -r rx tx <<<"$(_tuning_nic_rings)"
+        if [[ "$(state_get nic_driver "${NIC_DRIVER:-}")" == bnxt_en ]]; then
+            rx=$BNXT_RX_RING tx=$BNXT_TX_RING     # not today's: nic-tuning.service, which phase 6 installs, sets these
+        else
+            read -r rx tx <<<"$(_tuning_nic_rings)"
+        fi
         # jito's own default when it cannot read the rings (xdp/src/device.rs)
         [[ -n "${rx:-}" ]] || { rx=1024 tx=1024; warn "NIC ring sizes unreadable (ethtool -g) — counting XDP huge pages for 1024/1024, jito's default"; }
         hp=$(_tuning_xdp_hugepages "$(_expand_list "$xdp" | wc -l | tr -d ' ')" "$rx" "$tx")

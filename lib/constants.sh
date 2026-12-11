@@ -64,6 +64,11 @@ MAINNET_ENTRYPOINTS=(
 RETRANSMIT_XDP_DRIVERS=(mlx5_core bnxt_en)   # XDP retransmit supported
 RETRANSMIT_ZC_DRIVERS=(mlx5_core)            # zero-copy flag supported (bnxt is non-ZC)
 
+# The rings nic-tuning.service gives a bnxt_en card (nic.sh says why these). Phase
+# 2 counts the XDP huge pages for them: it runs before phase 6 first sets them.
+BNXT_RX_RING=2048
+BNXT_TX_RING=512
+
 # DoubleZero multicast shred address, appended as a second --shred-receiver-address
 # when DZ multicast (edge-solana-shreds) is enabled.
 DZ_MULTICAST_SHRED="233.84.178.1:7733"

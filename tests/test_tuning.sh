@@ -17,6 +17,8 @@ export NONINTERACTIVE=1 DEEPLOY_COLOR=never
 
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
 source "$ROOT/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/constants.sh
+source "$ROOT/lib/constants.sh"
 # shellcheck source-path=SCRIPTDIR source=../lib/tuning.sh
 source "$ROOT/lib/tuning.sh"
 
@@ -400,6 +402,23 @@ ethtool() { [[ "$1 $2" == "-g enp133s0f0np0" ]] && cat "$WORK/rings"; }
 state_set retransmit_supported 1; state_set xdp_cores 1-2
 SYSCTL_FILE="$WORK/21x.conf" SYSCTL_SERVICE_FILE="$WORK/sysctlx.service" tuning_sysctl >/dev/null 2>&1
 check "R10-5: XDP on, the rc9 box's rings -> vm.nr_hugepages=32 in the file and in state" "$(grep -cx 'vm.nr_hugepages=32' "$WORK/21x.conf")|$(state_get xdp_hugepages "")" "1|32"
+# bnxt_en: nic-tuning.service, which phase 6 installs, gives the card other rings than it has in phase 2. Those are counted.
+sysctl_pages() { rm -f "$WORK/21x.conf"; SYSCTL_FILE="$WORK/21x.conf" SYSCTL_SERVICE_FILE="$WORK/sysctlx.service" tuning_sysctl >"$WORK/out" 2>&1
+    printf '%s|%s' "$(sed -n 's/^vm\.nr_hugepages=//p' "$WORK/21x.conf")" "$(state_get xdp_hugepages "")"; }
+check "R10-5: 2 queues, rings 2048/512 -> 40"    "$(_tuning_xdp_hugepages 2 2048 512)" "40"
+state_set nic_driver mlx5_core
+check "R10-5: mlx5_core -> the rings it has, 1024/1024: 32"         "$(sysctl_pages)" "32|32"
+state_set nic_driver bnxt_en
+check "R10-5: bnxt_en -> the rings phase 6 sets, 2048/512: 40"      "$(sysctl_pages)" "40|40"
+check "R10-5: bnxt_en, other rings to set (4096/4096) -> 128"       "$(BNXT_RX_RING=4096 BNXT_TX_RING=4096; sysctl_pages)" "128|128"
+check "R10-5: bnxt_en, the rings cannot be read -> 40, no warning"  "$(ethtool() { return 1; }; sysctl_pages)|$(grep -c 'ring sizes unreadable' "$WORK/out")" "40|40|0"
+state_clear nic_driver; NIC_DRIVER=bnxt_en
+check "R10-5: no driver recorded, NIC_DRIVER=bnxt_en in the conf -> 40" "$(sysctl_pages)" "40|40"
+state_set nic_driver mlx5_core
+check "R10-5: mlx5_core recorded, NIC_DRIVER=bnxt_en in the conf -> the recorded one, 32" "$(sysctl_pages)" "32|32"
+state_clear nic_driver
+unset NIC_DRIVER
+check "R10-5: no driver known -> the rings it has: 32"              "$(sysctl_pages)" "32|32"
 state_set xdp_cores ""
 SYSCTL_FILE="$WORK/21x.conf" SYSCTL_SERVICE_FILE="$WORK/sysctlx.service" tuning_sysctl >/dev/null 2>&1
 check "R10-5: no XDP cores reserved -> no vm.nr_hugepages, nothing in state" "$(grep -c 'nr_hugepages' "$WORK/21x.conf")|$(state_get xdp_hugepages "")" "0|"
