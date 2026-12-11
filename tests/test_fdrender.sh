@@ -97,14 +97,14 @@ box mlx5_core; answer findmnt 'case "$*" in *"/mnt/ledger") echo x ;; esac'
 check "one of the two disks only"         "$(render --out "$OUT")|$(said 'nothing is mounted on /mnt/ledger')" "1|1"
 
 echo "== the box stays as it is =="
-for d in mlx5_core ice bnxt_en i40e; do
-    box "$d"; conf 'DZ_ENABLED=true'; snapshot >"$WORK/before"
+for d in mlx5_core ice bnxt_en i40e "mlx5_core DoubleZero"; do
+    box "${d% *}"; if [[ "$d" == *DoubleZero ]]; then conf 'DZ_ENABLED=true'; fi; snapshot >"$WORK/before"
     check "$d: rc"                        "$(render --out "$OUT")" "0"
     snapshot >"$WORK/after"
     check "$d: not a byte, a mode or a time of it is another" "$(diff "$WORK/before" "$WORK/after")" ""
     check "$d: nothing was run that changes anything" \
-        "$(grep -vxE 'uname -[mr]|ip route show default|ip -4 -o addr show dev enp1s0|findmnt -no TARGET [a-z/]+|solana-keygen pubkey /root/solana/unstaked-identity.json|sshd -T|ethtool -[gik] enp1s0|systemctl cat apport.service|systemd-detect-virt *|journalctl -k -b --no-pager -q|grub-editenv list' "$CALLS")" ""
-    check "$d: the config is the one an install writes" "$(diff "$HERE/golden/firebam-$d.toml" "$OUT/files$FD_ROOT/v26.11.3/config.toml")" ""
+        "$(grep -vxE 'uname -[mr]|ip route show default|ip -4 -o addr show dev enp1s0|ip link show doublezero[01]|findmnt -no TARGET [a-z/]+|solana-keygen pubkey /root/solana/unstaked-identity.json|sshd -T|ethtool -[gik] enp1s0|systemctl cat apport.service|systemd-detect-virt *|journalctl -k -b --no-pager -q|grub-editenv list' "$CALLS")" ""
+    if [[ "$d" != *DoubleZero ]]; then check "$d: the config is the one an install writes" "$(diff "$HERE/golden/firebam-$d.toml" "$OUT/files$FD_ROOT/v26.11.3/config.toml")" ""; fi
     check "$d: no temporary file is left" "$(find "$OUT" -name '.*' -mindepth 1)" ""
     check "$d: only root reads it"        "$(stat -c %a "$OUT")" "700"
 done
@@ -144,7 +144,8 @@ check "ice: the card's unit and irdma's"  "$(files)" "$(more /etc/modprobe.d/91-
 check "  with the rings"                  "$(grep -c '^ExecStart=/usr/sbin/ethtool -G enp1s0 rx 4096 tx 2048$' "$OUT/files$FD_UNIT_DIR/deeploy-fd-nic.service")" "1"
 check "  and they are compared"           "$(cmp_line 'RINGS     enp1s0: rx and tx 4096 2048   live: 2048 256')" "1"
 box bnxt_en; conf 'DZ_ENABLED=true'; render --out "$OUT" >/dev/null
-check "bnxt_en, with DoubleZero"          "$(files)" "$(more /etc/systemd/system/deeploy-fd-nic.service /etc/systemd/system/doublezerod.service.d/override.conf)"
+check "bnxt_en, with DoubleZero"          "$(files)" "$(more /etc/systemd/system/deeploy-fd-nic.service /etc/systemd/system/doublezerod.service.d/{10-private-socket,override}.conf)"
+check "  its group is in the config"      "$(grep -c '"233.84.178.1:7733"' "$OUT/files$FD_ROOT/v26.11.3/config.toml")" "1"
 check "  its rules are in the firewall"   "$(grep -c 'doublezero0' "$OUT/ufw.txt")" "4"
 box mlx5_core; ( cd "$WORK" && rm -rf rel ); render --out rel/ated >/dev/null
 check "--out from here"                   "$(find "$WORK/rel/ated" -mindepth 1 -maxdepth 1 | sed 's|.*/||' | sort | tr '\n' ' ')" "commands.txt compare.txt files log.txt preflight.txt ufw.txt "

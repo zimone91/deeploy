@@ -120,7 +120,7 @@ _pf_check_self_executable() {
 # agave-xdp-compatibility, cargo-install-all.sh) — DeePloy's own build products.
 # tests/test_toolgate.sh carries the measurement and the backlog item.
 PF_REQUIRED_TOOLS=(
-    apt-get bash blkdiscard getcap install ln mdadm mkdir mkfs.xfs
+    apt-get apt-mark bash blkdiscard getcap install ln mdadm mkdir mkfs.xfs
     mount mv rm setcap swapoff systemctl
     systemd-run update-grub useradd
 )

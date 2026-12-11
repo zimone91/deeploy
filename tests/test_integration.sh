@@ -81,7 +81,7 @@ _cpu_total()  { echo 48; }
 _cpu_siblings(){ local c=$1; if (( c<24 )); then echo "$c,$((c+24))"; else echo "$((c-24)),$c"; fi; }
 ethtool()     { if [[ "$1" == -g ]]; then printf 'Ring parameters for %s:\nCurrent hardware settings:\nRX:\t\t\t1024\nTX:\t\t\t1024\n' "$2"
                 else echo "driver: mlx5_core"; fi; }
-ip()          { case "$*" in *"route show default"*) echo "default via 10.0.0.1 dev enp1s0";;
+ip()          { case "$*" in *"link show doublezero"*) return 1;; *"route show default"*) echo "default via 10.0.0.1 dev enp1s0";;
                               *"route get"*) echo "1.1.1.1 dev enp1s0 src 203.0.113.7";; *) echo "enp1s0 UP";; esac; }
 lsblk()       { local last=${!#}; case "$*" in *"NAME,SIZE,TYPE,ROTA,MODEL"*) printf '%s\n' "nvme0n1 1920383410176 disk 0 SAMSUNG" "nvme1n1 1920383410176 disk 0 SAMSUNG" "sda 256060514304 disk 0 BOOT";;
                               *"-b -o SIZE"*) echo 1920383410176;; *"-o MODEL"*) echo SAMSUNG;;

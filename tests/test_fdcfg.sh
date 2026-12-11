@@ -81,6 +81,12 @@ check "a later run without it keeps it" "$(before6 ice; (BAM_URL=http://kept.inv
 check "the commission nobody gave is 0" "$(before6 ice; TEXT=$(text); value tiles.bundle commission_bps)" "0"
 check "a recorded commission that is not one -> 0" "$(before6 ice; state_set commission_bps 20000; TEXT=$(text); value tiles.bundle commission_bps)" "0"
 
+echo "== DoubleZero =="
+dz() { before6 ice; state_set dz_enabled "$1"; text >"$WORK/dz.toml"; diff "$GOLDEN/firebam-ice.toml" "$WORK/dz.toml" | grep '^[<>]'; }
+check "with it: GRE, and the leader's shreds go to its group too" "$(dz true)" \
+    "$(printf '%s\n' '>         listen_gre = "true"' '<     additional_shred_destinations_leader = ["203.0.113.7:1002"]' '>     additional_shred_destinations_leader = ["203.0.113.7:1002", "233.84.178.1:7733"]')"
+check "without it: neither"             "$(dz false)" ""
+
 echo "== refused =="
 refuse() { before6 ice; ( eval "$2"; fd_cfg_resolve ) >"$WORK/out" 2>&1; check "$1" "$?|$(said "$3")" "1|1"; }
 refuse "MEV_MODE=relayer"                 'MEV_MODE=relayer' 'FireBAM works with BAM'
@@ -94,6 +100,7 @@ refuse "a quote in a url"                 'BAM_URL='"'"'http://x"y.invalid'"'" '
 refuse "a vote account that is not one"   'state_set vote_account_pubkey 0OIl' 'not valid: VOTE_ACCOUNT_PUBKEY$'
 refuse "a path with .."                   'state_set fd_base /mnt/../etc' 'not valid: fd_base$'
 refuse "a card's name with a space"       'state_set fd_nic "eth0 x"' 'not valid: fd_nic$'
+refuse "a DoubleZero choice that is not one" 'state_set dz_enabled maybe' 'not valid: DZ_ENABLED$'
 refuse "a gossip port that is not one"    'GOSSIP_PORT=80000' 'not valid: GOSSIP_PORT$'
 refuse "two at once, both named"          'GOSSIP_PORT=0; RPC_PORT=x' 'not valid: GOSSIP_PORT RPC_PORT$'
 check "  and nothing of it was recorded"  "$(state_get gossip_port -)|$(state_get commission_bps -)" "-|-"

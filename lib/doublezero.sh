@@ -10,7 +10,7 @@
 #   Phase 1 (base.sh, all gated on dz_enabled):
 #     * dz_should_enable      — the single early "Enable DoubleZero?" prompt
 #     * dz_install_packages   — doublezero + doublezero-solana (mainnet repo)
-#     * dz_env_override       — -env mainnet-beta (+metrics), enabled on boot
+#     * dz_env_override       — -env mainnet-beta (+metrics), a private socket, enabled on boot
 #     * dz_firewall           — GRE + BGP(179) + 44880/udp
 #   Phase 5 (keys.sh):
 #     * dz_keypair_check_soft — presence check / reminder (NON-blocking)
@@ -42,6 +42,7 @@ _DEEPLOY_DOUBLEZERO_SOURCED=1
 DZ_SETUP_URL="${DZ_SETUP_URL:-https://dl.cloudsmith.io/public/malbeclabs/doublezero/setup.deb.sh}"
 DZ_CONFIG_DIR="${DZ_CONFIG_DIR:-$HOME/.config/doublezero}"
 DZ_OVERRIDE_CONF="${DZ_OVERRIDE_CONF:-/etc/systemd/system/doublezerod.service.d/override.conf}"
+DZ_SOCKET_CONF="${DZ_SOCKET_CONF:-$(dirname "$DZ_OVERRIDE_CONF")/10-private-socket.conf}"
 DZ_ENV="${DZ_ENV:-mainnet-beta}"
 # Tunables (overridable for tests; real defaults match the docs' timings).
 DZ_FIND_RETRIES="${DZ_FIND_RETRIES:-60}"      # find-validator poll: ~15 min at 15s
@@ -173,6 +174,7 @@ dz_install_packages() {
     step "Installing DoubleZero (mainnet-beta cloudsmith repo + apt)"
     if is_dry_run; then
         info "${C_DIM}[dry-run]${C_NC} would remove any old DZ repo, add ${DZ_SETUP_URL}, then apt-get install doublezero doublezero-solana"
+        if client_is_fd; then info "${C_DIM}[dry-run]${C_NC} would hold both at that version (apt-mark hold)"; fi
         return 0
     fi
     local f
@@ -184,11 +186,31 @@ dz_install_packages() {
     bash "$setup"
     rm -f "$setup"
     export DEBIAN_FRONTEND=noninteractive
-    run apt-get install -y doublezero doublezero-solana
+    if client_is_fd; then
+        # Held, so that an upgrade of the box leaves both alone: a new doublezerod starts
+        # again, and the tunnel drops. --no-upgrade is for the next run of this phase:
+        # apt-get -y will not move a held package on, and the phase would end there.
+        run apt-get install -y --no-upgrade doublezero doublezero-solana
+        run apt-mark hold doublezero doublezero-solana
+        info "doublezero and doublezero-solana are held at this version. To move on, at a planned time:  apt-mark unhold doublezero doublezero-solana"
+    else
+        run apt-get install -y doublezero doublezero-solana
+    fi
 }
 
-# doublezerod systemd override -> mainnet-beta (+ metrics, per docs). Enabled on
-# boot so the tunnel can restore after the isolation reboot.
+# Is a DoubleZero tunnel up? doublezero0 is IBRL's, doublezero1 the multicast's.
+_dz_tunnel_up() { ip link show doublezero0 >/dev/null 2>&1 || ip link show doublezero1 >/dev/null 2>&1; }
+
+# doublezerod, by two systemd drop-ins: mainnet-beta (+ metrics, per docs), and a
+# socket that is not open to the whole box. Enabled on boot so the tunnel can
+# restore after the isolation reboot.
+#
+# The package makes /run/doublezerod 0775 and the socket in it 0666, and the daemon
+# behind it may change the network (CAP_NET_ADMIN): any user of the box could set
+# up a tunnel. In a directory of mode 0750 only root and the group doublezero reach
+# the socket; DeePloy runs doublezero as root. systemd sets that mode when the
+# daemon starts, and a daemon with a tunnel up is not restarted for it: that would
+# drop the tunnel.
 dz_env_override() {
     _dz_validate_env                          # N16: gate BEFORE rendering the unit
     step "DoubleZero env override -> ${DZ_ENV}"
@@ -197,9 +219,17 @@ dz_env_override() {
 ExecStart=
 ExecStart=/usr/bin/doublezerod -sock-file /run/doublezerod/doublezerod.sock -env ${DZ_ENV} -metrics-enable -metrics-addr localhost:2113
 "
+    write_file "$DZ_SOCKET_CONF" \
+"[Service]
+RuntimeDirectoryMode=0750
+"
     run systemctl daemon-reload
     run systemctl enable doublezerod
-    run systemctl restart doublezerod
+    if _dz_tunnel_up; then
+        info "DoubleZero is connected, and a restart of doublezerod would drop the tunnel, so it was not restarted: its settings above take effect at its next start, with the next reboot at the latest."
+    else
+        run systemctl restart doublezerod
+    fi
     run doublezero config set --env "$DZ_ENV"
 }
 

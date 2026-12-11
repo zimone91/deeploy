@@ -390,6 +390,49 @@ N16CONN=$( DZ_ENV=bogus dz_connect_run 2>&1 ); N16CRC=$?
 check "N16: dz-connect entry validates DZ_ENV too (rc1)" "$N16CRC" "1"
 check "N16: dz-connect names the DZ_ENV rejection"       "$(grep -c "DZ_ENV 'bogus' invalid" <<<"$N16CONN")" "1"
 
+echo "== doublezerod's socket is for root and the group doublezero =="
+DZ_SOCKET_CONF="${DZ_SOCKET_CONF:-$WORK/10-private-socket.conf}"     # defined here too, so that a tree without it fails on what it does not do
+TUNNELS=""                            # the DoubleZero interfaces that are up
+ip() { case "$*" in "link show "*) [[ " $TUNNELS " == *" ${!#} "* ]] ;; *) echo x ;; esac; }
+systemctl() { echo "systemctl $*" >>"$CALLS"; if [[ "$*" == daemon-reload ]]; then echo "at the reload the drop-in is $([[ -f "$DZ_SOCKET_CONF" ]] && echo there || echo missing)" >>"$CALLS"; fi; }
+override() { rm -f "$DZ_OVERRIDE_CONF" "$DZ_SOCKET_CONF"; : >"$CALLS"; ( set -Eeuo pipefail; dz_env_override ) >"$WORK/override.out" 2>&1; echo "$?"; }
+check "the drop-in is written"                  "$(override)|$([[ -f "$DZ_SOCKET_CONF" ]] && echo yes || echo no)" "0|yes"
+check "  byte for byte"                         "$(cat "$DZ_SOCKET_CONF" 2>/dev/null)" $'[Service]\nRuntimeDirectoryMode=0750'
+check "  and the other one is as it was"        "$(cat "$DZ_OVERRIDE_CONF")" $'[Service]\nExecStart=\nExecStart=/usr/bin/doublezerod -sock-file /run/doublezerod/doublezerod.sock -env mainnet-beta -metrics-enable -metrics-addr localhost:2113'
+check "  systemd reads it, and then starts the daemon again" "$(grep -E 'reload|restart' "$CALLS" | tr '\n' '|')" "systemctl daemon-reload|at the reload the drop-in is there|systemctl restart doublezerod|"
+# shellcheck disable=SC2016  # $1 is for the bash inside
+check "  it lies beside the other, under /etc"  "$(env -u DZ_OVERRIDE_CONF -u DZ_SOCKET_CONF bash -c 'source "$1/lib/common.sh"; source "$1/lib/doublezero.sh"; echo "$DZ_SOCKET_CONF"' - "$ROOT")" "/etc/systemd/system/doublezerod.service.d/10-private-socket.conf"
+: >"$CALLS"; dz_env_override >"$WORK/override.out" 2>&1
+check "a second run writes nothing"             "$(grep -c Updated "$WORK/override.out")" "0"
+
+echo "== a doublezerod with a tunnel up is not restarted =="
+for t in doublezero0 doublezero1 "doublezero0 doublezero1"; do TUNNELS=$t
+    check "$t up: no restart"                   "$(override)|$(grep -c 'systemctl restart' "$CALLS")" "0|0"
+    check "  it says when the settings count"   "$(grep -c 'takes\? effect at its next start' "$WORK/override.out")" "1"
+    check "  everything else is done"           "$(grep -cE '^systemctl (daemon-reload|enable doublezerod)$|^doublezero config set --env mainnet-beta$' "$CALLS")|$([[ -f "$DZ_SOCKET_CONF" ]] && echo yes || echo no)" "3|yes"
+done
+TUNNELS="eth0 tun0"; check "other interfaces up: restarted, and nothing said" "$(override)|$(grep -c '^systemctl restart doublezerod$' "$CALLS")|$(grep -c 'next start' "$WORK/override.out")" "0|1|0"
+
+echo "== on a FireBAM box the two packages are held, and phase 1 can run again =="
+# apt as it answers when a newer version is out: a held package it leaves alone under --no-upgrade, and refuses otherwise.
+HELD="$WORK/held"
+apt-get()  { echo "apt-get $*" >>"$CALLS"; if [[ -e "$HELD" && " $* " != *" --no-upgrade "* ]]; then echo "E: Held packages were changed and -y was used without --allow-change-held-packages." >&2; return 100; fi; }
+apt-mark() { echo "apt-mark $*" >>"$CALLS"; if [[ "$1" == hold ]]; then : >"$HELD"; fi; }
+packages() { : >"$CALLS"; ( set -Eeuo pipefail; dz_install_packages ) >"$WORK/packages.out" 2>&1; echo "$?|$(grep '^apt-' "$CALLS" | tr '\n' '|')"; }
+rm -f "$HELD"; state_set client firebam
+check "installed, then held"                    "$(packages)" "0|apt-get install -y --no-upgrade doublezero doublezero-solana|apt-mark hold doublezero doublezero-solana|"
+check "  it says how to move on"                "$(grep -c 'apt-mark unhold doublezero doublezero-solana' "$WORK/packages.out")" "1"
+check "held already: the second run goes through" "$(packages)" "0|apt-get install -y --no-upgrade doublezero doublezero-solana|apt-mark hold doublezero doublezero-solana|"
+state_set client jito; rm -f "$HELD"
+check "on an Agave box: installed, and not held" "$(packages)" "0|apt-get install -y doublezero doublezero-solana|"
+: >"$HELD"
+check "control: without --no-upgrade apt refuses a held package" "$(packages)" "100|apt-get install -y doublezero doublezero-solana|"
+for c in firebam:1 jito:0; do DRY_RUN=0; state_set client "${c%:*}"; DRY_RUN=1; check "a dry run, ${c%:*}" "$(packages)|$(grep -c 'would hold both' "$WORK/packages.out")" "0||${c#*:}"; done
+DRY_RUN=0; rm -f "$HELD"; state_clear client
+unset -f apt-mark override packages
+systemctl()       { echo "systemctl $*" >>"$CALLS"; }
+apt-get()         { echo "apt-get $*" >>"$CALLS"; }
+
 echo "== dz_resume: gated on dz_connected (NOT dz_enabled); no-op until connected =="
 rm -rf "${DEEPLOY_STATE_DIR:?}/state.d"; mkdir -p "$DEEPLOY_STATE_DIR/state.d"
 state_set solana_home /root/solana; state_set dz_enabled true   # enabled but NOT connected

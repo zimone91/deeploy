@@ -8,7 +8,8 @@
 # box in tests/golden/.
 #
 # The recordings were made at v0.1.2, before the first line of the FireBAM path, and
-# again for each change meant for both clients: chrony in phase 1.
+# again for each change meant for both clients: chrony in phase 1, and doublezerod's
+# socket (when its drop-ins, too, went into the sandbox).
 # A difference is a change of the Agave path. A commit that means to make one
 # records again, on the same OS as CI, and says so:
 #     bash tests/test_agave_golden.sh --record
@@ -55,7 +56,7 @@ run_box() {                                       # in the process box() starts
     export SOLANA_SERVICE="$S/solana.service" LOGROTATE_FILE="$S/logrotate" NEEDRESTART_DIR="$S/etc/needrestart"
     export MLX5_IRQ_SERVICE="$S/mlx5.service" NIC_TUNING_SERVICE="$S/nic-tuning.service" SSHD_CONFIG="$S/etc/sshd_config"
     export FAIL2BAN_JAIL_DROPIN="$S/etc/fail2ban-deeploy-sshd.local" RESUME_SERVICE_FILE="$S/deeploy-resume.service"
-    export CHRONY_SOURCES="$S/etc/chrony/sources.d/deeploy.sources" CHRONY_CONF="$W/chrony.conf"
+    export CHRONY_SOURCES="$S/etc/chrony/sources.d/deeploy.sources" CHRONY_CONF="$W/chrony.conf" DZ_OVERRIDE_CONF="$S/etc/systemd/system/doublezerod.service.d/override.conf"
     export SOLANA_INSTALL_DIR="$W/install" MOSTLY_THRESHOLD_ROOT="$W/mct" SOLANA_BIN="$W/bin" XDP_COMPAT_SRC="$W/xdp-compat"
     export OS_RELEASE_FILE="$W/os-release" PROC_CPUINFO="$W/cpuinfo" PROC_MEMINFO="$W/meminfo" PROC_MDSTAT="$W/mdstat"
     export SSH_PORT=2222 JITO_TAG=v4.5.0-jito VOTE_ACCOUNT_PUBKEY=Vote1111111111111111111111111111111111111111
@@ -96,7 +97,7 @@ run_box() {                                       # in the process box() starts
     _cpu_total()   { echo $((HALF * 2)); }
     _cpu_siblings() { local c=$1; if (( c < HALF )); then echo "$c,$((c + HALF))"; else echo "$((c - HALF)),$c"; fi; }
     eval "ethtool() { if [[ \"\$1\" == -g ]]; then printf 'Ring parameters for %s:\nCurrent hardware settings:\nRX:\t\t\t1024\nTX:\t\t\t1024\n' \"\$2\"; else echo 'driver: $DRIVER'; fi; }"
-    ip()           { case "$*" in *"route show default"*) echo "default via 10.0.0.1 dev enp1s0" ;; *"route get"*) echo "1.1.1.1 dev enp1s0 src 203.0.113.7" ;; *) echo "enp1s0 UP" ;; esac; }
+    ip()           { case "$*" in *"link show doublezero"*) return 1 ;; *"route show default"*) echo "default via 10.0.0.1 dev enp1s0" ;; *"route get"*) echo "1.1.1.1 dev enp1s0 src 203.0.113.7" ;; *) echo "enp1s0 UP" ;; esac; }
     lsblk()        { local last=${!#}; case "$*" in *"NAME,SIZE,TYPE,ROTA,MODEL"*) printf '%s\n' "nvme0n1 1920383410176 disk 0 SAMSUNG" "nvme1n1 1920383410176 disk 0 SAMSUNG" "sda 256060514304 disk 0 BOOT" ;;
                          *"-b -o SIZE"*) echo 1920383410176 ;; *"-o MODEL"*) echo SAMSUNG ;;
                          *"-nr -o MOUNTPOINT"*) case "$last" in */sda) echo "/" ;; *) echo "" ;; esac ;;

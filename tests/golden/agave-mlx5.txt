@@ -96,6 +96,13 @@ $nrconf{override_rc}{qr(^solana\.service$)} = 0;
 === file ./etc/sshd_config 644
 Port 2222
 PermitRootLogin yes
+=== file ./etc/systemd/system/doublezerod.service.d/10-private-socket.conf 644
+[Service]
+RuntimeDirectoryMode=0750
+=== file ./etc/systemd/system/doublezerod.service.d/override.conf 644
+[Service]
+ExecStart=
+ExecStart=/usr/bin/doublezerod -sock-file /run/doublezerod/doublezerod.sock -env mainnet-beta -metrics-enable -metrics-addr localhost:2113
 === file ./limits.conf 644
 # Increase process file descriptor count limit
 * - nofile 2000000
