@@ -248,7 +248,7 @@ echo "== a CPU offline in the middle of the online list (0-9,11-47) =="
 # sibling 34 lists only itself. The caller's affinity is cut (nproc 41 = 47 online minus 6 isolated). Checked with the REAL _cpu_total and
 # _cpu_siblings; the answers are recorded as the code gives them, including what it does with CPU 10, which is NOT hidden:
 #   - CPU 10 stays in irqaffinity (0..total-1 minus the isolated): a boot parameter may name an offline CPU, so that is harmless;
-#   - KNOWN GAP, v0.1.2 backlog ISOLATION-OFFLINE-CPU: _isolation_compute walks 0..total-1, not the online list, so an offline CPU among the
+#   - KNOWN GAP, backlog ISOLATION-OFFLINE-CPU: _isolation_compute walks 0..total-1, not the online list, so an offline CPU among the
 #     lowest physical-core primaries can be taken as an XDP core. It needs ten XDP cores here to reach CPU 10; no box and no CI has a hole.
 mkdir -p "$WORK/sysgap48"; printf '0-9,11-47\n' >"$WORK/sysgap48/online"
 for c in $(seq 0 47); do
@@ -272,7 +272,7 @@ check "2 XDP cores: the isolated set, the irqaffinity (CPU 47 in it) and the XDP
 check "CPU 47 is in irqaffinity" "$(cut -d'|' -f3 "$WORK/gap_two" | tr ',' '\n' | grep -c '^27-47$')" "1"
 check "AS IT IS: the offline CPU 10 is listed in irqaffinity too (3-24 covers it)" "$(cut -d'|' -f3 "$WORK/gap_two")" "0,3-24,27-47"
 check "the GRUB line over this box: isolcpus 1-2,25-26, irqaffinity 0,3-24,27-47" "$(grep -c 'isolcpus=domain,managed_irq,1-2,25-26 nohz_full=1-2,25-26 rcu_nocbs=1-2,25-26 irqaffinity=0,3-24,27-47"' "$GH")" "1"
-check "KNOWN GAP (v0.1.2, ISOLATION-OFFLINE-CPU): with 10 XDP cores asked the offline CPU 10 is taken as the tenth, its sibling list being just itself" \
+check "KNOWN GAP (backlog ISOLATION-OFFLINE-CPU): with 10 XDP cores asked the offline CPU 10 is taken as the tenth, its sibling list being just itself" \
       "$(cut -d'|' -f1,3 "$WORK/gap_ten")" "1-10,25-33|1-10"
 
 echo "== R1: no XDP cores -> nothing isolated, GRUB keeps its two fixed parameters =="
