@@ -965,7 +965,7 @@ _deeploy_on_exit() {
     # The dry-run state shadow goes on every exit, clean or not (R10-7e).
     if [[ -n "${_STATE_SHADOW:-}" ]]; then rm -rf -- "$_STATE_SHADOW"; _STATE_SHADOW=""; fi
     # render's too; and its output directory, if nothing came into it.
-    if [[ -n "${_FD_RENDER_TMP:-}" ]]; then rm -rf -- "$_FD_RENDER_TMP"; rmdir -- "${_FD_RENDER_TMP%/*}" 2>/dev/null; fi
+    if [[ -n "${_FD_RENDER_TMP:-}" ]]; then rm -rf -- "$_FD_RENDER_TMP"; rmdir -- "${_FD_RENDER_TMP%/*}" 2>/dev/null || true; fi
     [[ $code -eq 0 ]] && return 0
     _log EXIT "exit $code phase=${CURRENT_PHASE:-?}(${CURRENT_PHASE_NAME:-?})"
     {

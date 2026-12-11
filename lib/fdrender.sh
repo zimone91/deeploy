@@ -240,7 +240,7 @@ _fd_render_compare_sysctl() {
         [[ -f "$RENDER_OUT/files$file" ]] || continue
         while IFS='=' read -r key want; do
             key=${key// /}; want=$(xargs <<<"$want")
-            have=$(xargs <"${PROC_SYS:-/proc/sys}/${key//.//}" 2>/dev/null || true)
+            have=$(xargs 2>/dev/null <"${PROC_SYS:-/proc/sys}/${key//.//}" || true)
             if [[ "$have" == "$want" ]]; then echo "  = ${key} = ${want}"; else echo "  ! ${key} = ${want}   live: ${have:-unknown}"; fi
         done < <(grep -E '^[a-z]' "$RENDER_OUT/files$file")
     done

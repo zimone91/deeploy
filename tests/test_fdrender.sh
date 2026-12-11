@@ -103,7 +103,7 @@ check "a layout with no place for the data" "$(render --out "$OUT")|$(said 'FAIL
 echo "== the box stays as it is =="
 for d in mlx5_core ice bnxt_en i40e "mlx5_core DoubleZero"; do
     box "${d% *}"; if [[ "$d" == *DoubleZero ]]; then conf 'DZ_ENABLED=true'; fi; snapshot >"$WORK/before"
-    check "$d: rc"                        "$(render --out "$OUT")" "0"
+    check "$d: rc, and no error is printed" "$(render --out "$OUT")|$(grep -E 'FAIL|[Nn]o such file' "$WORK/said")" "0|"
     snapshot >"$WORK/after"
     check "$d: not a byte, a mode or a time of it is another" "$(diff "$WORK/before" "$WORK/after")" ""
     check "$d: nothing was run that changes anything" \
