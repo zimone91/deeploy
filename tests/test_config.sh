@@ -315,7 +315,7 @@ check_true "example: JITO_TAG meets our own floor" "deeploy_tag_floor_problem \"
 check_true "example: JITO_TAG meets the recommendation" "deeploy_tag_floor_problem \"\$JITO_TAG\" \"\${DEEPLOY_RECOMMENDED_JITO_TAG:-v999.0.0-jito}\" >/dev/null"
 check "example: JITO_TAG is the shipped pin"       "$JITO_TAG" "${DEEPLOY_PIN_JITO_TAG:-<no pin>}"
 check "example: the comment names the recommendation" "$(grep -cF "RECOMMENDED: ${DEEPLOY_RECOMMENDED_JITO_TAG:-?} or newer" "$EX")" "1"
-check "example: the comment says the 4.4.0 alpha, beta and rc.0 tags get no warning" "$(grep -cF 'the 4.4.0 alpha, beta and rc.0 tags get none' "$EX")" "1"
+check "example: the comment says a 4.5.0 prerelease gets no warning" "$(grep -cF 'a 4.5.0 prerelease gets none' "$EX")" "1"
 check "example: JITO_TAG matches the file"         "$JITO_TAG" "$(sed -n 's/^JITO_TAG="\([^"]*\)".*/\1/p' "$EX")"
 # The expected base is derived here, independently: the tag with -jito[.N] cut off.
 check "example: JITO_TAG is a jito-solana tag, on Agave ${JITO_TAG%-jito*}" "$(deeploy_tag_agave_base "$JITO_TAG")" "${JITO_TAG%-jito*}"

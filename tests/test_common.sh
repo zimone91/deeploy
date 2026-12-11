@@ -557,52 +557,53 @@ check_true "the recommendation clears the floor"          "deeploy_tag_floor_pro
 check_true "the pin is a version tag"                     "deeploy_tag_version \"\${DEEPLOY_PIN_JITO_TAG:-}\" >/dev/null"
 check_true "the pin is not below the recommendation"      "deeploy_tag_floor_problem \"\${DEEPLOY_PIN_JITO_TAG:-}\" \"\${DEEPLOY_RECOMMENDED_JITO_TAG:-v999.0.0-jito}\" >/dev/null"
 check_true "the pinned commit is 40 hex digits"          "[[ \"\${DEEPLOY_PIN_JITO_COMMIT:-}\" =~ ^[0-9a-f]{40}\$ ]]"
-# The shipped pin as GitHub served it on 2026-11-01 (git/ref/tags/v4.4.0-jito -> tag object cd5c3f02 -> commit;
-# git ls-remote agrees). Literals on purpose: a typo in constants.sh, or one of the two bumped without the other, shows here.
-check "the recommended tag is v4.4.0-rc.1-jito"          "${DEEPLOY_RECOMMENDED_JITO_TAG:-<none>}" "v4.4.0-rc.1-jito"
-check "the pin is v4.4.0-jito"                           "${DEEPLOY_PIN_JITO_TAG:-<none>}"         "v4.4.0-jito"
-check "the pin is at the commit its tag peels to"        "${DEEPLOY_PIN_JITO_COMMIT:-<none>}"      "9a9756848e20745ab5e720741fef6c81dacbf455"
-check "the pin's -jito suffix parses: Agave base v4.4.0"  "$(deeploy_tag_agave_base "${DEEPLOY_PIN_JITO_TAG:-}")" "v4.4.0"
-check "the pin's numeric head is 4 4 0"                  "$(deeploy_tag_version "${DEEPLOY_PIN_JITO_TAG:-}")" "4 4 0"
+# The shipped pin as GitHub served it on 2026-12-11 (git ls-remote: refs/tags/v4.5.0-jito is tag object 9dd06ca2,
+# and its ^{} is the commit). Literals on purpose: a typo in constants.sh, or one of the two bumped without the other, shows here.
+check "the recommended tag is v4.5.0-jito"               "${DEEPLOY_RECOMMENDED_JITO_TAG:-<none>}" "v4.5.0-jito"
+check "the pin is v4.5.0-jito"                           "${DEEPLOY_PIN_JITO_TAG:-<none>}"         "v4.5.0-jito"
+check "the pin is at the commit its tag peels to"        "${DEEPLOY_PIN_JITO_COMMIT:-<none>}"      "3b99039a9f8c145c4c3cd01db00cba44a5058e5d"
+check "the pin's -jito suffix parses: Agave base v4.5.0" "$(deeploy_tag_agave_base "${DEEPLOY_PIN_JITO_TAG:-}")" "v4.5.0"
+check "the pin's numeric head is 4 5 0"                  "$(deeploy_tag_version "${DEEPLOY_PIN_JITO_TAG:-}")" "4 5 0"
 RNOTE=$(deeploy_tag_recommendation_note v4.3.0-jito.1); RNRC=$?
 check "below -> rc 0 (a note, not a refusal)" "$RNRC" "0"
 check "below -> one line: tag, recommendation, reason" \
-      "$(grep -c "^v4.3.0-jito.1 is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.4.0-rc.1" <<<"$RNOTE")" "1"
+      "$(grep -c "^v4.3.0-jito.1 is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.5.0" <<<"$RNOTE")" "1"
 # Alpenglow is active on mainnet-beta (epoch 1064): the reason is SFDP's requirement, and no advice "before Alpenglow".
 check "below -> the whole note: SFDP's requirement, nothing about a time before Alpenglow" \
-      "$RNOTE" "v4.3.0-jito.1 is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.4.0-rc.1 or newer from epoch 1073"
+      "$RNOTE" "v4.3.0-jito.1 is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.5.0 or newer from epoch 1113"
 # The previous pin is below SFDP's new minimum: it gets the note now.
-RNOTE=$(deeploy_tag_recommendation_note v4.3.2-jito.0)
-check "the previous pin v4.3.2-jito.0 is below the recommendation now" \
-      "$RNOTE" "v4.3.2-jito.0 is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.4.0-rc.1 or newer from epoch 1073"
+RNOTE=$(deeploy_tag_recommendation_note v4.4.0-jito)
+check "the previous pin v4.4.0-jito is below the recommendation now" \
+      "$RNOTE" "v4.4.0-jito is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.5.0 or newer from epoch 1113"
 IJ=$(tr '\n' ' ' <"$ROOT/docs/INSTALL.md" | tr -s ' ')
 check "INSTALL: the recommendation's reason is SFDP's requirement; no 'before Alpenglow' in lib, docs, README or the example conf" \
-      "$(grep -cF 'requires Agave 4.4.0-rc.1 or newer from epoch 1073. A tag below it gets a warning' <<<"$IJ")|$(grep -rnF 'before Alpenglow' "$ROOT/lib" "$ROOT/docs" "$ROOT/README.md" "$ROOT/deeploy.conf.example" | grep -c .)" "1|0"
+      "$(grep -cF 'requires Agave 4.5.0 or newer from epoch 1113. A tag below it gets a warning' <<<"$IJ")|$(grep -rnF 'before Alpenglow' "$ROOT/lib" "$ROOT/docs" "$ROOT/README.md" "$ROOT/deeploy.conf.example" | grep -c .)" "1|0"
 # The docs name what the code ships: the pin (INSTALL) and the recommendation (UPGRADE).
 check "INSTALL: names the shipped pin" \
       "$(grep -cF "pins \`JITO_TAG=\"${DEEPLOY_PIN_JITO_TAG:-?}\"\`" <<<"$IJ")" "1"
-# The recommended minimum is not the pin any more: INSTALL says which tag it is.
-check "INSTALL: names the recommended minimum, which is not the pin" \
-      "$(grep -cF "The **recommended** minimum stays ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}:" <<<"$IJ")" "1"
+# The pin and the recommended minimum are one tag: INSTALL says so, and names the tag once. Two different constants
+# under that sentence would make it false, so the check compares them too.
+check "INSTALL: says the pin is also the recommended minimum, and the two constants agree" \
+      "$(grep -cF 'The pin is also the **recommended** minimum: SFDP requires' <<<"$IJ")|${DEEPLOY_PIN_JITO_TAG:-<none>}" "1|${DEEPLOY_RECOMMENDED_JITO_TAG:-?}"
 # The src: INSTALL names for the pin is the first eight digits of the pinned commit (a build from a checkout of the tag reports them).
 check "INSTALL: the src: it names for the pin is the first eight digits of the pinned commit" \
       "$(grep -cF "(\`src:$(cut -c1-8 <<<"${DEEPLOY_PIN_JITO_COMMIT:-?}")\` for the pin)" <<<"$IJ")" "1"
 UJ=$(tr '\n' ' ' <"$ROOT/docs/UPGRADE.md" | tr -s ' ')
 check "UPGRADE: names the recommended tag" \
       "$(grep -cF "Below the recommended **${DEEPLOY_RECOMMENDED_JITO_TAG:-?}** it warns" <<<"$UJ")" "1"
-for t in "${DEEPLOY_RECOMMENDED_JITO_TAG:-v4.4.0-rc.1-jito}" v4.4.1-jito v5.0.0-jito; do
+for t in "${DEEPLOY_RECOMMENDED_JITO_TAG:-v4.5.0-jito}" v4.5.1-jito v5.0.0-jito; do
     TN=$(deeploy_tag_recommendation_note "$t"); TNRC=$?
     check "at or above: $t -> nothing, rc 0" "${TNRC}/${TN}" "0/"
 done
-# The 4.4.0 alpha, beta and rc.0 tags (all of them tags of the repository) are below SFDP's 4.4.0-rc.1, and the note stays silent: the comparison reads MAJOR.MINOR.PATCH only. The docs and the example say so.
-for t in v4.4.0-alpha.2-jito v4.4.0-beta.1-jito v4.4.0-rc.0-jito; do
+# The 4.5.0 prereleases (all of them tags of the repository) are below SFDP's 4.5.0, and the note stays silent: the comparison reads MAJOR.MINOR.PATCH only. The docs and the example say so.
+for t in v4.5.0-beta.0-jito v4.5.0-rc.0-jito v4.5.0-rc.1-jito; do
     TN=$(deeploy_tag_recommendation_note "$t"); TNRC=$?
-    check "a 4.4.0 prerelease below the requirement ($t) -> no note: the comparison reads MAJOR.MINOR.PATCH only" "${TNRC}/${TN}" "0/"
+    check "a 4.5.0 prerelease below the requirement ($t) -> no note: the comparison reads MAJOR.MINOR.PATCH only" "${TNRC}/${TN}" "0/"
 done
-check "INSTALL: says the 4.4.0 alpha, beta and rc.0 tags get no warning" \
-      "$(grep -cF 'The comparison reads MAJOR.MINOR.PATCH only, so the 4.4.0 alpha, beta and rc.0 tags, which are below that requirement, get no warning.' <<<"$IJ")" "1"
-check "UPGRADE: says the 4.4.0 alpha, beta and rc.0 tags get no warning" \
-      "$(grep -cF 'The comparison reads MAJOR.MINOR.PATCH only: the 4.4.0 alpha, beta and rc.0 tags get no warning.' <<<"$UJ")" "1"
+check "INSTALL: says a 4.5.0 prerelease gets no warning" \
+      "$(grep -cF 'The comparison reads MAJOR.MINOR.PATCH only, so a 4.5.0 prerelease, which is below that requirement, gets no warning.' <<<"$IJ")" "1"
+check "UPGRADE: says a 4.5.0 prerelease gets no warning" \
+      "$(grep -cF 'The comparison reads MAJOR.MINOR.PATCH only: a 4.5.0 prerelease gets no warning.' <<<"$UJ")" "1"
 TN=$(deeploy_tag_recommendation_note latest); TNRC=$?
 check "garbage -> nothing, rc 0 (refusing it is the floor's job)" "${TNRC}/${TN}" "0/"
 

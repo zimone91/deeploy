@@ -102,30 +102,29 @@ ALT_PROGRAM_KEY="AddressLookupTab1e1111111111111111111111111"
 DEEPLOY_MIN_JITO_TAG="v4.2.0-jito"
 
 # Recommended jito-solana tag. The floor above refuses; this only warns, at the
-# same three checks, and the run goes on. SFDP requires Agave 4.4.0-rc.1 or newer
-# from epoch 1073, whose first slot is 463536000 (api.solana.org/api/community/v1/
-# sfdp_required_versions, read on 2026-10-28: the row for epoch 1073 has
-# agave_min_version 4.4.0-rc.1 and firedancer_full_min_version 26.10.5; epochs
-# 1069-1072 have 4.3.2 and 26.10.4). The note is deeploy_tag_recommendation_note
+# same three checks, and the run goes on. SFDP requires Agave 4.5.0 or newer from
+# epoch 1113, whose first slot is 480816000 (api.solana.org/api/community/v1/
+# sfdp_required_versions, read on 2026-12-11: the row for epoch 1113 has
+# agave_min_version 4.5.0 and firedancer_full_min_version 26.11.2; epochs
+# 1110-1112 have 4.5.0-rc.1 and 26.11.1). The note is deeploy_tag_recommendation_note
 # (common.sh): the floor's own comparison, against this tag. It reads MAJOR.MINOR.PATCH
-# only, so a 4.4.0 prerelease of any kind raises no note - the 4.4.0 alpha, beta and
-# rc.0 tags included, which are below SFDP's 4.4.0-rc.1 (backlog RECOMMENDATION-PRERELEASE,
-# v0.1.2). It is SFDP's requirement and says nothing of which tags run Alpenglow:
-# votor, the migration code and the vote-history guard are already in the v4.2.0-jito tree.
-DEEPLOY_RECOMMENDED_JITO_TAG="v4.4.0-rc.1-jito"
-DEEPLOY_RECOMMENDED_JITO_WHY="SFDP requires Agave 4.4.0-rc.1 or newer from epoch 1073"
+# only, so a 4.5.0 prerelease raises no note, although it is below SFDP's 4.5.0
+# (backlog RECOMMENDATION-PRERELEASE). It is SFDP's requirement and says nothing of
+# which tags run Alpenglow: votor, the migration code and the vote-history guard are
+# already in the v4.2.0-jito tree.
+DEEPLOY_RECOMMENDED_JITO_TAG="v4.5.0-jito"
+DEEPLOY_RECOMMENDED_JITO_WHY="SFDP requires Agave 4.5.0 or newer from epoch 1113"
 
 # The shipped pin: the tag deeploy.conf.example names, and the one a bare Enter
 # at the install's tag prompt builds. It may move ahead of the recommendation,
-# never below it (test_common). It is ahead now: the recommendation is SFDP's
-# minimum, 4.4.0-rc.1, and the pin is the stable 4.4.0 release.
-DEEPLOY_PIN_JITO_TAG="v4.4.0-jito"
-# The commit it is pinned to. v4.4.0-jito is an annotated tag that peels to it
-# (git ls-remote on 2026-11-01). A build from a checkout of the tag reports its first
-# eight digits, src:9a975684; one from a source tarball reports a random src.
+# never below it (test_common). The two are one tag now.
+DEEPLOY_PIN_JITO_TAG="v4.5.0-jito"
+# The commit it is pinned to. v4.5.0-jito is an annotated tag that peels to it
+# (git ls-remote on 2026-12-11). A build from a checkout of the tag reports its first
+# eight digits, src:3b99039a; one from a source tarball reports a random src.
 # A tag can be moved after it was pinned and a commit cannot, so a build of the
 # pin refuses any other commit (toolchain_check_commit). Bump the two together.
-DEEPLOY_PIN_JITO_COMMIT="9a9756848e20745ab5e720741fef6c81dacbf455"
+DEEPLOY_PIN_JITO_COMMIT="3b99039a9f8c145c4c3cd01db00cba44a5058e5d"
 
 # The Anza CLI release phase 4 installs before the build. It is the scaffold of the
 # install: the directories (~/.local/share/solana/install and active_release) and the

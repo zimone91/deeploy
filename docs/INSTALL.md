@@ -3,14 +3,13 @@
 Target: a fresh Ubuntu 24.04 x86-64 box (every run so far: 48 threads,
 377 GiB RAM, 2× ~1.92 TB data NVMe + a separate system disk).
 
-**Client:** the shipped `deeploy.conf.example` pins `JITO_TAG="v4.4.0-jito"`,
-the stable release of the 4.4.0 line, and a bare Enter at the install's tag prompt
-builds the same tag; a run without a terminal has to name one. The **recommended**
-minimum stays v4.4.0-rc.1-jito: SFDP
-requires Agave 4.4.0-rc.1 or newer from epoch 1073. A tag below it gets a warning at
+**Client:** the shipped `deeploy.conf.example` pins `JITO_TAG="v4.5.0-jito"`,
+and a bare Enter at the install's tag prompt builds the same tag; a run without
+a terminal has to name one. The pin is also the **recommended** minimum: SFDP
+requires Agave 4.5.0 or newer from epoch 1113. A tag below it gets a warning at
 the build, the upgrade and the render, and the run goes on. The comparison reads
-MAJOR.MINOR.PATCH only, so the 4.4.0 alpha, beta and rc.0 tags, which are below
-that requirement, get no warning. The code enforces a floor of **v4.2.0-jito**.
+MAJOR.MINOR.PATCH only, so a 4.5.0 prerelease, which is below that requirement,
+gets no warning. The code enforces a floor of **v4.2.0-jito**.
 Older clients are refused before the build: where XDP is off, the generated
 `validator.sh` passes `--no-xdp`, which does not exist before 4.2.0, so an
 older binary would go through a whole build (a build of v4.3.2-jito took 724 s
@@ -26,7 +25,7 @@ other tag is built, and its commit is printed so it can be compared with the
 release page.
 The build is made from a git checkout of the tag, submodules included: the `src:`
 in `agave-validator --version` is the first eight digits of that commit
-(`src:9a975684` for the pin), and a build from a source tarball, or from a
+(`src:3b99039a` for the pin), and a build from a source tarball, or from a
 directory without `.git`, prints a random one.
 
 - **Ideal:** **two separate data NVMe** — `accounts` and `ledger` on *different*
