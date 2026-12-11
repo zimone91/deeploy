@@ -166,6 +166,9 @@ box mlx5_core; conf 'UNSTAKED_KEYPAIR="/root/keys/k.json"'; render --out "$OUT" 
 check "the conf's sync identity"          "$(grep -c '^    identity_key = "/root/keys/k.json"$' "$C")" "1"
 check "  a key nobody can read: the guard is not rendered" "$(grep -c '^NOT RENDERED the start guard: ' "$OUT/compare.txt")|$(said 'not rendered: the start guard')" "1|1"
 
+box mlx5_core; state client firebam; state sync_pubkey Rec11111111111111111111111111111111111111111; render --out "$OUT" >/dev/null
+check "the sync identity's pubkey: no key file is read" "$(grep -c '^ExecStart=.*/deeploy-fd-guard.sh Rec11111111111111111111111111111111111111111 ' "$OUT/files$FD_UNIT_DIR/deeploy-fd-guard.service")|$(grep -c solana-keygen "$CALLS")" "1|0"
+
 echo "== one that refuses ends nothing but itself =="
 box mlx5_core; sed -i.was '/BAM_URL/d' "$DEEPLOY_DEFAULT_CONF"
 check "no BAM node: rc"                   "$(render --out "$OUT")" "1"
@@ -220,6 +223,11 @@ check "the kernel's parameters"           "$(sed -n '/^KERNEL /,/other parameter
 check "the sysctl keys"                   "$(sed -n '/^SYSCTL /,/^  . vm.compaction/p' "$OUT/compare.txt")" "$(printf '%s\n' "SYSCTL    the kernel's values now" '  = net.core.rmem_max = 8388608' '  = net.ipv4.tcp_rmem = 4096 131072 33554432' '  ! vm.min_free_kbytes = 262144   live: 45056' '  ! vm.compaction_proactiveness = 0   live: unknown')"
 check "the count at the end"              "$(said '18 files in .*: 1 as they are here, 4 to compare, 13 not here$')" "1"
 check "a config that is not TOML"         "$(byhand; echo 'x = = 1' >"$B/opt/fd/c.toml"; render --out "$OUT"; cmp_line '  could not be compared')" "$(printf '0\n1')"
+byhand; mkdir -p "$FD_ROOT/v26.11.3" "$B/opt/fd2"; cp "$B/opt/fd/c.toml" "$B/opt/fd2/c.toml"; echo 'x = 1' >"$FD_ROOT/v26.11.3/config.toml"
+printf '[Service]\nExecStart=\nExecStart=/opt/fd2/firedancer run --config %s\n' "$B/opt/fd2/c.toml" >"$FD_UNIT_DIR/firebam.service.d/20.conf"; render --out "$OUT" >/dev/null
+check "the config the service runs with, its last drop-in's" "$(cmp_line "CONFIG    $FD_ROOT/v26.11.3/config.toml, here $B/opt/fd2/c.toml")" "1"
+box mlx5_core; mkdir -p "$FD_ROOT/v26.11.3"; echo 'x = 1' >"$FD_ROOT/v26.11.3/config.toml"; render --out "$OUT" >/dev/null
+check "no service that runs it: the config of that name" "$(cmp_line "CONFIG    $FD_ROOT/v26.11.3/config.toml, here $FD_ROOT/v26.11.3/config.toml")" "1"
 
 echo ""
 echo "==================================="

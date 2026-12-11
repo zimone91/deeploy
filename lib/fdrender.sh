@@ -79,7 +79,9 @@ _fd_render_values() {
     _fd_render_default dz_enabled          "${DZ_ENABLED:-}"
     _fd_render_default vote_account_pubkey "${VOTE_ACCOUNT_PUBKEY:-}"
     _fd_render_default sync_identity       "${UNSTAKED_KEYPAIR:-${SOLANA_HOME:-/root/solana}/unstaked-identity.json}"
-    _fd_render_default sync_pubkey         "$(_keys_pubkey "$(state_get sync_identity)")"
+    if [[ -z "$(state_get sync_pubkey "")" ]]; then          # the key file is read only when its pubkey is not recorded
+        _fd_render_default sync_pubkey     "$(_keys_pubkey "$(state_get sync_identity)")"
+    fi
     [[ -n "$(state_get vote_account_pubkey "")" ]] || fail "the vote account is not known: put VOTE_ACCOUNT_PUBKEY into a deeploy.conf, and give it with --config"
 }
 
@@ -154,19 +156,19 @@ _fd_render_preflight() {
 }
 
 # --- the comparison ----------------------------------------------------------
-# The file of this box to hold a rendered one against: the one of that name, or what
-# does its work here. Nothing when there is none.
+# The file of this box to hold a rendered one against: what does its work here, or the
+# one of that name. Nothing when there is neither.
 _fd_render_live_unit() { grep -lE '^ExecStart *= *.*/(firedancer|fdctl) run( |$)' "$FD_UNIT_DIR"/*.service 2>/dev/null | head -n 1 || true; }
+_fd_render_with_dropins() { cat "$1" "$1.d"/*.conf 2>/dev/null || true; }      # <unit>; of two lines that set the same, the last one counts
 _fd_render_live() {                               # <path>
-    local unit
-    if [[ "$1" != "$(fd_unit_file)" && -f "$1" ]]; then printf '%s' "$1"; return 0; fi
-    unit=$(_fd_render_live_unit)
+    local unit live=""; unit=$(_fd_render_live_unit)
     case "$1" in
-        "$(fd_unit_file)")      printf '%s' "$unit" ;;
-        "$(fd_logrotate_file)") grep -l 'firedancer\.log' "$(dirname "$1")"/* 2>/dev/null | head -n 1 || true ;;
-        "$(fd_config)")         if [[ -n "$unit" ]]; then sed -n 's/^ExecStart *=.* run .*--config \([^ ]*\).*/\1/p' "$unit" | tail -n 1; fi ;;
+        "$(fd_unit_file)") printf '%s' "$unit"; return 0 ;;
+        "$(fd_config)")    if [[ -n "$unit" ]]; then live=$(_fd_render_with_dropins "$unit" | sed -n 's/^ExecStart *=.* run .*--config \([^ ]*\).*/\1/p' | tail -n 1); fi ;;
     esac
-    return 0
+    if [[ -z "$live" && -f "$1" ]]; then live=$1; fi
+    if [[ -z "$live" && "$1" == "$(fd_logrotate_file)" ]]; then live=$(grep -l 'firedancer\.log' "$(dirname "$1")"/* 2>/dev/null | head -n 1 || true); fi
+    printf '%s' "$live"
 }
 # Without the comments and the empty lines; the two names of the service, and the two
 # places of the binary, made one; keys cut to 4 characters.
@@ -201,7 +203,7 @@ _fd_render_compare_files() {
         path=${f#"$RENDER_OUT/files"}
         live=$(_fd_render_live "$path")
         if [[ -z "$live" || ! -f "$live" ]]; then echo "NOT HERE  ${path}"; continue; fi
-        cat "$live" "$live.d"/*.conf 2>/dev/null | _fd_render_norm >"$TMPDIR/live" || true
+        _fd_render_with_dropins "$live" | _fd_render_norm >"$TMPDIR/live"
         _fd_render_norm "$f" >"$TMPDIR/ours"
         if [[ "$path" == "$(fd_config)" ]]; then
             echo "CONFIG    ${path}, here ${live}"
