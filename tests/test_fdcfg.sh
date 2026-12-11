@@ -169,8 +169,8 @@ check "a larger need counts: 377 GiB, 320 pages"    "$(gate 377 320 3532)" "1|0|
 check "no MemTotal -> refused, as not known"        "$(before6 ice; ( PROC_MEMINFO="$WORK/none" fd_mem_gate ) >"$WORK/out" 2>&1; printf '%s|%s' "$?" "$(said 'is not known')")" "1|1"
 
 echo "== phase 6 of a FireBAM box =="
-steps6() { ( for f in fd_cfg_resolve fd_cfg_install fd_mem_gate fd_unit_install fd_grub; do eval "$f() { echo $f; }"; done; validatorcfg_run ) 2>&1 | tr '\n' ' '; }
-before6 ice; check "the config, its check, the memory, the unit, then the kernel command line" "$(steps6)" "fd_cfg_resolve fd_cfg_install fd_mem_gate fd_unit_install fd_grub "
+steps6() { ( for f in fd_cfg_resolve fd_cfg_install fd_mem_gate fd_unit_install fd_guard_install fd_grub; do eval "$f() { echo $f; }"; done; validatorcfg_run ) 2>&1 | tr '\n' ' '; }
+before6 ice; check "the config, its check, the memory, the unit, its guard, then the kernel command line" "$(steps6)" "fd_cfg_resolve fd_cfg_install fd_mem_gate fd_unit_install fd_guard_install fd_grub "
 
 echo "== phase 5 of a FireBAM box =="
 before6 ice

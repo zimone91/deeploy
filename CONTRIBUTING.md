@@ -6,8 +6,8 @@ real stake. Contributions are held to the same bar: small, auditable, tested.
 ## The gate (run before every PR)
 
 ```bash
-for f in deeploy.sh get-deeploy.sh run_tests.sh lib/*.sh tests/*.sh; do bash -n "$f"; done
-shellcheck -x deeploy.sh get-deeploy.sh run_tests.sh lib/*.sh tests/*.sh   # shellcheck 0.11.0 — see below
+for f in deeploy.sh get-deeploy.sh run_tests.sh lib/*.sh share/*.sh tests/*.sh; do bash -n "$f"; done
+shellcheck -x deeploy.sh get-deeploy.sh run_tests.sh lib/*.sh share/*.sh tests/*.sh   # shellcheck 0.11.0 — see below
 ./run_tests.sh                                   # exits non-zero if anything failed
 ```
 
@@ -30,10 +30,12 @@ shellcheck -x deeploy.sh get-deeploy.sh run_tests.sh lib/*.sh tests/*.sh   # she
   exceptions for.
 - Tests are self-contained: no root, no network, no live validator. Most
   modules are sourced into the suite's own shell, so an external command is
-  mocked by shadowing it with a shell function. Two suites cannot work that
+  mocked by shadowing it with a shell function. Three suites cannot work that
   way and say so in their headers: `test_bootstrap.sh` runs `get-deeploy.sh`
   as a separate `/bin/sh` process, where a function does not cross the process
-  boundary, so it mocks with executable stubs on a restricted PATH; and:
+  boundary, so it mocks with executable stubs on a restricted PATH;
+  `test_fdguard.sh` runs `share/deeploy-fd-guard.sh`, which goes on a FireBAM
+  box as it is, in the same way, and requires python3, as that script does; and:
 
 - **`test_worker.sh` requires node**, because the worker is JavaScript and
   there is no way to exercise it from sh. This is not an optional extra: the

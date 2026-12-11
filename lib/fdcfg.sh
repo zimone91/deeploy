@@ -288,5 +288,6 @@ fd_validatorcfg_run() {
     fd_cfg_install
     fd_mem_gate
     fd_unit_install
+    fd_guard_install
     fd_grub
 }
