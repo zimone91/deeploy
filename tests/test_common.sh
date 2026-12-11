@@ -473,6 +473,19 @@ SW=$(deeploy_root_surface_unsafe_reason "$SURF" "$SURF/deeploy.sh" "$SURF/lib");
 check "a group-writable module -> rc1"       "$SRC" "1"
 check "and names it"                         "$(grep -c 'lib/common.sh is group/world-writable' <<<"$SW")" "1"
 
+# share/ holds scripts that go on the box as they are and run there as root, so the
+# directory and the files in it belong to the surface too.
+deeploy_path_mode() { echo 755; }
+mkdir -p "$SURF/share"; : > "$SURF/share/run-at-boot.sh"
+SW=$(deeploy_root_surface_unsafe_reason "$SURF" "$SURF/deeploy.sh" "$SURF/lib"); SRC=$?
+check "a root-owned share/ -> rc0, says nothing" "${SRC}/${SW}" "0/"
+deeploy_path_mode() { case "$1" in *run-at-boot.sh) echo 775 ;; *) echo 755 ;; esac; }
+SW=$(deeploy_root_surface_unsafe_reason "$SURF" "$SURF/deeploy.sh" "$SURF/lib"); SRC=$?
+check "a group-writable script in share/ -> rc1, and it is named" "${SRC}/$(grep -c 'share/run-at-boot.sh is group/world-writable' <<<"$SW")" "1/1"
+deeploy_path_mode() { case "$1" in */share) echo 777 ;; *) echo 755 ;; esac; }
+SW=$(deeploy_root_surface_unsafe_reason "$SURF" "$SURF/deeploy.sh" "$SURF/lib"); SRC=$?
+check "a share/ anyone can write into -> rc1, and it is named" "${SRC}/$(grep -c '/share is group/world-writable' <<<"$SW")" "1/1"
+
 # An empty lib/ contributes nothing rather than expanding to a literal glob:
 # the modules would fail to source anyway, and a bogus path here would report
 # the wrong reason for the right refusal.
