@@ -44,7 +44,9 @@ state_set client jito
 check "set up as jito, CLIENT=jito -> goes on"          "$(client_check jito)" "0|"
 check "set up as jito, no CLIENT -> goes on"            "$(client_check -)" "0|"
 check "set up as jito, CLIENT=firebam -> refused"       "$(client_check firebam)" "1|  [FAIL] CLIENT=firebam, but this box was set up with CLIENT=jito"
-check "  and it names the record to remove"             "$(grep -c "rm $DEEPLOY_STATE_DIR/state.d/client\$" "$WORK/out")" "1"
+mark_phase_done 0; client_check firebam >/dev/null
+check "  and what to remove, where only phase 0 has run" "$(grep -o 'rm .*' "$WORK/out")" "rm -f $DEEPLOY_STATE_DIR/state.d/client $DEEPLOY_STATE_DIR/state.d/phase-0"
+eval "$(grep -o 'rm .*' "$WORK/out")"; check "  with that removed it goes on" "$(client_check firebam)" "0|"
 state_set client firebam
 check "set up as firebam, CLIENT=firebam -> goes on"    "$(client_check firebam)" "0|"
 check "set up as firebam, no CLIENT -> goes on"         "$(client_check -)" "0|"

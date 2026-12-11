@@ -352,7 +352,7 @@ deeploy_client_check() {
         for p in 0 1 2 3 4 5 6 7 8; do if is_phase_done "$p"; then have=jito; break; fi; done
     fi
     [[ -z "$want" || -z "$have" || "$want" == "$have" ]] \
-        || fail "CLIENT=${want}, but this box was set up with CLIENT=${have}, and DeePloy does not move a box from one client to the other. Set CLIENT=\"${have}\", or reinstall the OS and start again. If nothing but phase 0 has run here, remove the record instead: rm $(_state_file client)"
+        || fail "CLIENT=${want}, but this box was set up with CLIENT=${have}, and DeePloy does not move a box from one client to the other. Set CLIENT=\"${have}\", or reinstall the OS and start again. If nothing but phase 0 has run here, remove its records instead: rm -f $(_state_file client) $(_state_file phase-0)"
 }
 
 # --- an older install's PoH pinning (shared by validatorcfg.sh and verify.sh) -
