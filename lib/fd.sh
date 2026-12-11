@@ -4,14 +4,13 @@
 # The function that starts a phase begins with one line,
 #     client_is_fd && { fd_<phase>_run; return; }
 # and below that line the Agave path knows nothing of FireBAM
-# (tests/test_agave_golden.sh). The other end of those lines is here.
+# (tests/test_agave_golden.sh). The other ends of those lines are in lib/fd*.sh;
+# here are the names they share.
 #
 # Requires: common.sh sourced.
 # ============================================================================
 
-# The names below are for the other FireBAM modules, which the linter does not see
-# from here:
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034  # the names below are read by the other lib/fd*.sh
 [[ -n "${_DEEPLOY_FD_SOURCED:-}" ]] && return 0
 _DEEPLOY_FD_SOURCED=1
 
@@ -30,9 +29,7 @@ fd_nic()    { state_get fd_nic ""; }              # the card the default route g
 
 _fd_not_yet() { fail "CLIENT=firebam: ${1} is not written yet"; }
 
-fd_base_run()         { _fd_not_yet "phase 1 (Base)"; }
 fd_tuning_run()       { _fd_not_yet "phase 2 (Tuning)"; }
-fd_disk_run()         { _fd_not_yet "phase 3 (Disk)"; }
 fd_keys_run()         { _fd_not_yet "phase 5 (Keys)"; }
 fd_validatorcfg_run() { _fd_not_yet "phase 6 (ValidatorConfig)"; }
 fd_nic_run()          { _fd_not_yet "phase 6 (the NIC)"; }
