@@ -325,6 +325,7 @@ printf '#!/bin/bash\necho $$ >>"%s"\nexec sleep 120\n' "$STUBS" >"$WORK/bin/sola
 # after <secs>; then kills <cmd> and every stub still waiting.
 within() {
     local secs=$1 re=$2 out="$WORK/within.out" pid i; shift 2
+    : >"$out"                                     # the background process may come to it later than the first look
     "$@" >"$out" 2>&1 &
     pid=$!
     for (( i = 0; i < secs * 10; i++ )); do
