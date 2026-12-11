@@ -172,6 +172,10 @@ timedatectl() { echo yes; }
 reset; _pf_check_time >/dev/null 2>&1; counts "ntp synced ok" 0 0
 timedatectl() { echo no; }
 reset; _pf_check_time >/dev/null 2>&1; counts "not synced warn" 0 1
+# Without timedatectl it asks which time daemon runs; chrony, which phase 1 installs, is one.
+time_without_timedatectl() { ( have() { [[ "$1" != timedatectl ]]; }; systemctl() { [[ "$*" == "is-active --quiet $RUNS" ]]; }; reset; _pf_check_time >/dev/null 2>&1; echo "$_PF_HARD/$_PF_WARN" ); }
+check "no timedatectl, chrony runs -> ok"        "$(RUNS=chrony time_without_timedatectl)" "0/0"
+check "no timedatectl, no time daemon -> warned" "$(RUNS=sshd time_without_timedatectl)" "0/1"
 
 echo "== cluster / genesis =="
 curl() { printf '%s' '{"jsonrpc":"2.0","result":"5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d","id":1}'; }

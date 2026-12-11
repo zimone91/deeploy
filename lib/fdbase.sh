@@ -6,7 +6,7 @@
 # volume, and Firedancer's own data directories on the data disks. Phase 5 makes the
 # same unstaked identity.
 #
-# Requires: common.sh, base.sh, disk.sh, keys.sh, fdpreflight.sh and fd.sh sourced.
+# Requires: common.sh, base.sh, timesync.sh, disk.sh, keys.sh, fdpreflight.sh and fd.sh sourced.
 # ============================================================================
 
 [[ -n "${_DEEPLOY_FDBASE_SOURCED:-}" ]] && return 0
@@ -64,6 +64,7 @@ fd_base_run() {
     # The package's boot script runs as it is installed, and sets ondemand without this file.
     _tuning_write_cpufreq_governor "${CPUFREQ_DEFAULT_FILE:-/etc/default/cpufrequtils}"
     base_packages
+    base_time || true                             # it says itself what went wrong; the clock never ends the phase
     base_ssh_port
     base_firewall
     fd_no_core_dumps

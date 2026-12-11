@@ -127,13 +127,14 @@ PF_REQUIRED_TOOLS=(
 
 # The second subtraction, written down because CI needs it too: commands a later
 # phase installs before its own use. rustup and cargo are installed by the
-# toolchain phase and used only inside it, so there is nothing for phase 0 to
+# toolchain phase and used only inside it, and chronyc comes with chrony, which
+# phase 1 installs (timesync.sh) and only it uses, so there is nothing for phase 0 to
 # assert about them. Anything added here is a claim that some phase installs it
 # before it needs it — check that before adding, because the failure it hides is
 # the one this whole list exists to prevent.
 # shellcheck disable=SC2034  # read by tests/test_toolgate.sh, not by shell:
 # the gate subtracts these when deriving what PF_REQUIRED_TOOLS must contain.
-PF_TOOLS_SELF_INSTALLED=(cargo rustup)
+PF_TOOLS_SELF_INSTALLED=(cargo chronyc rustup)
 
 # The THIRD subtraction, and unlike the one above it is conditional. These four
 # stay in PF_REQUIRED_TOOLS because phase 3 genuinely needs them after the disks

@@ -28,9 +28,10 @@ _DEEPLOY_BASE_SOURCED=1
 # absorbs any kernel update). Override with BASE_APT_UPGRADE=false.
 BASE_APT_UPGRADE="${BASE_APT_UPGRADE:-true}"
 
-# The operator's proven apt set (from the install guide), verbatim.
+# The operator's proven apt set (from the install guide), without its ntp: chrony
+# keeps the clock (timesync.sh), and Ubuntu's time daemons exclude each other.
 BASE_PACKAGES=(
-    sshpass nload rsync cpufrequtils moreutils ntp ufw hwloc
+    sshpass nload rsync cpufrequtils moreutils ufw hwloc
     software-properties-common aptitude git curl lm-sensors liblz4-tool zip unzip
     jq wget nano htop smartmontools tmux net-tools bash-completion pciutils ethtool
     mc python3 python3-dev python3-virtualenv python3-venv libffi-dev
@@ -365,6 +366,7 @@ base_run() {
     _base_resolve_config
     base_needrestart
     base_packages
+    base_time || true                             # it says itself what went wrong; the clock never ends the phase
     base_ssh_port
     base_firewall
 }

@@ -37,6 +37,7 @@ export SOLANA_INSTALL_DIR="$WORK/install" MOSTLY_THRESHOLD_ROOT="$WORK/mct" RESU
 export SOLANA_BIN="$WORK/bin" OS_RELEASE_FILE="$WORK/os-release" PROC_CPUINFO="$WORK/cpuinfo" PROC_MEMINFO="$WORK/meminfo" PROC_MDSTAT="$WORK/mdstat"
 export SSHD_CONFIG="$WORK/etc/sshd_config" NIC_TUNING_SCRIPT="$WORK/nic-tuning.sh" NIC_TUNING_SERVICE="$WORK/nic-tuning.service"
 export FAIL2BAN_JAIL_DROPIN="$WORK/etc/fail2ban-deeploy-sshd.local"
+export CHRONY_SOURCES="$WORK/etc/chrony/sources.d/deeploy.sources" CHRONY_CONF="$WORK/chrony.conf"
 # F3/F4: redirect the swapfile into the sandbox AND make it unremovable (a non-empty
 # dir, so `rm -f` fails) — this keeps the -e assertions OFF the host's real /swapfile
 # (which may be active -> EPERM) AND exercises the non-fatal swapfile-rm path: the
@@ -49,6 +50,7 @@ printf 'GRUB_CMDLINE_LINUX_DEFAULT="quiet console=tty0"\n' >"$GRUB_FILE"
 printf 'ID=ubuntu\nVERSION_ID="24.04"\n' >"$OS_RELEASE_FILE"
 { echo "model name : AMD EPYC 9354"; echo "flags : fpu aes sse2 avx"; for i in $(seq 0 47); do echo "processor : $i"; done; } >"$PROC_CPUINFO"
 printf 'MemTotal:       395264000 kB\nSwapTotal:       2097152 kB\n' >"$PROC_MEMINFO"
+printf 'sourcedir /etc/chrony/sources.d\n' >"$CHRONY_CONF"
 : >"$WORK/mdstat"   # no software RAID on the simulated box (empty mdstat)
 # mock solana toolchain binaries
 printf '#!/bin/bash\ncase "$1" in new) for a in "$@";do [ "$p" = -o ]&&o="$a";p="$a";done; echo x>"$o";; pubkey) case "$2" in *unstaked*)echo Unstaked111111111111111111111111111111111;;*)echo Other1111111111111111111111111111111111111;;esac;; esac\n' >"$WORK/bin/solana-keygen"
@@ -132,6 +134,19 @@ curl()        { case "$*" in *getGenesisHash*) printf '{"result":"5eykt4UsFv8P8N
 ALLCALLS="$WORK/allcalls"; : >"$ALLCALLS"
 for c in apt-get ufw systemctl blkdiscard mount swapoff umount mdadm cargo rustup setcap getcap update-grub sysctl cp logger sh git; do eval "${c}() { echo '${c}' \"\$*\" >>'$CALLS'; echo '${c}' >>'$ALLCALLS'; return 0; }"; done
 mkfs.xfs() { echo "mkfs.xfs $*" >>"$CALLS"; echo mkfs.xfs >>"$ALLCALLS"; }
+# The time daemon that runs: Ubuntu's systemd-timesyncd, until apt-get installs another one. Every other unit is active.
+TIMED="$WORK/timed"; echo systemd-timesyncd >"$TIMED"
+apt-get() { echo "apt-get $*" >>"$CALLS"; echo apt-get >>"$ALLCALLS"; case "$*" in *" chrony") echo chrony >"$TIMED" ;; esac; return 0; }
+systemctl() {
+    echo "systemctl $*" >>"$CALLS"; echo systemctl >>"$ALLCALLS"
+    case "$*" in "is-active --quiet chrony"|"is-active --quiet ntpsec"|"is-active --quiet ntp"|"is-active --quiet systemd-timesyncd"|"is-active --quiet openntpd")
+        [[ "$(cat "$TIMED")" == "${!#}" ]] ;; esac
+}
+chronyc() {
+    echo "chronyc $*" >>"$CALLS"; echo chronyc >>"$ALLCALLS"
+    case "$*" in "-c -n tracking") echo 'C0000201,192.0.2.1,3,1765432100.123456789,-0.000012345,0.000001234,0.000023456,-12.345,0.001,0.123,0.001234567,0.000345678,64.5,Normal' ;;
+                 "-c -n sources")  echo '^,*,192.0.2.1,2,6,17,23,-0.000012345,-0.000014567,0.000987654' ;; esac
+}
 # The recorded systemctl calls that name the validator's own unit (solana or solana.service; solana-poh-pin.* and solana-sysctl.service are
 # other units), minus the whole lines the caller allows. An allowlist and not a list of verbs: a call nobody thought of (disable --now,
 # --no-block restart, mask) is listed too. <none> when there is nothing else. (The first allowed line is a sentinel: an empty allowlist
@@ -196,6 +211,7 @@ check "dry-run: ufw limits the confirmed SSH port"     "$(grep -cF '[dry-run] uf
 check "dry-run: phase 6 renders (no MEV refusal)"      "$(grep -cF "[dry-run] would update $VALIDATOR_SH" <<<"$DOUT")|$(grep -cF 'MEV endpoints unset' <<<"$DOUT")" "1|0"
 check "dry-run: phase 2's sysctl file planned, not missing" "$(grep -cF "[dry-run] would apply sysctl keys from $SYSCTL_FILE (tolerant)" <<<"$DOUT")|$(grep -cF "sysctl file not found: $SYSCTL_FILE" <<<"$DOUT")" "1|0"
 check "dry-run: phase 3's XFS sysctl file planned, not missing" "$(grep -cF "[dry-run] would apply sysctl keys from $XFS_SYSCTL_FILE (tolerant)" <<<"$DOUT")|$(grep -cF "sysctl file not found: $XFS_SYSCTL_FILE" <<<"$DOUT")" "1|0"
+check "dry-run: chrony is planned, nothing waits for it" "$(grep -cF '[dry-run] apt-get install -y -o Dpkg::Options::=--force-confold chrony' <<<"$DOUT")|$(grep -cF "[dry-run] would update $CHRONY_SOURCES" <<<"$DOUT")|$(grep -cF 'would wait up to' <<<"$DOUT")" "1|1|1"
 check "dry-run: reaches the reboot gate"               "$(grep -cF '[dry-run] systemctl reboot' <<<"$DOUT")" "1"
 check "dry-run: no phase 8"                            "$(grep -cF '━━━ Phase 8' <<<"$DOUT")" "0"
 check "dry-run: the real state dir was never made"     "$([[ -e "$WORK/fresh" ]] && echo made || echo absent)" "absent"
@@ -226,6 +242,8 @@ done
 
 echo ""
 echo "############ SEAM ASSERTIONS (each phase reads the prior format) ############"
+check "preflight->base: the pool near the region phase 0 found" "$(grep -c '^pool europe.pool.ntp.org iburst maxsources 3$' "$CHRONY_SOURCES")" "1"
+check "base: chrony replaced the time daemon, once"        "$(cat "$TIMED")|$(grep -c '^apt-get install .* chrony$' "$CALLS")" "chrony|1"
 check "preflight->tuning: nic_driver = mlx5_core"          "$(sget nic_driver)" "mlx5_core"
 check "preflight->tuning: retransmit_supported = 1"        "$(sget retransmit_supported)" "1"
 check "preflight->validatorcfg: zero_copy = 1"             "$(sget retransmit_zero_copy)" "1"
@@ -328,10 +346,12 @@ for f in set_poh_affinity.sh wait_and_pin_poh.sh solana-poh-pin.service solana-p
 printf '#!/bin/bash\nexec agave-validator --poh-pinned-cpu-core "10"\n' >"$VALIDATOR_SH"
 printf '[Service]\nExecStart=%s\nExecStartPost=/bin/systemctl --no-block start solana-poh-pin.service\n' "$VALIDATOR_SH" >"$SOLANA_SERVICE"
 rm -f "$NEEDRESTART_DIR/conf.d/90-deeploy-solana.conf"      # an older install has no needrestart drop-in
+echo ntpsec >"$TIMED"                                        # ... and ntpsec keeps its clock
 : >"$CALLS"
 ( ONLY_PHASE=1; install_run ) >"$WORK/mig1.out" 2>&1
 check "migration, phase 1: the needrestart drop-in appears" "$(grep -c '^\$nrconf{override_rc}{qr(^solana\\.service\$)} = 0;$' "$NEEDRESTART_DIR/conf.d/90-deeploy-solana.conf")|$(grep -c 'needrestart will not restart solana.service' "$WORK/mig1.out")" "1|1"
 check "migration, phase 1: no systemctl call names solana.service at all (allowlist: none)" "$(solana_unit_calls "$CALLS")" "<none>"
+check "migration, phase 1: chrony takes the place of ntpsec" "$(cat "$TIMED")|$(grep -c 'chrony takes the place of ntpsec' "$WORK/mig1.out")" "chrony|1"
 ( ONLY_PHASE=2; install_run ) >"$WORK/mig2.out" 2>&1
 check "migration, phase 2: the GRUB line has the XDP set once and no PoH core or sibling" \
       "$(grep -c 'isolcpus=domain,managed_irq,1-2,25-26 ' "$GRUB_FILE")|$(grep -c '10,34' "$GRUB_FILE")|$(grep -o 'isolcpus=' "$GRUB_FILE" | wc -l | tr -d ' ')" "1|0|1"

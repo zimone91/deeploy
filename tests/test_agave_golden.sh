@@ -7,7 +7,8 @@
 # through run(), in order, is compared byte for byte with the recording of that
 # box in tests/golden/.
 #
-# The recordings were made at v0.1.2, before the first line of the FireBAM path.
+# The recordings were made at v0.1.2, before the first line of the FireBAM path, and
+# again for each change meant for both clients: chrony in phase 1.
 # A difference is a change of the Agave path. A commit that means to make one
 # records again, on the same OS as CI, and says so:
 #     bash tests/test_agave_golden.sh --record
@@ -54,6 +55,7 @@ run_box() {                                       # in the process box() starts
     export SOLANA_SERVICE="$S/solana.service" LOGROTATE_FILE="$S/logrotate" NEEDRESTART_DIR="$S/etc/needrestart"
     export MLX5_IRQ_SERVICE="$S/mlx5.service" NIC_TUNING_SERVICE="$S/nic-tuning.service" SSHD_CONFIG="$S/etc/sshd_config"
     export FAIL2BAN_JAIL_DROPIN="$S/etc/fail2ban-deeploy-sshd.local" RESUME_SERVICE_FILE="$S/deeploy-resume.service"
+    export CHRONY_SOURCES="$S/etc/chrony/sources.d/deeploy.sources" CHRONY_CONF="$W/chrony.conf"
     export SOLANA_INSTALL_DIR="$W/install" MOSTLY_THRESHOLD_ROOT="$W/mct" SOLANA_BIN="$W/bin" XDP_COMPAT_SRC="$W/xdp-compat"
     export OS_RELEASE_FILE="$W/os-release" PROC_CPUINFO="$W/cpuinfo" PROC_MEMINFO="$W/meminfo" PROC_MDSTAT="$W/mdstat"
     export SSH_PORT=2222 JITO_TAG=v4.5.0-jito VOTE_ACCOUNT_PUBKEY=Vote1111111111111111111111111111111111111111
@@ -75,6 +77,7 @@ run_box() {                                       # in the process box() starts
     printf 'MemTotal:       395264000 kB\nSwapTotal:       2097152 kB\n' >"$PROC_MEMINFO"
     : >"$PROC_MDSTAT"
     [[ "$BOX" != plain ]] || printf 'md127 : active raid0 nvme1n1[1] nvme0n1[0]\n' >"$PROC_MDSTAT"
+    printf 'confdir /etc/chrony/conf.d\nsourcedir /etc/chrony/sources.d\n' >"$CHRONY_CONF"
     printf '#!/bin/bash\ncase "$1" in new) for a in "$@"; do [ "$p" = -o ] && o="$a"; p="$a"; done; echo x >"$o" ;; pubkey) case "$2" in *unstaked*) echo Unstaked111111111111111111111111111111111 ;; *) echo Other1111111111111111111111111111111111111 ;; esac ;; esac\n' >"$W/bin/solana-keygen"
     printf '#!/bin/bash\nexit 0\n' >"$W/bin/solana"
     chmod +x "$W/bin/solana-keygen" "$W/bin/solana"
@@ -124,6 +127,16 @@ run_box() {                                       # in the process box() starts
     # --- mutations: nothing runs, and run() below writes each one down ---
     local c
     for c in apt-get ufw systemctl blkdiscard mount swapoff umount mdadm cargo rustup setcap getcap sysctl logger git mkfs.xfs chattr doublezero; do eval "${c}() { :; }"; done
+    # a fresh box: systemd-timesyncd keeps the clock until chrony is installed, and no validator runs
+    systemctl() {
+        case "$*" in
+            "is-active --quiet chrony")            grep -q '^apt-get install .* chrony$' "$CALLS" ;;
+            "is-active --quiet systemd-timesyncd") ! grep -q '^apt-get install .* chrony$' "$CALLS" ;;
+            "is-active --quiet ntp"|"is-active --quiet ntpsec"|"is-active --quiet openntpd"|"is-active --quiet solana") return 1 ;;
+        esac
+    }
+    chronyc() { case "$*" in "-c -n tracking") echo 'C0000201,192.0.2.1,3,1765432100.123456789,-0.000012345,0.000001234,0.000023456,-12.345,0.001,0.123,0.001234567,0.000345678,64.5,Normal' ;;
+                             "-c -n sources")  echo '^,*,192.0.2.1,2,6,17,23,-0.000012345,-0.000014567,0.000987654' ;; esac; }
     bash() { :; }                                 # phase 6 runs nic-tuning.sh and checks validator.sh with -n
     GRUB_CFG_CANDIDATES=("$W/grub.cfg")
     update-grub() { printf 'linux /boot/vmlinuz ro %s\n' "$(sed -n 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"$/\1/p' "$GRUB_FILE" | tail -1)" >"$W/grub.cfg"; }
@@ -150,7 +163,7 @@ run_box() {                                       # in the process box() starts
         keys_print_swap_steps agave-validator "$LEDGER_PATH"
         echo '=== the commands, in order'
         cat "$CALLS"
-    } | sed -e "s|$W|@BOX@|g" -e "s|$ROOT|@REPO@|g" -E -e 's/deeploy\.[A-Za-z0-9]{6}/deeploy.@@@@@@/g'
+    } | sed -e "s|$W|@BOX@|g" -e "s|$ROOT|@REPO@|g" -E -e 's|/tmp/deeploy\.[A-Za-z0-9]{6}|/tmp/deeploy.@@@@@@|g'
 }
 
 case "${1:-}" in

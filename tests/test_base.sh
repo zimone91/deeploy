@@ -119,9 +119,9 @@ if command -v perl >/dev/null 2>&1; then
 fi
 # phase 1 does it first, before the packages (the first apt run of the phase is covered too)
 ORDER=$( ( require_root() { :; }; _base_resolve_config() { echo resolve; }; base_needrestart() { echo needrestart; }
-           base_packages() { echo packages; }; base_ssh_port() { echo ssh_port; }; base_firewall() { echo firewall; }
-           base_run ) 2>&1 | tr '\n' ' ' )
-check "base_run: needrestart after the questions, before the packages" "$ORDER" "resolve needrestart packages ssh_port firewall "
+           base_packages() { echo packages; }; base_time() { echo time; return 1; }; base_ssh_port() { echo ssh_port; }; base_firewall() { echo firewall; }
+           set -e; base_run ) 2>&1 | tr '\n' ' ' )
+check "base_run: needrestart after the questions, before the packages; then the clock, which never ends the phase" "$ORDER" "resolve needrestart packages time ssh_port firewall "
 
 echo "== base_packages =="
 : >"$CALLS"; BASE_APT_UPGRADE=true base_packages >/dev/null 2>&1
@@ -130,6 +130,8 @@ check "apt upgrade"  "$(grep -c 'apt-get upgrade -y' "$CALLS")"    "1"
 check "apt install"  "$(grep -c 'apt-get install -y' "$CALLS")"    "1"
 check "install lists ufw"      "$(grep -c 'install -y .* ufw ' "$CALLS")"   "1"
 check "install lists fail2ban" "$(grep -c 'install -y .*fail2ban' "$CALLS")" "1"
+check "install lists no time daemon: they exclude each other, and base_time brings chrony" \
+      "$(grep 'install -y' "$CALLS" | tr ' ' '\n' | grep -cxE 'ntp|ntpsec|chrony|systemd-timesyncd|openntpd')" "0"
 : >"$CALLS"; BASE_APT_UPGRADE=false base_packages >/dev/null 2>&1
 check "upgrade skipped when disabled" "$(grep -c 'apt-get upgrade' "$CALLS")" "0"
 : >"$CALLS"; DRY_RUN=1 base_packages >/dev/null 2>&1; DRY_RUN=0

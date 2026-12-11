@@ -61,6 +61,10 @@ WantedBy=multi-user.target
 # XFS sync interval (default 3000 -> 10000 = less overhead on accountsdb).
 # Applied in Phase 3 after the XFS filesystems exist; re-applied each boot.
 fs.xfs.xfssyncd_centisecs=10000
+=== file ./etc/chrony/sources.d/deeploy.sources 644
+# Written by DeePloy. These come on top of the sources in chrony.conf.
+server time.cloudflare.com iburst
+pool europe.pool.ntp.org iburst maxsources 3
 === file ./etc/default/cpufrequtils 644
 ENABLE="true"
 GOVERNOR="performance"
@@ -361,7 +365,9 @@ DefaultLimitNOFILE=2000000
 === the commands, in order
 apt-get update
 apt-get upgrade -y
-apt-get install -y sshpass nload rsync cpufrequtils moreutils ntp ufw hwloc software-properties-common aptitude git curl lm-sensors liblz4-tool zip unzip jq wget nano htop smartmontools tmux net-tools bash-completion pciutils ethtool mc python3 python3-dev python3-virtualenv python3-venv libffi-dev apt-transport-https tzdata ca-certificates build-essential libboost-all-dev automake autoconf pkg-config libcurl4-openssl-dev libjansson-dev libssl-dev libgmp-dev make autotools-dev libtool psmisc bsdmainutils libminiupnpc-dev libevent-dev cmake screen atop ncdu fail2ban xfsprogs mdadm libcap2-bin
+apt-get install -y sshpass nload rsync cpufrequtils moreutils ufw hwloc software-properties-common aptitude git curl lm-sensors liblz4-tool zip unzip jq wget nano htop smartmontools tmux net-tools bash-completion pciutils ethtool mc python3 python3-dev python3-virtualenv python3-venv libffi-dev apt-transport-https tzdata ca-certificates build-essential libboost-all-dev automake autoconf pkg-config libcurl4-openssl-dev libjansson-dev libssl-dev libgmp-dev make autotools-dev libtool psmisc bsdmainutils libminiupnpc-dev libevent-dev cmake screen atop ncdu fail2ban xfsprogs mdadm libcap2-bin
+apt-get install -y -o Dpkg::Options::=--force-confold chrony
+chronyc reload sources
 systemctl disable --now ssh.socket
 systemctl enable ssh
 systemctl restart ssh

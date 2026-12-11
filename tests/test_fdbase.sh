@@ -38,8 +38,8 @@ check "there, but it is root -> refused"            "$?|$(cat "$CMDS")|$(said 'i
 UID_OF=997
 
 echo "== phase 1 =="
-steps() { ( for f in fd_no_unattended_upgrades _base_resolve_config base_needrestart _tuning_write_cpufreq_governor base_packages base_ssh_port base_firewall fd_no_core_dumps fd_user; do eval "$f() { echo $f; }"; done; fd_base_run ) 2>&1 | tr '\n' ' '; }
-check "the Agave path's steps among FireBAM's, in this order" "$(steps)" "fd_no_unattended_upgrades _base_resolve_config base_needrestart _tuning_write_cpufreq_governor base_packages base_ssh_port base_firewall fd_no_core_dumps fd_user "
+steps() { ( for f in fd_no_unattended_upgrades _base_resolve_config base_needrestart _tuning_write_cpufreq_governor base_packages base_time base_ssh_port base_firewall fd_no_core_dumps fd_user; do eval "$f() { echo $f; }"; done; fd_base_run ) 2>&1 | tr '\n' ' '; }
+check "the Agave path's steps among FireBAM's, in this order" "$(steps)" "fd_no_unattended_upgrades _base_resolve_config base_needrestart _tuning_write_cpufreq_governor base_packages base_time base_ssh_port base_firewall fd_no_core_dumps fd_user "
 
 echo "== what Ubuntu does by itself =="
 FD_APT_FILE="$WORK/99deeploy-firebam"; FD_CORE_SYSCTL="$WORK/91-core.conf"; apply_sysctl_file() { echo "sysctl $1" >>"$CMDS"; }
