@@ -47,7 +47,7 @@ fresh; ( fd_no_unattended_upgrades ) >"$WORK/out" 2>&1
 check "unattended upgrades: the one line apt reads" "$?|$(grep -v '^//' "$FD_APT_FILE")|$(deeploy_path_mode "$FD_APT_FILE")" '0|APT::Periodic::Unattended-Upgrade "0";|644'
 systemctl() { [[ "$*" == "cat apport.service" && "$APPORT" == yes ]]; }
 APPORT=yes; fresh; ( fd_no_core_dumps ) >"$WORK/out" 2>&1
-check "core dumps: apport off, the two values written and applied" "$?|$(tr '\n' ';' <"$CMDS")|$(grep -v '^#' "$FD_CORE_SYSCTL" | tr '\n' ';')" "0|systemctl disable --now apport.service;sysctl $FD_CORE_SYSCTL;|kernel.core_pattern = core;fs.suid_dumpable = 0;"
+check "core dumps: apport off, the two values written and applied" "$?|$(deeploy_path_mode "$FD_CORE_SYSCTL")|$(tr '\n' ';' <"$CMDS")|$(grep -v '^#' "$FD_CORE_SYSCTL" | tr '\n' ';')" "0|644|systemctl disable --now apport.service;sysctl $FD_CORE_SYSCTL;|kernel.core_pattern = core;fs.suid_dumpable = 0;"
 APPORT=no; fresh; ( fd_no_core_dumps ) >"$WORK/out" 2>&1
 check "  no apport on the box -> only the values"   "$?|$(tr '\n' ';' <"$CMDS")" "0|sysctl $FD_CORE_SYSCTL;"
 
@@ -62,7 +62,7 @@ check "the directories: owner and mode, the snapshots one 0700" "$?|$(tr '\n' ';
     "0|install -d -o firedancer -g firedancer -m 0750 /mnt/ledger/firedancer;install -d -o firedancer -g firedancer -m 0750 /mnt/accounts/firedancer;install -d -o firedancer -g firedancer -m 0700 /mnt/ledger/firedancer/snapshots;"
 check "  and they are recorded" "$(state_get fd_base -)|$(state_get fd_snapshots -)|$(state_get fd_accounts -)" "/mnt/ledger/firedancer|/mnt/ledger/firedancer/snapshots|/mnt/accounts/firedancer/accounts.db"
 fresh; state_set disk_layout emergency; ( fd_data_dirs ) >"$WORK/out" 2>&1
-check "the system volume -> refused, nothing made" "$?|$(cat "$CMDS")|$(state_get fd_base -)|$(said "layout 'emergency' has no place")" "1||-|1"
+check "the system volume -> refused, nothing made" "$?|$(cat "$CMDS")|$(state_get fd_base -)|$(said "FAIL.*layout 'emergency' has no place")" "1||-|1"
 fresh; ( fd_data_dirs ) >"$WORK/out" 2>&1
 check "no layout recorded -> refused"              "$?|$(cat "$CMDS")" "1|"
 UID_OF=""; fresh; state_set disk_layout two-nvme; ( fd_data_dirs ) >"$WORK/out" 2>&1
@@ -91,16 +91,18 @@ RAID0="md0 0" LAYOUT=raid-volume RAID_MOUNT=/mnt/data
 check "a data RAID0 -> used, then the directories"  "$(phase3)|$(grep -c '^install' "$CMDS")|$(state_get fd_base -)" "0|RESOLVED ERASED-RAID |3|/mnt/data/firedancer"
 SIZE=600000000000; check "a data RAID0 of 600 GB -> refused" "$(phase3)" "1|RESOLVED "; SIZE=1920383410176
 RAID_MOUNT=""; check "the array turns out to carry / -> refused, nothing erased" "$(phase3)|$(said 'carries the system')" "1|RESOLVED |1"
-LAYOUT=emergency; check "the system volume after all -> refused, nothing erased"  "$(phase3)|$(said 'puts the data on the system volume')" "1|RESOLVED |1"
+LAYOUT=emergency; check "the system volume after all -> refused, nothing erased"  "$(phase3)|$(said 'FAIL.*puts the data on the system volume')" "1|RESOLVED |1"
 RAID0="" ADOPT=yes ELIGIBLE=""
 check "a re-run on mounted data disks -> adopted, the directories again" "$(phase3)|$(grep -c '^install' "$CMDS")" "0|ADOPTED |3"
 check "control: an Agave box's phase 3 takes none of this" "$(fresh; ADOPT=yes; ( CLIENT=jito; disk_run ) >"$WORK/out" 2>&1; printf '%s|%s' "$?" "$(tr '\n' ' ' <"$CMDS")")" "0|ADOPTED "
 
-echo "== phase 5: the pubkey phase 6 goes by =="
+echo "== phase 5 =="
+KEYS_STEPS="keys_resolve_config keys_config_cli keys_generate keys_validate dz_keypair_check_soft fd_print_key_move"
 _keys_pubkey() { echo "$PUB"; }
-phase5() { fresh; ( for f in keys_resolve_config keys_config_cli keys_generate keys_validate dz_keypair_check_soft fd_print_key_move; do eval "$f() { :; }"; done
+phase5() { fresh; ( for f in $KEYS_STEPS; do eval "$f() { echo STEP $f; }"; done
     CLIENT=firebam SYNC_IDENTITY=/k.json; if is_dry_run; then TMPDIR="$WORK" _state_shadow_init; fi; keys_run >"$WORK/out" 2>&1; state_get sync_pubkey - ); }
-PUB=Key9; check "the sync identity's"                "$(phase5)" "Key9"
+PUB=Key9; check "the sync identity's pubkey is recorded" "$(phase5)" "Key9"
+check "  the steps, in order"                        "$(sed -n 's/^STEP //p' "$WORK/out" | tr '\n' ' ')" "$KEYS_STEPS "
 check "  in a dry run on a box that has the key"     "$(DRY_RUN=1; phase5)" "Key9"
 PUB="";   check "  and on one that does not yet: a stand-in" "$(DRY_RUN=1; phase5)" "11111111111111111111111111111111"
 check "control: the real run makes nothing up"       "$(phase5)" ""

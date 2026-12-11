@@ -111,7 +111,7 @@ check "every check, in order, and it passes"       "$(whole :)|$(grep '^CALLED' 
 check "a warning -> it passes"                     "$(whole 'fd_verify_sysctl() { vf_warn x; }')|$(said '1 warning(s), 0 failure(s)')" "0|1"
 check "what an earlier check counted is not in it"  "$(whole '_VF_FAIL=3 _VF_WARN=3')|$(said '0 warning(s), 0 failure(s)')" "0|1"
 check "a dry run makes none of them"               "$(whole 'DRY_RUN=1')|$(said CALLED)|$(said 'would check the running FireBAM')" "0|0|1"
-check "a failure -> it does not"                   "$(whole 'fd_verify_network() { vf_fail x; }')|$(said '0 warning(s), 1 failure(s)')" "1|1"
+check "a failure -> it does not"                   "$(whole 'fd_verify_network() { vf_fail x; }')|$(said '0 warning(s), 1 failure(s)')|$(said 'WARN.*Verification found 1 failure')" "1|1|1"
 check "the checks of Agave's process and log are not made" "$(whole :; grep -cE 'CALLED verify_(process|limits|priority|block_creation_loop|nic_irqs|perf_tweaks|sysctl|hugepages|catchup|bam|identity|poh)' "$WORK/out")" "00"
 
 echo ""

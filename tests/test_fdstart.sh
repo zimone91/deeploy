@@ -117,6 +117,11 @@ systemctl() {
 }
 _fd_tcp() { echo "$1" >>"$WORK/tcp"; [[ "$(is NET)" == yes ]]; }
 _fd_xdp_mode() { echo "$XDP"; }
+echo "== what is left of it in its cgroup =="
+mkdir "$WORK/cgroup"; printf '41\n42\n' >"$WORK/cgroup/cgroup.procs"
+check "its processes"                   "$(FD_CGROUP="$WORK/cgroup"; fd_unit_procs | tr '\n' ' ')" "41 42 "
+check "no cgroup: none"                 "$(FD_CGROUP="$WORK/no-cgroup"; fd_unit_procs 2>&1)" ""
+
 fd_unit_procs() { if [[ "$(is SVC)" == active || "$LEFT" == yes ]]; then echo 4242; fi; }
 sleep() { echo "$1" >>"$WORK/slept"; set_to CLOCK $(( $(is CLOCK) + ${1%.*} )); }
 date() { if [[ "$*" == +%s ]]; then is CLOCK; else command date "$@"; fi; }
@@ -155,7 +160,7 @@ node8; state_set fd_first_start armed; check "once more after a bad one -> it wa
 node8; set_to SVC active; set_to TIMER active; state_set fd_first_start armed
 check "it runs, but the run that started it was cut off: good -> called off, enabled, not restarted" "$(start)|$(grep -c 'start solana' "$CMDS")" "0|svc active|timer inactive|enabled yes|first ok|0"
 node8; set_to SVC active; set_to TIMER active; set_to NET no; state_set fd_first_start armed
-check "  the same, and the network is gone -> the reboot stays armed" "$(start)" "1|svc active|timer active|enabled no|first armed"
+check "  the same, and the network is gone -> the reboot stays armed, and it says so" "$(start)|$(said 'The box reboots by itself')" "1|svc active|timer active|enabled no|first armed|1"
 node8; set_to SVC active
 check "started by hand, and it is well -> enabled, nothing else" "$(start)|$(cat "$CMDS")" "0|svc active|timer inactive|enabled yes|first ok|systemctl enable solana.service"
 node8; set_to SVC active; XDP=""
@@ -193,6 +198,7 @@ _fd_slot() { case "$1" in "$DEFAULT_PUBLIC_RPC") echo "$THEM" ;; http://127.0.0.
 lag() { node8; state_set rpc_port 9899; US=$1 THEM=$2 _FD_LAG=old; fd_lag_read; printf '%s|%s' "$_FD_LAG" "$_FD_LAG_SAYS"; }
 check "behind"                          "$(lag 100 142)" "42|42 slots behind (us:100 them:142)"
 check "no answer from this box"         "$(lag '' 142)" "|no slot from the node's RPC: it answers once the snapshot is loaded"
+check "no port recorded -> the usual one" "$(state_clear rpc_port; _fd_slot() { if [[ "$1" == *:8899 || "$1" == "$DEFAULT_PUBLIC_RPC" ]]; then echo 7; fi; }; fd_lag_read; printf '%s' "$_FD_LAG")" "0"
 check "no answer from the cluster"      "$(lag 100 '')" "|no slot from the cluster's RPC, $DEFAULT_PUBLIC_RPC (us:100)"
 
 echo "== until it has caught up =="
@@ -237,7 +243,7 @@ check "all well"                          "$(phase8 0 0)" "0: fd_reboot_gate sta
 check "it does not catch up -> not done"  "$(phase8 1 0)" "1: fd_reboot_gate start_precheck_disk fd_start_service fd_wait_catchup fd_verify_run summary 1 0 "
 check "the verification finds something -> done, and said" "$(phase8 0 1)" "0: fd_reboot_gate start_precheck_disk fd_start_service fd_wait_catchup fd_verify_run summary 0 1 "
 check "the disk check looks where FireBAM's data is" "$(node8; state_set fd_accounts /a; state_set fd_snapshots /s; ( CLIENT=firebam; for f in fd_reboot_gate fd_start_service fd_wait_catchup fd_verify_run fd_print_summary; do eval "$f() { :; }"; done; start_precheck_disk() { echo "$ACCOUNTS_PATH $SNAPSHOTS_PATH"; }; start_run ))" "/a /s"
-node8; state_set staked_keypair /k.json; ( fd_print_summary 1 0 ) >"$WORK/out" 2>&1; check "not caught up -> no key move is printed" "$(said 'DO NOT move the staked key')|$(said 'set-identity')" "1|0"
+node8; state_set staked_keypair /k.json; ( fd_print_summary 1 0 ) >"$WORK/out" 2>&1; check "not caught up -> no key move is printed" "$?|$(said 'DO NOT move the staked key')|$(said 'set-identity')" "0|1|0"
 ( fd_print_summary 0 1 ) >"$WORK/out" 2>&1; check "caught up -> it is, with the verification's finding" "$(said 'set-identity /k.json')|$(said 'The verification found something')" "1|1"
 check "  without DoubleZero nothing is said of it" "$(said 'dz-connect')" "0"
 state_set dz_enabled true; ( fd_print_summary 0 0 ) >"$WORK/out" 2>&1; check "  with it: what comes after the move" "$(said 'dz-connect')" "1"

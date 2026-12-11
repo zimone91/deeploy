@@ -49,6 +49,7 @@ topo() {                                          # <cores> <far|near|none>: the
 }
 vendor() { printf 'processor\t: 0\nvendor_id\t: %s\n' "$1" >"$PROC_CPUINFO"; }
 BOOTED=""; _install_read_cmdline() { printf 'BOOT_IMAGE=/vmlinuz root=UUID=x ro %s\n' "$BOOTED"; }
+grub-editenv() { echo "grub-editenv $*"; }; ENV_READ=$(_fd_grub_env)
 ENV=""; _fd_grub_env() { printf '%s\n' "$ENV"; }
 # box <GRUB_CMDLINE_LINUX_DEFAULT> [a further line of the grub file]: a fresh box before this step of phase 6
 box() {
@@ -79,10 +80,13 @@ check "  a reboot is armed, the isolation is recorded"           "$(armed)|$(sta
 check "  update-grub ran, nothing else"                          "$(tr '\n' ';' <"$CMDS")" "update-grub;"
 check "  the line itself is not printed"                         "$(said 'SECRET')|$(said 'quiet splash')" "0|0"
 check "  GRUB_DEFAULT=0 is no reason to warn"                    "$(said 'GRUB_DEFAULT')" "0"
+check "  how much of the line stays is said"                     "$(said '2 parameter(s) that were on the line stay')" "1"
+check "  GRUB's own environment is asked for"                    "$ENV_READ" "grub-editenv list"
 first=$(line); BOOTED=""; grub
 check "once more -> the same line"                               "$?|$([[ "$(line)" == "$first" ]] && echo same)" "0|same"
 box ''; vendor GenuineIntel; grub
 check "Intel: no amd_pstate"                                     "$(line)" "\"$WANT\""
+check "  nothing was on the line, and nothing is said of it"     "$(said 'on the line')" "0"
 box 'quiet isolcpus=1-3 hugepages=8 hugepagesz=2M panic=0 amd_pstate=active nohz_full=1-3 default_hugepagesz=2M'; vendor GenuineIntel; grub
 check "what an earlier run or the provider set of these is gone, the rest stays" "$(line)" "\"quiet default_hugepagesz=2M $WANT\""
 box 'quiet'; state_set fd_hugepages 153; topo 24 near; state_set fd_tile_cpus 2-47; vendor GenuineIntel; grub
@@ -105,6 +109,8 @@ box 'quiet' 'GRUB_CMDLINE_LINUX="isolcpus=2-5"'
 refused "a second isolcpus= in GRUB_CMDLINE_LINUX"               'carries these twice: isolcpus'
 box 'quiet' 'GRUB_CMDLINE_LINUX="hugepages=64"'
 refused "a second hugepages= in GRUB_CMDLINE_LINUX"              'carries these twice: hugepages'
+box 'quiet'; printf 'menuentry x {\n\tlinux\t/vmlinuz hugepages=156 quiet hugepages=64\n}\n' >"$WORK/grub.cfg"; ( _fd_grub_read_back hugepages=156 ) >"$WORK/out" 2>&1
+check "  the second one at the very end of the entry"            "$?|$(said 'carries these twice: hugepages')" "1|1"
 box 'quiet'; ENV='next_entry=1>2'
 refused "an entry for the next boot only"                        'next_entry'
 check "  nothing was written"                                    "$(line)|$(cat "$CMDS")" '"quiet"|'
