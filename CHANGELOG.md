@@ -5,6 +5,71 @@ All notable changes to DeePloy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and DeePloy adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-11
+
+SFDP requires Agave 4.5.0 or newer from epoch 1113, which starts around 01:00
+UTC on 2026-12-13. This release moves the shipped jito-solana pin to
+v4.5.0-jito.
+
+Nothing in this release has run on hardware, and neither has what 0.1.1 lists
+as not run there. The pin, v4.5.0-jito (3b99039a), runs on mainnet nodes,
+built there by the operator from the tag; nobody has built it with DeePloy.
+
+### Changed
+- **The shipped jito-solana pin is v4.5.0-jito, and so is the recommended
+  minimum.** SFDP requires Agave 4.5.0 or newer from epoch 1113 (first slot
+  480816000) and 4.5.0-rc.1 in epochs 1110 to 1112; the pin of 0.1.1,
+  v4.4.0-jito, is below both. `deeploy.conf.example` names `v4.5.0-jito`, and
+  a bare Enter at the install's tag prompt builds it, at commit
+  3b99039a9f8c145c4c3cd01db00cba44a5058e5d; a run without a terminal still has
+  to name its tag. A tag below `v4.5.0-jito` gets a warning with the reason at
+  the build, the upgrade and the render, and the run goes on. The floor,
+  `v4.2.0-jito`, still refuses. The client's code was read for what DeePloy
+  relies on: the flags in `validator.sh`, the log lines and threads that
+  `verify` reads, the commands of the key swap, the build script. Two BAM log
+  lines had changed (below).
+- **Phase 4 installs the Anza CLI release v4.4.2, whatever the jito-solana
+  tag.** It installed the one named by the tag's base. Agave 4.5.0 came out on
+  2026-12-08 with no CLI build (its GitHub release has no files, and
+  `https://release.anza.xyz/v4.5.0/install` still answered 404 on 2026-12-11),
+  so the check before the disk phase would have refused the new pin. It is
+  there for the install's directories and the `PATH` line in root's `.profile`:
+  the jito-solana build brings its own `solana` and `solana-keygen`, and they
+  are the ones in use.
+
+### Fixed
+- **`verify` reads the BAM lines of v4.5.0-jito.** That tag words two of them
+  another way: `BAM connection not healthy after waiting for …` is now `BAM
+  connection to <url> failed: …`, and `BAM connection unhealthy` is now `BAM
+  connection to <url> unhealthy, disconnecting`. `verify` found neither: it
+  reported a lost connection as connected, and a server that refuses the
+  identity, as it refuses the sync identity before the key swap, as no event
+  at all. It reads both forms now. The new ones are from the client's code,
+  not from a log. The fall back to the Block Engine after `BAM initial builder
+  config could not publish a fee snapshot`, in older tags too, now counts as a
+  lost connection.
+- **A prerelease of the recommended release gets the warning too.** The
+  comparison read MAJOR.MINOR.PATCH only, so `v4.5.0-rc.1-jito` would have
+  passed for 4.5.0 in silence (a Known issue of 0.1.1). Alpha, beta and rc
+  tags now come before their release. Nothing is refused that was not refused
+  before.
+- **`upgrade --rollback` refuses a release with no validator in it.** On a box
+  that was installed and never upgraded, the release recorded as the previous
+  one is the Anza CLI release, and it has no `agave-validator`. A rollback
+  there pointed `active_release` at it and restarted `solana.service`, and the
+  node stayed down until `active_release` pointed at the jito-solana release
+  again. The rollback is refused now, before the identity is asked for and
+  before anything is changed, and after an upgrade the `rollback:` hint is
+  printed only when there is a release to go back to (backlog
+  ROLLBACK-NO-VALIDATOR).
+
+### Known issues
+Those of 0.1.1 stand, except two: the recommendation note is fixed above, and
+v4.5.0-jito asks for a leader's reward certificates before it waits for the
+parent block (agave#16258), so a leader's first slot is no longer built
+without them for that reason. The other backlog items that 0.1.1 names for
+0.1.2 are not in this release.
+
 ## [0.1.1] - 2026-11-02
 
 There is no 0.1.0 release: there is no tag `v0.1.0` and no release page for it

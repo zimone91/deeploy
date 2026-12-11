@@ -147,10 +147,9 @@ Running the tests and the gate: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Status & known limitations
 
-DeePloy 0.1.1 is the first release after the release-candidate series: there
-is no 0.1.0, the series ended at 0.1.0-rc10. The full cycle, from install
-through `catchup 0` to the key swap, was proven on two production boxes in June
-2026.
+DeePloy 0.1.2 moves the jito-solana pin to 4.5.0-jito: SFDP requires Agave
+4.5.0 from epoch 1113. The full cycle, from install through `catchup 0` to the
+key swap, was proven on two production boxes in June 2026.
 0.1.0-rc9 ran on one mainnet box on 2026-10-05, from install to `catchup 0`
 on the throwaway identity, with `verify` and an `upgrade` that applied a
 private overlay; on 2026-10-06 its staked key was swapped in by hand. On that
@@ -168,12 +167,14 @@ run on it again at later revisions, then a reboot and phase 8. Nothing after
 those revisions has been executed on hardware, the revision you are reading
 included: the stored commission as the default of a phase 6 re-run, the
 DoubleZero multicast flag as DeePloy renders it (the same form, written by
-hand, has run on a mainnet node), `jq` in phase 4 and the pin. Of the changes
+hand, has run on a mainnet node), `jq` in phase 4, the Anza CLI release phase 4
+installs, the pin, `verify`'s reading of its BAM log lines, and the refusal of
+`upgrade --rollback` to a release with no `agave-validator`. Of the changes
 before them, the needrestart deferral itself (the file was written on the box,
 no package was upgraded there), the preflight's online-CPU count and the
 warning for a leftover `POH_CORE` did not run there either. The pinned
-jito-solana 4.4.0-jito has run on two mainnet nodes since 2026-10-30, built
-there by the operator from the tag; nobody has built it with DeePloy.
+jito-solana 4.5.0-jito (3b99039a) runs on mainnet nodes, built there by the
+operator from the tag; nobody has built it with DeePloy.
 
 - Agave 4.2 inverted the AF_XDP default, so the generated `validator.sh`
   changed on a hardware-proven path. The new form ran on an mlx5 box with
