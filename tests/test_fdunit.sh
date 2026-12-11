@@ -77,8 +77,16 @@ box; MOUNTS="/mnt/ledger /mnt/accounts / /mnt/nfs"; install; check "one more tha
 echo "== the rest =="
 box; ACTIVE=yes; install; check "FireBAM runs -> it says when the new unit counts"      "$?|$(said 'from its next start')" "0|1"
 box; state_clear disk_layout; install; check "phase 3 has not run -> refused, nothing written" "$?|$(ls "$SOLANA_SERVICE" 2>/dev/null)" "1|"
-box; ( DRY_RUN=1; fd_unit_install ) >"$WORK/out" 2>&1; check "a dry run writes nothing" "$?|$(ls "$SOLANA_SERVICE" "$LOGROTATE_FILE" 2>/dev/null)" "0|"
-box; install; check "the log: copied and cut in place, no signal" "$(grep -cE '^/mnt/ledger/firedancer/firedancer.log \{$' "$LOGROTATE_FILE")|$(grep -oE 'daily|rotate 7|copytruncate|compress$' "$LOGROTATE_FILE" | tr '\n' ' ')|$(grep -c postrotate "$LOGROTATE_FILE")" "1|daily rotate 7 copytruncate compress compress |0"
+box; LOADED=error; ( DRY_RUN=1; fd_unit_install ) >"$WORK/out" 2>&1; check "a dry run writes nothing, and reads nothing back" "$?|$(ls "$SOLANA_SERVICE" "$LOGROTATE_FILE" 2>/dev/null)" "0|"
+box; install; check "the rotation of the log: the whole of it, 0644" "$(deeploy_path_mode "$LOGROTATE_FILE")|$(cat "$LOGROTATE_FILE")" "644|/mnt/ledger/firedancer/firedancer.log {
+    daily
+    rotate 7
+    copytruncate
+    compress
+    delaycompress
+    missingok
+    notifempty
+}"
 
 echo ""
 echo "==================================="

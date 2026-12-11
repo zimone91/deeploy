@@ -79,7 +79,8 @@ snapshot() { ( cd "$B" && find . -path ./answers -prune -o -printf '%p %y %m %T@
 
 echo "== what it needs =="
 box mlx5_core
-check "no --out"                          "$(render)|$(said 'render needs a directory')" "1|1"
+check "no --out"                          "$(render)|$(said 'FAIL.*render needs a directory')" "1|1"
+echo x >"$WORK/file"; check "a directory that cannot be made" "$(render --out "$WORK/file/out")|$(said 'FAIL.*it could not be made')" "1|1"
 check "--out without a name"              "$(render --out)|$(said '--out requires a directory')" "1|1"
 check "a path with a space"               "$(render --out "$WORK/a b")|$(said 'letters, digits')|$([[ -e "$WORK/a b" ]] && echo made)" "1|1|"
 mkdir "$OUT"; touch "$OUT/mine"
@@ -91,10 +92,13 @@ check "a box set up as an Agave one"      "$(render --out "$OUT")|$(said 'was se
 box mlx5_core; sed -i.was '/VOTE/d' "$DEEPLOY_DEFAULT_CONF"
 check "no vote account"                   "$(render --out "$OUT")|$(said 'the vote account is not known')|$([[ -e "$OUT" ]] && echo left)" "1|1|"
 box mlx5_core; answer findmnt ''
-check "nothing is mounted"                "$(render --out "$OUT")|$(said 'nothing is mounted on /mnt/ledger')|$([[ -e "$OUT" ]] && echo left)" "1|1|"
+check "nothing is mounted"                "$(render --out "$OUT")|$(said 'FAIL.*nothing is mounted on /mnt/ledger')|$([[ -e "$OUT" ]] && echo left)" "1|1|"
 check "  and install is not offered"      "$(said 'install --resume')" "0"
 box mlx5_core; answer findmnt 'case "$*" in *"/mnt/ledger") echo x ;; esac'
-check "one of the two disks only"         "$(render --out "$OUT")|$(said 'nothing is mounted on /mnt/ledger')" "1|1"
+check "one of the two disks only"         "$(render --out "$OUT")|$(said 'FAIL.*nothing is mounted on /mnt/ledger')" "1|1"
+
+box mlx5_core; state client firebam; state disk_layout emergency
+check "a layout with no place for the data" "$(render --out "$OUT")|$(said 'FAIL.*the disk layout emergency has no place')|$([[ -e "$OUT" ]] && echo left)" "1|1|"
 
 echo "== the box stays as it is =="
 for d in mlx5_core ice bnxt_en i40e "mlx5_core DoubleZero"; do
@@ -138,7 +142,7 @@ check "the firewall's commands"           "$(cat "$OUT/ufw.txt")" "$(printf '%s\
 check "the other commands are written down" "$(grep -cxE 'update-grub|systemctl enable deeploy-fd-(hk|guard|irqpin).service' "$OUT/commands.txt")" "4"
 check "the unit is the phase's"           "$(cat "$OUT/files$FD_UNIT_DIR/solana.service")" "$(source "$ROOT/deeploy.sh"; DRY_RUN=0 common_init >/dev/null; state_get() { case "$1" in disk_layout) echo two-nvme ;; *) echo "${2:-}" ;; esac; }; fd_unit_text)"
 check "the guard has the sync identity"   "$(grep -c '^ExecStart=.*/deeploy-fd-guard.sh Sync1111111111111111111111111111111111111111 /mnt/ledger/firedancer ' "$OUT/files$FD_UNIT_DIR/deeploy-fd-guard.service")" "1"
-check "what phase 0 says"                 "$(grep -cE 'one NUMA node|24 cores, 48 threads|AMD Zen 4|RAM 376 GiB|enp1s0, driver mlx5_core' "$OUT/preflight.txt")|$(tail -n 1 "$OUT/preflight.txt")" "5|  0 warning(s), 1 blocking issue(s); hardware tier 1"
+check "what phase 0 says"                 "$(grep -cE 'Architecture: x86_64|Ubuntu 24.04|kernel 6.8.0-155-generic|one NUMA node|24 cores, 48 threads|AMD Zen 4|RAM 376 GiB|enp1s0, driver mlx5_core' "$OUT/preflight.txt")|$(tail -n 1 "$OUT/preflight.txt")" "8|  0 warning(s), 1 blocking issue(s); hardware tier 1"
 box ice; render --out "$OUT" >/dev/null
 check "ice: the card's unit and irdma's"  "$(files)" "$(more /etc/modprobe.d/91-deeploy-no-irdma.conf /etc/systemd/system/deeploy-fd-nic.service)"
 check "  with the rings"                  "$(grep -c '^ExecStart=/usr/sbin/ethtool -G enp1s0 rx 4096 tx 2048$' "$OUT/files$FD_UNIT_DIR/deeploy-fd-nic.service")" "1"
@@ -179,6 +183,8 @@ box mlx5_core; mem "$MEM"; check "the binary says it: rc" "$(render --out "$OUT"
 check "  how many, with the spare ones"   "$(cmp_line "MEM       151 huge pages of 1 GiB and 3532 of 2 MiB, says $FD_ROOT/v26.11.3/bin/firedancer; 156 of 1 GiB with the spare ones")" "1"
 check "  the kernel's line has them"      "$(cmp_line '  - hugepages=156')|$(cmp_line '  + hugepages=155')" "1|1"
 check "  its log goes into the directory" "$(diff "$C" "$WORK/fdsaw" | grep '^>')" ">     path = \"$OUT/.tmp/firedancer.log\""
+box mlx5_core; mem "${MEM/   107     2 /   107    24 }"; render --out "$OUT" >/dev/null
+check "  a tile on a housekeeping CPU"    "$(grep -c "^NOT RENDERED the kernel's command line: Refusing: FireBAM would run a tile on CPU 24" "$OUT/compare.txt")" "1"
 box mlx5_core; mem "$MEM"; mkdir -p "$B/proc/77"; ln -s /opt/any/bin/firedancer "$B/proc/77/exe"; rm -f "$WORK/fdsaw"; render --out "$OUT" >/dev/null
 check "Firedancer runs: it is not asked"  "$(cmp_line "MEM       SKIPPED (FD running): 155 huge pages, LIVE, from the running kernel's command line")|$([[ -e "$WORK/fdsaw" ]] && echo asked)" "1|"
 box mlx5_core; mem "$MEM"; mkdir -p "$B/proc/78"; ln -s /usr/bin/bash "$B/proc/78/exe"; render --out "$OUT" >/dev/null
@@ -206,10 +212,13 @@ check "the service by its ExecStart, its drop-in too" "$(sed -n "/^DIFFERS   .*s
 check "  the line names both"             "$(cmp_line "DIFFERS   $FD_UNIT_DIR/solana.service, here $FD_UNIT_DIR/firebam.service")" "1"
 check "the rotation by the log's name"    "$(cmp_line "DIFFERS   $LOGROTATE_FILE, here $(dirname "$LOGROTATE_FILE")/firebam")|$(cmp_line '  +    rotate 3')" "1|1"
 check "the config, key by key"            "$(sed -n '/^CONFIG /,/^[A-Z][A-Z]/p' "$OUT/compare.txt" | sed '$d')" "$(printf '%s\n' "CONFIG    $FD_ROOT/v26.11.3/config.toml, here $B/opt/fd/c.toml" "  ! paths.vote_account = 'Vote..'   live: 'Vote..'" '  ! gossip.port = 8001   live: 8002' '  - snapshots.max_retry_abort = 10' '  + extra = [1, 2]' "  $(grep -cE '^ *[a-z_]+ = ' "$OUT/files$FD_ROOT/v26.11.3/config.toml" | awk '{print $1 - 3}') keys are the same")"
+sed "s#Sync1*#Vote222222222222222222222222222222222222222#" "$OUT/files$FD_UNIT_DIR/deeploy-fd-guard.service" >"$FD_UNIT_DIR/deeploy-fd-guard.service"; rm -rf "$OUT"; render --out "$OUT" >/dev/null
+check "keys are cut to four characters"   "$(sed -n "/^DIFFERS   .*deeploy-fd-guard.service/,/^[A-Z]/p" "$OUT/compare.txt" | grep -oE '^  [-+]ExecStart=.*guard.sh [^ ]*' | sed 's#=.*sh #= #')" "$(printf '%s\n' '  -ExecStart= Sync..' '  +ExecStart= Vote..')"
 check "no key is whole in it"             "$(grep -cE '[1-9A-HJ-NP-Za-km-z]{32,}' "$OUT/compare.txt")" "0"
+check "what it is, first"                 "$(head -n 2 "$OUT/compare.txt" | sed -E 's/[0-9]{4}(-[0-9]{2}){2} ([0-9]{2}:){2}[0-9]{2}Z/WHEN/; s/DeePloy [0-9.]+/DeePloy N/')" "$(printf '%s\n' '# DeePloy N for FireBAM v26.11.3, WHEN' '# - DeePloy has it, this box does not; + the other way round; ! another value; = the same')"
 check "the kernel's parameters"           "$(sed -n '/^KERNEL /,/other parameter/p' "$OUT/compare.txt")" "$(printf '%s\n' "KERNEL    the running kernel's command line" '  = isolcpus=domain,managed_irq,1-23,25-47' '  = nohz_full=1-23,25-47' '  = rcu_nocbs=1-23,25-47' '  = irqaffinity=0,24' '  = hugepagesz=1G' '  = hugepages=155' '  = panic=30' '  - nvme_core.default_ps_max_latency_us=0' '  = amd_pstate=passive' '  5 other parameter(s), which would stay')"
 check "the sysctl keys"                   "$(sed -n '/^SYSCTL /,/^  . vm.compaction/p' "$OUT/compare.txt")" "$(printf '%s\n' "SYSCTL    the kernel's values now" '  = net.core.rmem_max = 8388608' '  = net.ipv4.tcp_rmem = 4096 131072 33554432' '  ! vm.min_free_kbytes = 262144   live: 45056' '  ! vm.compaction_proactiveness = 0   live: unknown')"
-check "the count at the end"              "$(said '18 files in .*: 1 as they are here, 3 to compare, 14 not here$')" "1"
+check "the count at the end"              "$(said '18 files in .*: 1 as they are here, 4 to compare, 13 not here$')" "1"
 check "a config that is not TOML"         "$(byhand; echo 'x = = 1' >"$B/opt/fd/c.toml"; render --out "$OUT"; cmp_line '  could not be compared')" "$(printf '0\n1')"
 
 echo ""

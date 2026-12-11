@@ -30,7 +30,7 @@ require_root() { :; }
 echo "== the user =="
 UID_OF=""; id() { [[ "$*" == "-u firedancer" && -n "$UID_OF" ]] && echo "$UID_OF"; }
 fresh; ( fd_user ) >"$WORK/out" 2>&1
-check "not there -> a system user without a login"  "$?|$(cat "$CMDS")" "0|useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin firedancer"
+check "not there -> a system user without a login"  "$?|$(cat "$CMDS")|$(said 'already there')" "0|useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin firedancer|0"
 UID_OF=997; fresh; ( fd_user ) >"$WORK/out" 2>&1
 check "there -> left alone"                         "$?|$(cat "$CMDS")|$(said 'already there')" "0||1"
 UID_OF=0; fresh; ( fd_user ) >"$WORK/out" 2>&1
@@ -62,7 +62,7 @@ check "the directories: owner and mode, the snapshots one 0700" "$?|$(tr '\n' ';
     "0|install -d -o firedancer -g firedancer -m 0750 /mnt/ledger/firedancer;install -d -o firedancer -g firedancer -m 0750 /mnt/accounts/firedancer;install -d -o firedancer -g firedancer -m 0700 /mnt/ledger/firedancer/snapshots;"
 check "  and they are recorded" "$(state_get fd_base -)|$(state_get fd_snapshots -)|$(state_get fd_accounts -)" "/mnt/ledger/firedancer|/mnt/ledger/firedancer/snapshots|/mnt/accounts/firedancer/accounts.db"
 fresh; state_set disk_layout emergency; ( fd_data_dirs ) >"$WORK/out" 2>&1
-check "the system volume -> refused, nothing made" "$?|$(cat "$CMDS")|$(state_get fd_base -)" "1||-"
+check "the system volume -> refused, nothing made" "$?|$(cat "$CMDS")|$(state_get fd_base -)|$(said "layout 'emergency' has no place")" "1||-|1"
 fresh; ( fd_data_dirs ) >"$WORK/out" 2>&1
 check "no layout recorded -> refused"              "$?|$(cat "$CMDS")" "1|"
 UID_OF=""; fresh; state_set disk_layout two-nvme; ( fd_data_dirs ) >"$WORK/out" 2>&1
@@ -91,7 +91,7 @@ RAID0="md0 0" LAYOUT=raid-volume RAID_MOUNT=/mnt/data
 check "a data RAID0 -> used, then the directories"  "$(phase3)|$(grep -c '^install' "$CMDS")|$(state_get fd_base -)" "0|RESOLVED ERASED-RAID |3|/mnt/data/firedancer"
 SIZE=600000000000; check "a data RAID0 of 600 GB -> refused" "$(phase3)" "1|RESOLVED "; SIZE=1920383410176
 RAID_MOUNT=""; check "the array turns out to carry / -> refused, nothing erased" "$(phase3)|$(said 'carries the system')" "1|RESOLVED |1"
-LAYOUT=emergency; check "the system volume after all -> refused, nothing erased"  "$(phase3)" "1|RESOLVED "
+LAYOUT=emergency; check "the system volume after all -> refused, nothing erased"  "$(phase3)|$(said 'puts the data on the system volume')" "1|RESOLVED |1"
 RAID0="" ADOPT=yes ELIGIBLE=""
 check "a re-run on mounted data disks -> adopted, the directories again" "$(phase3)|$(grep -c '^install' "$CMDS")" "0|ADOPTED |3"
 check "control: an Agave box's phase 3 takes none of this" "$(fresh; ADOPT=yes; ( CLIENT=jito; disk_run ) >"$WORK/out" 2>&1; printf '%s|%s' "$?" "$(tr '\n' ' ' <"$CMDS")")" "0|ADOPTED "

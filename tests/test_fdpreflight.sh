@@ -42,7 +42,8 @@ check "AMD family 25 with avx512f but no avx512_bf16 -> missing"  "$(target Auth
 check "AMD family 25 without avx512f -> zen3, not run here"       "$(target AuthenticAMD 25 1 "fpu $FD_ISA_ZEN3")" "linux_gcc_zen3 tier 2, missing []"
 check "AMD family 26 (Zen 5) -> zen4, not run here"               "$(target AuthenticAMD 26 2 "$ZEN4 avx_vnni")" "linux_gcc_zen4 tier 2, missing []"
 check "AMD family 23 model 49 (Zen 2) -> zen2, not run here"      "$(target AuthenticAMD 23 49 "fpu $FD_ISA_ZEN2")" "linux_gcc_zen2 tier 2, missing []"
-check "AMD family 23 model 1 (Zen) -> none"                       "$(target AuthenticAMD 23 1 "fpu $FD_ISA_ZEN2")" "none tier 3, missing []"
+check "  model 48 is the first of them"                           "$(target AuthenticAMD 23 48 "fpu $FD_ISA_ZEN2")" "linux_gcc_zen2 tier 2, missing []"
+check "AMD family 23 model 47 (Zen+ and before) -> none"         "$(target AuthenticAMD 23 47 "fpu $FD_ISA_ZEN2")" "none tier 3, missing []"
 check "another vendor -> none"                                    "$(target HygonGenuine 24 2 "$ZEN4")" "none tier 3, missing []"
 check "the instruction lists: 12, 19, 21, 33 and 34 names" \
     "$(for l in "$FD_ISA_X86_64" "$FD_ISA_ZEN2" "$FD_ISA_ZEN3" "$FD_ISA_ICELAKE" "$FD_ISA_ZEN4"; do tr ' ' '\n' <<<"$l" | sort -u | grep -c .; done | tr '\n' ' ')" "12 19 21 33 34 "
@@ -185,11 +186,11 @@ check "a FireBAM unit (a re-run) -> goes on"            "$(run_pf _fd_pf_no_agav
 echo "== phase 0 as a whole =="
 # Every check it makes is stubbed, the list taken from the function itself; then one at a time says what the case needs.
 stubs=$(sed -n '/^fd_preflight_run()/,/^}/p' "$ROOT/lib/fdpreflight.sh" | grep -oE '^    _(fd_pf|pf_check)_[a-z_]+' | tr -d ' ')
-check "its checks were found" "$(( $(wc -l <<<"$stubs") >= 15 ))" "1"
+check "its checks, in this order" "$(tr '\n' ' ' <<<"$stubs")" "_pf_check_checkout _pf_check_self_executable _pf_check_tools _pf_check_platform _pf_check_grub_dropins _fd_pf_no_agave _fd_pf_kernel _fd_pf_cpu _fd_pf_memory _pf_check_storage _fd_pf_disks _fd_pf_nic _pf_check_time _pf_check_cluster _pf_check_region _fd_pf_bam _pf_check_ports _pf_check_bandwidth _pf_check_existing "
 for f in $stubs; do eval "${f}() { :; }"; done
 require_root() { :; }
 REPLY_YES=1; ASKED="$WORK/asked"; require_yes() { printf '%s\n' "$1" >>"$ASKED"; return $((1 - REPLY_YES)); }
-phase0() { rm -rf "${DEEPLOY_STATE_DIR:?}/state.d"; mkdir -p "$DEEPLOY_STATE_DIR/state.d"; : >"$ASKED"; ( CLIENT=firebam; preflight_run ) >"$WORK/out" 2>&1; printf '%s|asked %s|client %s|tier %s' "$?" "$(grep -c . "$ASKED")" "$(state_get client -)" "$(state_get fd_tier -)"; }
+phase0() { rm -rf "${DEEPLOY_STATE_DIR:?}/state.d"; mkdir -p "$DEEPLOY_STATE_DIR/state.d"; : >"$ASKED"; ( CLIENT=firebam _PF_HARD=7 _FD_TIER=3; preflight_run ) >"$WORK/out" 2>&1; printf '%s|asked %s|client %s|tier %s' "$?" "$(grep -c . "$ASKED")" "$(state_get client -)" "$(state_get fd_tier -)"; }
 check "all in tier 1 -> no question, recorded"          "$(phase0)" "0|asked 0|client firebam|tier 1"
 _fd_pf_nic() { _fd_tier2 "enp1s0, driver i40e"; }
 check "one in tier 2, 'yes' -> recorded"                "$(phase0)|$(said 'enp1s0, driver i40e$')" "0|asked 1|client firebam|tier 2|1"

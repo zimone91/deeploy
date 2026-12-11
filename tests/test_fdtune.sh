@@ -78,6 +78,7 @@ check "  GRUB_CMDLINE_LINUX, the provider's, is as it was"       "$(sed -n 's/^G
 check "  a reboot is armed, the isolation is recorded"           "$(armed)|$(state_get fd_iso -)|$(state_get fd_hk -)|$(state_get irqaffinity -)" "1/1-23,25-47|1-23,25-47|0,24|0,24"
 check "  update-grub ran, nothing else"                          "$(tr '\n' ';' <"$CMDS")" "update-grub;"
 check "  the line itself is not printed"                         "$(said 'SECRET')|$(said 'quiet splash')" "0|0"
+check "  GRUB_DEFAULT=0 is no reason to warn"                    "$(said 'GRUB_DEFAULT')" "0"
 first=$(line); BOOTED=""; grub
 check "once more -> the same line"                               "$?|$([[ "$(line)" == "$first" ]] && echo same)" "0|same"
 box ''; vendor GenuineIntel; grub
@@ -114,15 +115,21 @@ box 'quiet'; state_set fd_tile_cpus 1-23,25-40,24; refused "a tile on CPU 24" 'r
 box 'quiet'; state_clear fd_hugepages; refused "no page count"     'is not recorded'
 box 'quiet'; rm -rf "$CPU_SYSFS_ROOT"; refused "no CPUs to read"     'could not read the CPUs'
 box 'quiet'; mkconfig() { :; }; refused "no grub.cfg"                 'no grub.cfg was found'
+check "  and that ends it"                                       "$(said 'no entry that boots Linux')" "0"
 mkconfig() { printf 'menuentry x {\n chainloader y\n}\n' >"$WORK/grub.cfg"; }; box 'quiet'
 refused "a grub.cfg that boots no Linux"                         'no entry that boots Linux'
+check "  and that ends it"                                       "$(said 'does not carry')" "0"
 
 echo "== the rest =="
 mkconfig() { printf '\tlinux\t/vmlinuz %s\n' "$(line | tr -d '"')" >"$WORK/grub.cfg"; }
 box 'quiet'; sed -i.bak 's/^GRUB_DEFAULT=0$/GRUB_DEFAULT=saved/' "$GRUB_FILE"; grub
 check "GRUB_DEFAULT is not 0 -> a warning, and it goes on"       "$?|$(said 'GRUB_DEFAULT=saved')|$(armed)" "0|1|1/1-23,25-47"
+box 'quiet' 'GRUB_DEFAULT=0'; sed -i.bak '1s/.*/GRUB_DEFAULT=saved/' "$GRUB_FILE"; grub
+check "  the last one in the file is the one that counts"        "$?|$(said 'GRUB_DEFAULT')" "0|0"
 box 'quiet'; before=$(cat "$GRUB_FILE"); ( DRY_RUN=1; grub )
 check "a dry run writes nothing"                                 "$([[ "$(cat "$GRUB_FILE")" == "$before" ]] && echo same)|$(armed)" "same|-/-"
+box 'quiet'; state_clear fd_hugepages; ( DRY_RUN=1; grub )
+check "  before FireBAM is built it does not know the pages, and says so" "$?|$(said 'once FireBAM has said how many')|$(line)" '0|1|"quiet"'
 check "the Agave path's own keys are as they were"               "${TUNING_MANAGED_GRUB_KEYS[*]}" "amd_pstate nvme_core.default_ps_max_latency_us isolcpus nohz_full rcu_nocbs irqaffinity"
 check "  and it leaves the operator's huge pages and panic alone" "$(_grub_strip_managed 'quiet hugepagesz=1G hugepages=4 panic=5 isolcpus=1')" "quiet hugepagesz=1G hugepages=4 panic=5"
 
@@ -131,7 +138,7 @@ steps2() { ( for f in fd_sysctl fd_governor fd_hk_unit tuning_grub tuning_sysctl
 check "its own steps, none of the Agave path's, no GRUB" "$(steps2)" "fd_sysctl fd_governor fd_hk_unit "
 apply_sysctl_file() { echo "sysctl $1" >>"$CMDS"; }
 FD_SYSCTL_FILE="$WORK/90-firebam.conf"; : >"$CMDS"; ( fd_sysctl ) >"$WORK/out" 2>&1
-check "sysctl: these four keys, applied" "$?|$(grep -vE '^(#|$)' "$FD_SYSCTL_FILE" | tr '\n' ';')|$(cat "$CMDS")" "0|net.core.rmem_max = 8388608;net.ipv4.tcp_rmem = 4096 131072 33554432;vm.min_free_kbytes = 262144;vm.compaction_proactiveness = 0;|sysctl $FD_SYSCTL_FILE"
+check "sysctl: these four keys, applied" "$?|$(deeploy_path_mode "$FD_SYSCTL_FILE")|$(grep -vE '^(#|$)' "$FD_SYSCTL_FILE" | tr '\n' ';')|$(cat "$CMDS")" "0|644|net.core.rmem_max = 8388608;net.ipv4.tcp_rmem = 4096 131072 33554432;vm.min_free_kbytes = 262144;vm.compaction_proactiveness = 0;|sysctl $FD_SYSCTL_FILE"
 
 CPUFREQ_DEFAULT_FILE="$WORK/cpufrequtils"; printf 'ENABLE="true"\nGOVERNOR="ondemand"\n' >"$CPUFREQ_DEFAULT_FILE"; topo 24 far
 ( fd_governor ) >"$WORK/out" 2>&1
@@ -148,7 +155,18 @@ check "a dry run leaves it"                        "$(cat "$CPU_SYSFS_ROOT/cpu0/
 FD_HK_SCRIPT="$WORK/sbin/deeploy-fd-hk.sh"; FD_HK_UNIT="$WORK/deeploy-fd-hk.service"; topo 24 far; : >"$CMDS"
 ( fd_hk_unit ) >"$WORK/out" 2>&1
 check "housekeeping: the script and the unit"      "$?|$(cmp "$ROOT/share/deeploy-fd-hk.sh" "$FD_HK_SCRIPT" && deeploy_path_mode "$FD_HK_SCRIPT")|$(deeploy_path_mode "$FD_HK_UNIT")|$(tr '\n' ';' <"$CMDS")" "0|755|644|systemctl daemon-reload;systemctl enable deeploy-fd-hk.service;"
-check "  it runs for CPUs 0,24, before solana.service and without it" "$(grep -E '^(ExecStart|Before|WantedBy|RequiredBy|Type)=' "$FD_HK_UNIT" | tr '\n' ';')" "Before=solana.service;Type=oneshot;ExecStart=$FD_HK_SCRIPT 0,24;WantedBy=multi-user.target;"
+check "  it runs for CPUs 0,24, before solana.service and without it: the whole of the unit" "$(cat "$FD_HK_UNIT")" "[Unit]
+Description=Housekeeping CPUs of a FireBAM box: no C6, kswapd and kcompactd on them (DeePloy)
+After=systemd-modules-load.service
+Before=solana.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=$FD_HK_SCRIPT 0,24
+
+[Install]
+WantedBy=multi-user.target"
 topo 32 none; ( fd_hk_unit ) >"$WORK/out" 2>&1
 check "  a box without SMT: CPU 0"                 "$(grep -c "^ExecStart=$FD_HK_SCRIPT 0\$" "$FD_HK_UNIT")" "1"
 rm -f "$FD_HK_SCRIPT"; ( FD_SHARE="$WORK/empty"; fd_hk_unit ) >"$WORK/out" 2>&1

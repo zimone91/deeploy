@@ -106,7 +106,6 @@ fd_grub() {
     info "1 GiB huge pages:            ${pages}"
 
     _fd_grub_gate "$grub"
-    backup_file "$grub"
     kept=$(_fd_grub_strip "$(_grub_current_cmdline "$grub")")
     if [[ -n "$kept" ]]; then info "$(wc -w <<<"$kept" | tr -d ' ') parameter(s) that were on the line stay"; fi
     _grub_write_cmdline "$grub" "GRUB_CMDLINE_LINUX_DEFAULT=\"${kept:+$kept }$params\""
@@ -197,7 +196,6 @@ EOT
 fd_hk_unit() {
     local hk; hk=$(_fd_hk_cpus)
     step "Housekeeping CPUs ${hk}"
-    [[ -n "$hk" ]] || fail "could not read the CPUs, so none can be set aside"
     fd_share deeploy-fd-hk.sh
     write_file "$FD_HK_SCRIPT" "$_FD_SCRIPT" 0755
     write_file "$FD_HK_UNIT" "$(fd_hk_unit_text "$hk")"$'\n' 0644

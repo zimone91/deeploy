@@ -28,6 +28,14 @@ sleep() { :; }
 run_vf() { _VF_WARN=0; _VF_FAIL=0; "$@" >"$WORK/out" 2>&1; printf '%s/%s' "$_VF_FAIL" "$_VF_WARN"; }
 fresh() { rm -rf "${DEEPLOY_STATE_DIR:?}/state.d"; mkdir -p "$DEEPLOY_STATE_DIR/state.d"; state_set client firebam; state_set fd_nic enp1s0; state_set nic_driver mlx5_core; }
 
+echo "== what it asks =="
+asks() { ( for f in systemctl curl journalctl readlink; do eval "$f() { echo \"$f \$*\"; }"; done; "$@" ); }
+check "systemd, of solana.service" "$(asks _fdv_show MainPID)" "systemctl show -p MainPID --value solana.service"
+check "its program"                "$(asks _fdv_exe 42)" "readlink /proc/42/exe"
+check "its metrics, on this box"   "$(asks _fdv_metrics)" "curl -sS -m 5 http://127.0.0.1:7999/metrics"
+check "  and whether they answer"  "$(asks _fdv_metrics_code)" "curl -sS -o /dev/null -m 5 -w %{http_code} http://127.0.0.1:7999/metrics"
+check "the journal of one start"   "$(asks _fdv_journal abc)" "journalctl _SYSTEMD_INVOCATION_ID=abc -o cat --no-pager -q"
+
 echo "== is it running =="
 _fdv_show() { case "$1" in ActiveState) echo "$ACTIVE" ;; MainPID) echo 4242 ;; NRestarts) echo "$RESTARTS" ;; InvocationID) echo abc ;; esac; }
 _fdv_exe() { [[ "$1" == 4242 ]] && echo "$EXE"; }
@@ -54,17 +62,18 @@ for c in mlx5_core:2 ice:2 bnxt_en:1; do card "${c%:*}" "${c#*:}"; check "${c%:*
 card mlx5_core ""; check "no XDP program"                  "$(run_vf fd_verify_network)|$(said 'no XDP program')" "1/0|1"
 card mlx5_core 1; LOST=7; check "packets lost while it looks" "$(run_vf fd_verify_network)|$(said 'lost 7 packets in 5 s')" "0/1|1"
 card mlx5_core 1; rm "$WORK/net/enp1s0/statistics/rx_fifo_errors"; check "a counter that is not there -> not known" "$(run_vf fd_verify_network)|$(said 'could not be read')" "0/1|1"
+card mlx5_core 1; sleep() { rm "$WORK/net/enp1s0/statistics/rx_missed_errors"; }; check "a counter that goes away while it looks -> not known" "$(run_vf fd_verify_network)|$(said 'could not be read')" "0/1|1"
 sleep() { :; }
 
 echo "== sysctl, the units =="
 _vf_sysctl() { case "$1" in net.core.rmem_max) echo 8388608 ;; vm.min_free_kbytes) echo 262144 ;; vm.compaction_proactiveness) echo "$COMPACTION" ;; net.ipv4.tcp_rmem) printf '4096\t131072\t33554432\n' ;; esac; }
-COMPACTION=0;  check "as phase 2 set it"                   "$(run_vf fd_verify_sysctl)" "0/0"
-COMPACTION=20; check "one key is another"                  "$(run_vf fd_verify_sysctl)|$(said "vm.compaction_proactiveness is '20', not '0'")" "0/1|1"
+COMPACTION=0;  check "as phase 2 set it"                   "$(run_vf fd_verify_sysctl)|$(said 'as phase 2 set it')" "0/0|1"
+COMPACTION=20; check "one key is another"                  "$(run_vf fd_verify_sysctl)|$(said 'as phase 2 set it')|$(said "vm.compaction_proactiveness is '20', not '0'")" "0/1|0|1"
 COMPACTION=""; check "one key cannot be read"              "$(run_vf fd_verify_sysctl)|$(said "is 'unknown', not '0'")" "0/1|1"
 systemctl() { case "$1" in is-enabled) case "$2" in "$OFF.service") echo disabled; return 1 ;; *) echo enabled ;; esac ;; is-failed) [[ "$3" == "$FAILED.service" ]] ;; esac; }
-OFF="" FAILED="";                   check "the three units are in place"      "$(run_vf fd_verify_units)" "0/0"
-OFF=deeploy-fd-guard FAILED="";     check "the guard is not enabled"          "$(run_vf fd_verify_units)|$(said 'deeploy-fd-guard.service is disabled')" "0/1|1"
-OFF="" FAILED=deeploy-fd-irqpin;    check "the interrupts' unit failed"       "$(run_vf fd_verify_units)|$(said 'deeploy-fd-irqpin.service failed')" "0/1|1"
+OFF="" FAILED="";                   check "the three units are in place"      "$(run_vf fd_verify_units)|$(said 'are in place')" "0/0|1"
+OFF=deeploy-fd-guard FAILED="";     check "the guard is not enabled"          "$(run_vf fd_verify_units)|$(said 'deeploy-fd-guard.service is disabled')|$(said 'are in place')" "0/1|1|0"
+OFF="" FAILED=deeploy-fd-irqpin;    check "the interrupts' unit failed"       "$(run_vf fd_verify_units)|$(said 'deeploy-fd-irqpin.service failed')|$(said 'are in place')" "0/1|1|0"
 unset -f systemctl
 
 echo "== caught up, and as whom =="
@@ -74,6 +83,7 @@ fresh; state_set sync_pubkey SYNC1; _vf_identity() { echo "$LIVE"; }
 LIVE=SYNC1;  check "the sync identity"                    "$(run_vf fd_verify_identity)|$(said 'the sync identity')" "0/0|1"
 LIVE=OTHER9; check "another -> wrong"                     "$(run_vf fd_verify_identity)" "1/0"
 state_set staked_pubkey STAKE2; LIVE=STAKE2; check "the staked one" "$(run_vf fd_verify_identity)|$(said 'the staked identity')" "0/0|1"
+LIVE=SYNC1;  check "the sync one, where the staked one is known" "$(run_vf fd_verify_identity)|$(said 'the sync identity')" "0/0|1"
 LIVE="";     check "no answer -> not known"               "$(run_vf fd_verify_identity)|$(said 'is not known')" "0/1|1"
 unset -f _vf_identity
 # The form of Firedancer's answer, through the reader the Agave path has (common.sh).
@@ -82,7 +92,7 @@ check "Firedancer's answer to getIdentity is read"        "$(deeploy_live_identi
 unset -f curl
 
 echo "== the two numbers =="
-metrics() { _fdv_metrics() { printf '# HELP accdb_account_used Account versions\n# TYPE accdb_account_used gauge\naccdb_account_used{kind="accdb",kind_id="0"} %s\naccdb_account_capacity{kind="accdb",kind_id="0"} %s\naccdb_account_used_other{kind="x"} 1\nbam_is_keepalive_rtt_valid{kind="bam",kind_id="0"} %s\nbam_keepalive_rtt_smoothed_nanos{kind="bam",kind_id="0"} %s\n' "${M[@]}"; }; }
+metrics() { _fdv_metrics() { printf '# HELP accdb_account_used Account versions\n# TYPE accdb_account_used gauge\naccdb_account_used_other{kind="x"} 1\naccdb_account_used{kind="accdb",kind_id="0"} %s\naccdb_account_capacity{kind="accdb",kind_id="0"} %s\nbam_is_keepalive_rtt_valid{kind="bam",kind_id="0"} %s\nbam_keepalive_rtt_smoothed_nanos{kind="bam",kind_id="0"} %s\n' "${M[@]}"; }; }
 metrics
 M=(1239208970 1600000000 1 8123456);  check "77 % and 8 ms"    "$(run_vf fd_verify_numbers)|$(said 'is 77 % full')|$(said 'BAM is 8 ms away')" "0/0|1|1"
 M=(1440000000 1600000000 1 8123456);  check "90 % -> a warning" "$(run_vf fd_verify_numbers)|$(said 'is 90 % full')" "0/1|1"
@@ -97,6 +107,8 @@ CHECKS="fd_verify_process verify_isolation fd_verify_network fd_verify_sysctl fd
 whole() { fresh; ( CLIENT=firebam; for f in $CHECKS; do eval "$f() { echo CALLED $f; }"; done; eval "$1"; verify_run ) >"$WORK/out" 2>&1; printf '%s' "$?"; }
 check "every check, in order, and it passes"       "$(whole :)|$(grep '^CALLED' "$WORK/out" | sed 's/CALLED //' | tr '\n' ' ')" "0|$CHECKS "
 check "a warning -> it passes"                     "$(whole 'fd_verify_sysctl() { vf_warn x; }')|$(said '1 warning(s), 0 failure(s)')" "0|1"
+check "what an earlier check counted is not in it"  "$(whole '_VF_FAIL=3 _VF_WARN=3')|$(said '0 warning(s), 0 failure(s)')" "0|1"
+check "a dry run makes none of them"               "$(whole 'DRY_RUN=1')|$(said CALLED)|$(said 'would check the running FireBAM')" "0|0|1"
 check "a failure -> it does not"                   "$(whole 'fd_verify_network() { vf_fail x; }')|$(said '0 warning(s), 1 failure(s)')" "1|1"
 check "the checks of Agave's process and log are not made" "$(whole :; grep -cE 'CALLED verify_(process|limits|priority|block_creation_loop|nic_irqs|perf_tweaks|sysctl|hugepages|catchup|bam|identity|poh)' "$WORK/out")" "00"
 

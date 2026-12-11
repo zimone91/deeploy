@@ -77,6 +77,8 @@ check "BAM_URL without a port -> BAM's" "$(choice BAM_URL=http://other.invalid t
 check "  with a slash at the end"       "$(choice BAM_URL=http://other.invalid/ tiles.bam url)" '"http://other.invalid:50055"'
 check "  with its own port"             "$(choice BAM_URL=http://other.invalid:1234 tiles.bam url)" '"http://other.invalid:1234"'
 check "  it is recorded as given"       "$(choice BAM_URL=http://other.invalid tiles.bam url >/dev/null; state_get bam_url -)" "http://other.invalid"
+check "all that was chosen is recorded" "$(before6 ice; ( FD_TELEMETRY=true GOSSIP_PORT=8002 RPC_PORT=9899 COMMISSION_BPS=5; fd_cfg_resolve ) >/dev/null 2>&1; for k in fd_telemetry gossip_port rpc_port mev_mode bam_url block_engine_url shred_receiver commission_bps; do printf '%s=%s;' "$k" "$(state_get "$k" -)"; done)" \
+    "fd_telemetry=true;gossip_port=8002;rpc_port=9899;mev_mode=bam;bam_url=http://example.bam.invalid;block_engine_url=https://example.block-engine.invalid;shred_receiver=203.0.113.7:1002;commission_bps=5;"
 check "a later run without it keeps it" "$(before6 ice; (BAM_URL=http://kept.invalid; COMMISSION_BPS=300; text >/dev/null); TEXT=$(text); value tiles.bam url; value tiles.bundle commission_bps)" "$(printf '"http://kept.invalid:50055"\n300')"
 check "the commission nobody gave is 0" "$(before6 ice; TEXT=$(text); value tiles.bundle commission_bps)" "0"
 check "a recorded commission that is not one -> 0" "$(before6 ice; state_set commission_bps 20000; TEXT=$(text); value tiles.bundle commission_bps)" "0"
@@ -89,12 +91,12 @@ check "without it: neither"             "$(dz false)" ""
 
 echo "== refused =="
 refuse() { before6 ice; ( eval "$2"; fd_cfg_resolve ) >"$WORK/out" 2>&1; check "$1" "$?|$(said "$3")" "1|1"; }
-refuse "MEV_MODE=relayer"                 'MEV_MODE=relayer' 'FireBAM works with BAM'
-refuse "no BAM node known"                'state_clear suggested_bam_url' 'MEV endpoints unset (BAM_URL)'
-refuse "no block engine, no shred receiver" 'state_clear suggested_block_engine_url; state_clear suggested_shred_receiver' 'MEV endpoints unset (BLOCK_ENGINE_URL SHRED_RECEIVER_ADDRESS)'
-refuse "phase 3 has not run"              'state_clear fd_accounts' 'run phase 3 first'
-refuse "phase 5 has not run"              'state_clear vote_account_pubkey' 'run phase 5 first'
-refuse "phase 0 has not run"              'state_clear fd_nic' 'run phase 0 first'
+refuse "MEV_MODE=relayer"                 'MEV_MODE=relayer' 'FAIL.*FireBAM works with BAM'
+refuse "no BAM node known"                'state_clear suggested_bam_url' 'FAIL.*MEV endpoints unset (BAM_URL)'
+refuse "no block engine, no shred receiver" 'state_clear suggested_block_engine_url; state_clear suggested_shred_receiver' 'FAIL.*MEV endpoints unset (BLOCK_ENGINE_URL SHRED_RECEIVER_ADDRESS)'
+refuse "phase 3 has not run"              'state_clear fd_accounts' 'FAIL.*run phase 3 first'
+refuse "phase 5 has not run"              'state_clear vote_account_pubkey' 'FAIL.*run phase 5 first'
+refuse "phase 0 has not run"              'state_clear fd_nic' 'FAIL.*run phase 0 first'
 refuse "a commission above 10000"         'COMMISSION_BPS=20000' 'not valid: COMMISSION_BPS$'
 refuse "a quote in a url"                 'BAM_URL='"'"'http://x"y.invalid'"'" 'not valid: BAM_URL$'
 refuse "a vote account that is not one"   'state_set vote_account_pubkey 0OIl' 'not valid: VOTE_ACCOUNT_PUBKEY$'
@@ -102,11 +104,14 @@ refuse "a path with .."                   'state_set fd_base /mnt/../etc' 'not v
 refuse "a card's name with a space"       'state_set fd_nic "eth0 x"' 'not valid: fd_nic$'
 refuse "a DoubleZero choice that is not one" 'state_set dz_enabled maybe' 'not valid: DZ_ENABLED$'
 refuse "a gossip port that is not one"    'GOSSIP_PORT=80000' 'not valid: GOSSIP_PORT$'
+refuse "telemetry neither true nor false" 'FD_TELEMETRY=maybe' 'not valid: FD_TELEMETRY$'
+refuse "the other three paths"            'state_set fd_snapshots /mnt/../s; state_set fd_accounts /mnt/../a; state_set sync_identity /../k' 'not valid: fd_snapshots fd_accounts sync_identity$'
+refuse "a block engine without a scheme, a shred receiver without a port" 'BLOCK_ENGINE_URL=nowhere; SHRED_RECEIVER_ADDRESS=203.0.113.7' 'not valid: BLOCK_ENGINE_URL SHRED_RECEIVER_ADDRESS$'
 refuse "two at once, both named"          'GOSSIP_PORT=0; RPC_PORT=x' 'not valid: GOSSIP_PORT RPC_PORT$'
 check "  and nothing of it was recorded"  "$(state_get gossip_port -)|$(state_get commission_bps -)" "-|-"
 
 echo "== the binary reads it =="
-BIN="$WORK/opt/v26.11.3/bin/firedancer"; mkdir -p "$(dirname "$BIN")"
+BIN="$WORK/opt/v26.11.3/bin/firedancer"; mkdir -p "$(dirname "$BIN")"; mkdir "$WORK/tmp"; export TMPDIR="$WORK/tmp"
 # The stub: FD_RC, FD_OUT and FD_ERR say how it behaves; its arguments and the config it saw are kept.
 cat >"$BIN" <<'STUB'
 #!/usr/bin/env bash
@@ -158,10 +163,11 @@ check "no page counts in what it prints -> refused" "$?|$(ls "$CONFIG" 2>/dev/nu
 sed 's/ [0-9]* *0  in=/ any     0  in=/' "$WORK/mem.txt" >"$WORK/mem3.txt"; FD_OUT="$WORK/mem3.txt" install6
 check "no tile has a CPU -> refused"                "$?|$(ls "$CONFIG" 2>/dev/null)" "1|"
 chmod 644 "$BIN"; FD_OUT="$WORK/mem.txt" install6
-check "no binary -> refused: phase 4 first"         "$?|$(ls "$CONFIG" 2>/dev/null)|$(said 'phase 4 builds it')" "1||1"
+check "no binary -> refused: phase 4 first"         "$?|$(ls "$CONFIG" 2>/dev/null)|$(said 'FAIL.*phase 4 builds it')" "1||1"
 chmod 755 "$BIN"; before6 ice
 ( DRY_RUN=1 _STATE_SHADOW=""; fd_cfg_resolve && fd_cfg_install && fd_mem_gate ) >"$WORK/out" 2>&1
-check "a dry run writes nothing and runs nothing"   "$?|$(ls "$CONFIG" 2>/dev/null)|$(grep -c . "$WORK/fdargs")" "0||0"
+check "a dry run writes nothing and runs nothing"   "$?|$(ls "$CONFIG" 2>/dev/null)|$(grep -c . "$WORK/fdargs")|$(said "would update $CONFIG")" "0||0|1"
+check "no temporary file is left"                   "$(find "$TMPDIR" -type f)" ""
 
 echo "== the memory =="
 gate() { before6 ice; _FD_MEM_1G=$2 _FD_MEM_2M=$3 _FD_MEM_CPUS=1-23; printf 'MemTotal:       %d kB\n' $(($1 * 1048576 + 1000)) >"$WORK/meminfo"; ( PROC_MEMINFO="$WORK/meminfo" fd_mem_gate ) >"$WORK/out" 2>&1; printf '%s|%s|%s' "$?" "$(said WARN)" "$(state_get fd_hugepages -)"; }
@@ -173,7 +179,7 @@ check "245 GiB: 85 left -> none"                    "$(gate 245 151 3532)" "0|0|
 check "223 GiB: 63 left -> refused, nothing recorded" "$(gate 223 151 3532)|$(said '63 GiB left')" "1|0|-|1"
 check "224 GiB: 64 left -> goes on"                 "$(gate 224 151 3532)" "0|1|153"
 check "a larger need counts: 377 GiB, 320 pages"    "$(gate 377 320 3532)" "1|0|-"
-check "no MemTotal -> refused, as not known"        "$(before6 ice; ( PROC_MEMINFO="$WORK/none" fd_mem_gate ) >"$WORK/out" 2>&1; printf '%s|%s' "$?" "$(said 'is not known')")" "1|1"
+check "no MemTotal -> refused, as not known"        "$(before6 ice; ( PROC_MEMINFO="$WORK/none" fd_mem_gate ) >"$WORK/out" 2>&1; printf '%s|%s' "$?" "$(said 'FAIL.*is not known')")" "1|1"
 
 echo "== phase 6 of a FireBAM box =="
 steps6() { ( for f in fd_cfg_resolve fd_cfg_install fd_mem_gate fd_unit_install fd_guard_install fd_grub; do eval "$f() { echo $f; }"; done; validatorcfg_run ) 2>&1 | tr '\n' ' '; }

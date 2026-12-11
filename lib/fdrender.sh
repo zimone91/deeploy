@@ -69,7 +69,6 @@ _fd_render_values() {
     _fd_data_paths "$layout" || fail "the disk layout ${layout} has no place for FireBAM's data"
     # shellcheck disable=SC2034  # _keys_pubkey reads it
     SOLANA_BIN="$(deeploy_solana_bin)"
-    state_set client firebam
     _fd_render_default disk_layout         "$layout"
     _fd_render_default fd_base             "$_FD_BASE"
     _fd_render_default fd_snapshots        "$_FD_SNAPSHOTS"
@@ -128,7 +127,6 @@ _fd_render_step() {                               # <what> <function>
 }
 _fd_render_config() {
     fd_cfg_resolve
-    state_set fd_config "$(fd_config)"
     write_file "$(fd_config)" "$(fd_cfg_text)"$'\n' 0644
     _fd_render_memory
 }

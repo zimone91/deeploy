@@ -95,6 +95,33 @@ check "upgrade --rollback"                       "$(ROLLBACK=1 refused upgrade_r
 WHAT='import reads the config of an Agave install'
 check "import"                                   "$(CONFIG_FILE=/nonexistent refused config_import)" "1|1|0"
 
+echo "== root first =="
+for fn in fd_preflight_run fd_base_run fd_tuning_run fd_disk_run fd_toolchain_run fd_keys_run fd_validatorcfg_run fd_nic_run fd_start_run fd_render_run; do
+    check "$fn" "$( ( require_root() { echo ROOT; exit 0; }; "$fn" ) 2>&1 )" "ROOT"
+done
+
+echo "== where it all goes, on a box =="
+# A shell of its own, without the paths a test sets.
+# shellcheck disable=SC2016
+check "the default paths" "$(env -i PATH="$PATH" HOME=/root bash -c 'source "$1/deeploy.sh"; printf "%s\n" "$FD_ROOT" "$FIREBAM_SRC" "$(fd_unit_file)" "$(fd_logrotate_file)" "$FD_GUARD_SERVICE" "$FD_HK_UNIT" "$FD_UNIT_DIR/$FD_NIC_UNIT" "$FD_UNIT_DIR/$FD_IRQPIN_UNIT" "$FD_GUARD_SCRIPT" "$FD_HK_SCRIPT" "$FD_IRQPIN_SCRIPT" "$FD_APT_FILE" "$FD_SYSCTL_FILE" "$FD_CORE_SYSCTL" "$FD_IRDMA_CONF" "$CHRONY_CONF" "$CHRONY_SOURCES" "$DZ_SOCKET_CONF"' _ "$ROOT")" "/opt/firebam
+/opt/firebam/src
+/etc/systemd/system/solana.service
+/etc/logrotate.d/solana
+/etc/systemd/system/deeploy-fd-guard.service
+/etc/systemd/system/deeploy-fd-hk.service
+/etc/systemd/system/deeploy-fd-nic.service
+/etc/systemd/system/deeploy-fd-irqpin.service
+/usr/local/sbin/deeploy-fd-guard.sh
+/usr/local/sbin/deeploy-fd-hk.sh
+/usr/local/sbin/deeploy-fd-irqpin.sh
+/etc/apt/apt.conf.d/99deeploy-firebam
+/etc/sysctl.d/90-deeploy-firebam.conf
+/etc/sysctl.d/91-deeploy-no-core-dumps.conf
+/etc/modprobe.d/91-deeploy-no-irdma.conf
+/etc/chrony/chrony.conf
+/etc/chrony/sources.d/deeploy.sources
+/etc/systemd/system/doublezerod.service.d/10-private-socket.conf"
+
 echo "== each phase of a FireBAM box goes to lib/fd*.sh, and only there =="
 # The first thing any of these functions does on an Agave box is require_root; those without it are named.
 require_root() { echo "AGAVE"; exit 0; }

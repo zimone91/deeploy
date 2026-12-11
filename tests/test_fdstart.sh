@@ -59,7 +59,8 @@ box mlx5_core; ISOLATED=1-23;                                  bad "other CPUs a
 box mlx5_core; ISOLATED="";                                    bad "none are"                           "the isolated CPUs are 'none'"
 box mlx5_core; echo 150 >"$HUGEPAGES_1G";                      bad "fewer huge pages"                   '150 huge pages of 1 GiB, not 156'
 box mlx5_core; rm "$HUGEPAGES_1G";                             bad "no huge pages of 1 GiB at all"      'no huge pages of 1 GiB, not 156'
-box mlx5_core; state_clear fd_hugepages;                       bad "phase 6 has not recorded what it wrote" 'is not recorded: run phase 6 again'
+for k in fd_iso fd_hk fd_hugepages; do box mlx5_core; state_clear $k; bad "phase 6 has not recorded $k" 'is not recorded: run phase 6 again'; done
+box mlx5_core; check "what an earlier check counted is not in it" "$(_FD_GATE_BAD=3 gate)" "0|0"
 
 echo "== the network card =="
 box ice; mkdir "$MODULE_SYSFS_ROOT/irdma";                     bad "ice: irdma is loaded"               'irdma is loaded'
@@ -131,13 +132,14 @@ _fd_tcp() { echo "$1" >>"$WORK/tcp"; [[ "$(is NET)" == yes ]]; }
 
 echo "== the first start =="
 node8; check "it goes well: enabled, the reboot called off"  "$(start)" "0|svc active|timer inactive|enabled yes|first ok"
-check "  in this order" "$(grep -E '^(systemd-run|systemctl (start|stop|enable) )' "$CMDS" | sed 's/^systemd-run.*/armed/' | tr '\n' ';')" \
-    "systemctl stop deeploy-fd-deadman.timer;armed;systemctl start solana.service;systemctl stop deeploy-fd-deadman.timer;systemctl enable solana.service;"
+check "  in this order" "$(sed 's/^systemd-run.*/armed/' "$CMDS" | tr '\n' ';')" \
+    "systemctl stop deeploy-fd-deadman.timer;systemctl reset-failed deeploy-fd-deadman.timer deeploy-fd-deadman.service;armed;systemctl daemon-reload;systemctl start solana.service;systemctl stop deeploy-fd-deadman.timer;systemctl enable solana.service;"
 check "  the reboot that was armed"                          "$(grep '^systemd-run' "$CMDS")" "systemd-run --unit=deeploy-fd-deadman --on-active=10min --timer-property=AccuracySec=1s /usr/bin/systemctl reboot"
 node8; set_to ENABLED yes; XDP=""; start >/dev/null; check "a unit that was enabled is not, until it has gone well" "$(is ENABLED)" "no"
 node8; set_to NET no; check "no network before it -> refused, nothing armed or started" "$(start)|$(said 'Nothing was started')|$(grep -c 'systemd-run\|start solana' "$CMDS")" "1|svc inactive|timer inactive|enabled no|first -|1|0"
 node8; ARM=fails;  check "the reboot cannot be armed -> refused"       "$(start)|$(said 'could not be armed')" "1|svc inactive|timer inactive|enabled no|first -|1"
 node8; ARM=silent; check "  nor is it there after the command -> refused" "$(start)|$(said 'could not be armed')" "1|svc inactive|timer inactive|enabled no|first -|1"
+check "  and it is taken away again, should it be there after all" "$(tail -n 1 "$CMDS")" "systemctl stop deeploy-fd-deadman.timer"
 node8; START=fails; check "it does not start -> the reboot stays armed"   "$(start)|$(said 'it did not start')" "1|svc inactive|timer active|enabled no|first armed|1"
 check "  its journal is printed, without colors and the host's name"   "$(said '^    ERR     12-11 01:00:01 on <host>: it broke$')|$(grep -c "$(uname -n)" "$WORK/out")" "1|0"
 node8; START=cuts; check "it cuts the network -> the reboot stays armed"  "$(start)|$(said 'the network does not work any more')" "1|svc active|timer active|enabled no|first armed|1"
@@ -152,8 +154,15 @@ node8; ( DRY_RUN=1 _STATE_SHADOW=""; fd_start_service ) >"$WORK/out" 2>&1; check
 
 echo "== a later start =="
 node8; state_set fd_first_start ok; check "a plain start, enabled, no reboot armed" "$(start)|$(grep -c 'systemd-run' "$CMDS")" "0|svc active|timer inactive|enabled yes|first ok|0"
+check "  in this order" "$(tr '\n' ';' <"$CMDS")" "systemctl daemon-reload;systemctl enable solana.service;systemctl start solana.service;"
 for f in ok armed; do node8; LEFT=yes; state_set fd_first_start $f; check "not running, but a process of it is left ($f) -> refused" "$(start)|$(said 'still has processes')|$(cat "$CMDS")" "1|svc inactive|timer inactive|enabled no|first $f|1|"; done
 node8; state_set fd_first_start ok; set_to SVC active; check "it runs -> left alone" "$(start)|$(cat "$CMDS")" "0|svc active|timer inactive|enabled no|first ok|"
+
+echo "== until XDP is there =="
+node8; set_to READS 0; _fd_xdp_mode() { local n; n=$(is READS); set_to READS $((n + 1)); (( n < 3 )) || echo 1; }
+check "it comes after a while"          "$(_fd_xdp_appears enp1s0 120; echo $?)|$(tr '\n' ' ' <"$WORK/slept")" "0|2 2 2 "
+node8; _fd_xdp_mode() { :; }
+check "it does not come -> no, after the seconds it was given" "$(_fd_xdp_appears enp1s0 120; echo $?)|$(grep -c . "$WORK/slept")" "1|60"
 
 echo "== the kind of XDP program =="
 unset -f _fd_xdp_mode
@@ -163,6 +172,17 @@ ip() { [[ "$*" == "-d -j link show enp1s0" ]] && printf '%s\n' "$LINK"; }
 LINK='[{"ifindex":2,"ifname":"enp1s0","mtu":1500,"xdp":{"mode":1,"prog":{"id":42,"jited":1}},"operstate":"UP"}]'; check "in the driver: 1" "$(_fd_xdp_mode enp1s0)" "1"
 LINK='[{"ifindex":2,"ifname":"enp1s0","mtu":1500,"xdp":{"mode":2,"prog":{"id":42}},"operstate":"UP"}]';           check "in the kernel: 2" "$(_fd_xdp_mode enp1s0)" "2"
 LINK='[{"ifindex":2,"ifname":"enp1s0","mtu":1500,"operstate":"UP"}]';                                              check "none: nothing"    "$(_fd_xdp_mode enp1s0)" ""
+
+echo "== how far behind it is =="
+curl() { printf '%s\n' "$*" >"$WORK/curl"; printf '%s\n' "$ANSWER"; }
+ANSWER='{"jsonrpc":"2.0","result":434123456,"id":1}'; check "a slot, from an RPC" "$(_fd_slot http://x)|$(grep -c '"getSlot","params":\[{"commitment":"processed"}\]} http://x$' "$WORK/curl")" "434123456|1"
+ANSWER='{"jsonrpc":"2.0","error":{"code":-32005,"message":"Node is behind by 42 slots"},"id":1}'; check "an error is no slot" "$(_fd_slot http://x)" ""
+unset -f curl
+_fd_slot() { case "$1" in "$DEFAULT_PUBLIC_RPC") echo "$THEM" ;; http://127.0.0.1:9899) echo "$US" ;; *) echo 1 ;; esac; }
+lag() { node8; state_set rpc_port 9899; US=$1 THEM=$2 _FD_LAG=old; fd_lag_read; printf '%s|%s' "$_FD_LAG" "$_FD_LAG_SAYS"; }
+check "behind"                          "$(lag 100 142)" "42|42 slots behind (us:100 them:142)"
+check "no answer from this box"         "$(lag '' 142)" "|no slot from the node's RPC: it answers once the snapshot is loaded"
+check "no answer from the cluster"      "$(lag 100 '')" "|no slot from the cluster's RPC, $DEFAULT_PUBLIC_RPC (us:100)"
 
 echo "== until it has caught up =="
 # LAGS: what each reading finds, one word each; the last one stays. "-" is no answer.
@@ -175,6 +195,7 @@ check "no answer in between -> the same"                     "$(wait8 '10 10 - 1
 check "ahead of the cluster's RPC counts"                    "$(wait8 '-3')" "0 after 60 s"
 check "never an answer -> it gives up"                       "$(wait8 '-')" "1 after 615 s"
 node8; set_to READS 0; LAGS=0; ( fd_wait_catchup ) >"$WORK/out" 2>&1; check "FireBAM is not running -> it does not wait" "$?|$(said 'not active')" "1|1"
+node8; ( DRY_RUN=1; fd_wait_catchup ) >"$WORK/out" 2>&1; check "a dry run does not wait either" "$?|$(said 'would compare')" "0|1"
 
 echo "== the key move is printed, and no more =="
 swap() { node8; state_set fd_base /mnt/ledger/firedancer; state_set vote_account_pubkey Vote111111111111111111111111111111111111111; fd_print_swap_steps "$@"; }
@@ -197,8 +218,11 @@ phase8() { node8; ( CLIENT=firebam; for f in fd_reboot_gate start_precheck_disk 
 check "all well"                          "$(phase8 0 0)" "0: fd_reboot_gate start_precheck_disk fd_start_service fd_wait_catchup fd_verify_run summary 0 0 "
 check "it does not catch up -> not done"  "$(phase8 1 0)" "1: fd_reboot_gate start_precheck_disk fd_start_service fd_wait_catchup fd_verify_run summary 1 0 "
 check "the verification finds something -> done, and said" "$(phase8 0 1)" "0: fd_reboot_gate start_precheck_disk fd_start_service fd_wait_catchup fd_verify_run summary 0 1 "
+check "the disk check looks where FireBAM's data is" "$(node8; state_set fd_accounts /a; state_set fd_snapshots /s; ( CLIENT=firebam; for f in fd_reboot_gate fd_start_service fd_wait_catchup fd_verify_run fd_print_summary; do eval "$f() { :; }"; done; start_precheck_disk() { echo "$ACCOUNTS_PATH $SNAPSHOTS_PATH"; }; start_run ))" "/a /s"
 node8; state_set staked_keypair /k.json; ( fd_print_summary 1 0 ) >"$WORK/out" 2>&1; check "not caught up -> no key move is printed" "$(said 'DO NOT move the staked key')|$(said 'set-identity')" "1|0"
 ( fd_print_summary 0 1 ) >"$WORK/out" 2>&1; check "caught up -> it is, with the verification's finding" "$(said 'set-identity /k.json')|$(said 'The verification found something')" "1|1"
+check "  without DoubleZero nothing is said of it" "$(said 'dz-connect')" "0"
+state_set dz_enabled true; ( fd_print_summary 0 0 ) >"$WORK/out" 2>&1; check "  with it: what comes after the move" "$(said 'dz-connect')" "1"
 
 echo ""
 echo "==================================="
