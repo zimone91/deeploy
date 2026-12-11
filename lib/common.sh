@@ -964,6 +964,8 @@ _deeploy_on_exit() {
     set +e
     # The dry-run state shadow goes on every exit, clean or not (R10-7e).
     if [[ -n "${_STATE_SHADOW:-}" ]]; then rm -rf -- "$_STATE_SHADOW"; _STATE_SHADOW=""; fi
+    # render's too; and its output directory, if nothing came into it.
+    if [[ -n "${_FD_RENDER_TMP:-}" ]]; then rm -rf -- "$_FD_RENDER_TMP"; rmdir -- "${_FD_RENDER_TMP%/*}" 2>/dev/null; fi
     [[ $code -eq 0 ]] && return 0
     _log EXIT "exit $code phase=${CURRENT_PHASE:-?}(${CURRENT_PHASE_NAME:-?})"
     {
@@ -974,7 +976,7 @@ _deeploy_on_exit() {
             printf '  Backups:  %s\n' "$BACKUP_DIR"
             printf '            (system files were copied here before edits — restore from this dir)\n'
         fi
-        printf '  Resume:   %s install --resume\n' "${DEEPLOY_CMD:-$DEEPLOY_SELF}"
+        [[ "${SUBCMD:-}" == render ]] || printf '  Resume:   %s install --resume\n' "${DEEPLOY_CMD:-$DEEPLOY_SELF}"
     } >&2
     return 0
 }

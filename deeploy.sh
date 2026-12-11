@@ -16,7 +16,7 @@ LIB="${DEEPLOY_LIB_DIR:-$DEEPLOY_DIR/lib}"
 
 # shellcheck source=lib/common.sh
 source "$LIB/common.sh"
-for _m in constants region preflight base timesync tuning disk toolchain keys validatorcfg nic doublezero start verify config upgrade fd fdpreflight fdbase fdbuild fdcfg fdtune fdnic fdunit fdguard fdstart fdverify; do
+for _m in constants region preflight base timesync tuning disk toolchain keys validatorcfg nic doublezero start verify config upgrade fd fdpreflight fdbase fdbuild fdcfg fdtune fdnic fdunit fdguard fdstart fdverify fdrender; do
     # shellcheck disable=SC1090
     source "$LIB/${_m}.sh"
 done
@@ -342,6 +342,7 @@ Commands:
   upgrade        Rebuild to a new jito-solana tag (keeps previous for rollback)
   verify         Run the post-install verification block
   export|import  Write/read deeploy.conf (paths/pubkeys only)
+  render         (CLIENT=firebam) Write what install would put on this box into --out <dir>, and compare; changes nothing else
   dz-connect     DoubleZero connect: passport + ibrl + multicast (run AFTER the manual staked-key swap)
 
 Flags:
@@ -351,6 +352,7 @@ Flags:
   --force              Re-run even completed phases
   --yes                Auto-confirm normal prompts (never disk wipes)
   --config <path>      Load a deeploy.conf as defaults
+  --out <dir>          (render) the directory to write into; it must not be there yet
   --rescore            (import) re-ping BAM/block-engine instead of reproducing the stored region
   --rollback           (upgrade) switch back to the previous release
   --dz-signature <sig> (dz-connect, offbox) the passport signature made where the staked key lives
@@ -362,7 +364,7 @@ USAGE
 
 parse_args() {
     SUBCMD="${1:-}"; shift || true
-    ONLY_PHASE=""; FORCE=0; CONFIG_FILE=""; RESCORE=0; ROLLBACK=0
+    ONLY_PHASE=""; FORCE=0; CONFIG_FILE=""; RESCORE=0; ROLLBACK=0; RENDER_OUT=""
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --dry-run)     DRY_RUN=1 ;;
@@ -383,6 +385,10 @@ parse_args() {
             --config)
                 [[ $# -ge 2 ]] || fail "--config requires a path"
                 CONFIG_FILE="$2"; shift ;;
+            --out)
+                [[ $# -ge 2 ]] || fail "--out requires a directory"
+                # shellcheck disable=SC2034  # read by render (lib/fdrender.sh)
+                RENDER_OUT="$2"; shift ;;
             --dz-signature)
                 # offbox dz-connect: the passport signature made where the staked
                 # key lives (checked in dz-connect; logged masked).
@@ -401,12 +407,13 @@ main() {
     set -Eeuo pipefail
     parse_args "$@"
     case "$SUBCMD" in --version|-V|version) print_version; exit 0 ;; esac
+    if [[ "$SUBCMD" == render ]]; then fd_render_open; fi
     common_init
     debug "flags: dry_run=${DRY_RUN:-0} net_test=${NET_TEST:-0} force=${FORCE:-0} post_reboot=${POST_REBOOT:-0}"
     deeploy_init_traps
     _load_config
     # The client is decided before anything acts: export and the help need none.
-    case "$SUBCMD" in install|upgrade|verify|import|dz-connect|dz-finalize) deeploy_client_check ;; esac
+    case "$SUBCMD" in install|upgrade|verify|import|render|dz-connect|dz-finalize) deeploy_client_check ;; esac
     # N11: mutating subcommands are serialized; verify/export/--dry-run bypass.
     # import IS mutating (it state_sets every whitelisted key, + region keys
     # under --rescore), so it takes the lock too — an import racing the resume
@@ -420,6 +427,7 @@ main() {
         verify)      verify_cmd ;;
         export)      export_cmd ;;
         import)      import_cmd ;;
+        render)      fd_render_run ;;
         dz-connect|dz-finalize) dz_connect_cmd ;;   # dz-finalize: back-compat alias
         ""|-h|--help) usage; exit 0 ;;
         *)           usage; fail "Unknown command: $SUBCMD" ;;
