@@ -75,12 +75,12 @@ is isolated, and GRUB gets only `amd_pstate=passive` and
 gate has no set to compare.
 
 CPU 0 is never an XDP core: without `--poh-pinned-cpu-core`, jito-solana
-v4.4.0-rc.1-jito counts CPU 0 as the PoH core (`poh/src/poh_service.rs` 43) and
-refuses `--xdp-cpu-cores` that include it (`validator/src/commands/run/execute.rs`
-1512-1527).
+v4.5.0-jito counts CPU 0 as the PoH core (`poh/src/poh_service.rs` 43) and
+refuses `--xdp-cpu-cores` that include it
+(`validator/src/commands/run/args/xdp_config.rs` 35-42).
 
 There is no PoH core to set. After the Alpenglow migration, jito-solana
-v4.4.0-rc.1-jito does not start PohService (`poh/src/poh_service.rs` 121-129), so
+v4.5.0-jito does not start PohService (`poh/src/poh_service.rs` 122-131), so
 there is no PoH thread to pin, and `POH_CORE` is no longer a setting: a
 `deeploy.conf` that still has it gets a warning and the line is ignored.
 
@@ -147,7 +147,7 @@ and the one Jito's BAM validator guide recommends
 Collection").
 SFDP's metric-reporting check used to read one core metric,
 `optimistic_slot.slot`, from that database. Under Alpenglow the validator
-no longer sends it: in jito-solana v4.4.0-rc.1-jito the metric has one source, the
+no longer sends it: in jito-solana v4.5.0-jito the metric has one source, the
 optimistic-confirmation verifier, and the vote listener drops that verifier once
 Alpenglow is enabled. SFDP's API, read on 2026-10-22 for one validator, shows
 `optimistic_slot.slot` for epoch 1060 and the exemption

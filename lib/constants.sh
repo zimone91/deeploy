@@ -21,17 +21,17 @@ MAINNET_GENESIS_HASH="5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"
 DEFAULT_PUBLIC_RPC="https://api.mainnet-beta.solana.com"
 
 # Alpenglow's validator admission ticket (VAT): 0.8 SOL per epoch (at 200 ms
-# slots), burned from the vote account (runtime/src/bank.rs,
-# maybe_burn_vat_from_staked_accounts, jito-solana v4.3.0-jito.1; the same body at
-# v4.4.0-rc.1-jito). Once Alpenglow
+# slots, runtime/src/slot_params.rs 180), burned from the vote account
+# (runtime/src/bank.rs 2801, maybe_burn_vat_from_staked_accounts; the lines here are
+# v4.5.0-jito's). Once Alpenglow
 # is active the account must hold its rent-exempt minimum plus this
 # (minimum_vote_account_balance_for_vat); before that, the rent alone. Alpenglow is
 # active on mainnet-beta since epoch 1064 (2026-10-21) and DeePloy runs on
 # mainnet-beta only (MAINNET_GENESIS_HASH), so verify always asks for the sum. verify
 # reads the rent from the RPC, never from a constant. The node's own check
-# (Bank::get_vat_health_for_next_epoch, runtime/src/bank.rs 3045-3047, logged as "VAT
-# Health Check" by core/src/replay_stage.rs 3218-3233) adds the vote state's
-# pending_delegator_rewards to that sum in v4.4.0-rc.1-jito; verify does not.
+# (Bank::get_vat_health_for_next_epoch, runtime/src/bank.rs 2997-3027, logged as "VAT
+# Health Check" by core/src/replay_stage.rs 3338-3353) adds the vote state's
+# pending_delegator_rewards to that sum; verify does not.
 VAT_LAMPORTS_PER_EPOCH=800000000
 
 # A node at most this many slots behind the cluster counts as caught up.
@@ -139,9 +139,9 @@ DEEPLOY_ANZA_CLI_TAG="v4.4.2"
 # it is the endpoint Anza's cluster docs and Jito's BAM guide give (docs/INSTALL.md,
 # Metrics). SFDP's metric-reporting check used to read one core metric,
 # optimistic_slot.slot, from that database (metrics.solana.com). Under Alpenglow the
-# validator no longer sends it (jito-solana v4.4.0-rc.1-jito: core/src/
+# validator no longer sends it (jito-solana v4.5.0-jito: core/src/
 # optimistic_confirmation_verifier.rs 80 is the datapoint's only source, and
-# core/src/cluster_info_vote_listener.rs 660-663 drops that verifier), and SFDP's API
+# core/src/cluster_info_vote_listener.rs 506-509 drops that verifier), and SFDP's API
 # lists the exemption metric-reporting-ignored for epochs 1062 and 1063 (read
 # 2026-10-22, one validator). The BAM endpoint is an explicit choice,
 # METRICS_TARGET=bam (lib/validatorcfg.sh).

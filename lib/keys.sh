@@ -260,6 +260,9 @@ keys_print_manual() {
 # like the ledger, so step d reads them through sudo -n as well: without it stat and
 # tac fail with EACCES, and the check calls a node that votes one that does not.
 #
+# The lines cited above are v4.4.0-rc.1-jito's. All of it was read again at 3b99039a
+# = v4.5.0-jito: the behaviour is the same, the line numbers are not.
+#
 # With no keypair path (offbox mode) step c is the stdin form: the operator pipes
 # the key over ssh from the machine that holds it, so it never touches this
 # box's disk. sudo -n never prompts: where sudo wants a password it fails

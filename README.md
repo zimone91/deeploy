@@ -183,8 +183,8 @@ there by the operator from the tag; nobody has built it with DeePloy.
 - On bnxt_en, a failed AF_XDP check prints "Do not start the validator." and
   the install goes on: phase 8 starts the validator anyway.
 - DeePloy sets no PoH core and pins no PoH thread: after the Alpenglow
-  migration, jito-solana 4.4.0-rc.1-jito does not start PohService
-  (`poh/src/poh_service.rs` 121-129), so there is nothing to pin. Phase 2
+  migration, jito-solana 4.5.0-jito does not start PohService
+  (`poh/src/poh_service.rs` 122-131), so there is nothing to pin. Phase 2
   isolates the XDP cores and their SMT siblings only. Over an older install,
   re-running phase 2 strips the old PoH core from GRUB (it takes effect at the
   next reboot) and re-running phase 6 removes the `solana-poh-pin` units.

@@ -37,13 +37,14 @@ OVERLAY_DIR="${DEEPLOY_OVERLAY_DIR:-${DEEPLOY_DIR:-.}/private}"
 MOSTLY_THRESHOLD_ROOT="${MOSTLY_THRESHOLD_ROOT:-/mostly_confirmed_threshold}"
 
 # jq is on this list although phase 1 installs it too (BASE_PACKAGES):
-# scripts/cargo-install-all.sh pipes `cargo build --unit-graph` into it (check_dcou,
-# line 203; the file is identical at v4.3.2-jito.0, v4.4.0-rc.1-jito and v4.4.0-jito).
-# TOOLCHAIN_BUILD_FLAGS do not pass --no-build-dcou-bins, so the script also builds
-# the dev tools and first checks that they do activate dcou (lines 156-157, 179-181,
-# 227-231): without jq that check fails and the script stops with 'dcou feature
-# activation is incorrectly deactivated!'. Besides, `install --only 4` can run on a
-# host that phase 1 never configured.
+# `install --only 4` can run on a host that phase 1 never configured, and
+# scripts/cargo-install-all.sh does not get through without it. v4.5.0-jito reads
+# the lists of the programs it builds with jq (line 147, and
+# scripts/agave-build-lists.sh 26). It also pipes `cargo build --unit-graph` into
+# jq (check_dcou, lines 197-202), as v4.3.2-jito.0 and v4.4.0-jito do:
+# TOOLCHAIN_BUILD_FLAGS do not pass --no-build-dcou-bins, so the script builds the
+# dev tools too and first checks that they do activate dcou. Without jq those two
+# stop there, with 'dcou feature activation is incorrectly deactivated!'.
 TOOLCHAIN_BUILD_DEPS=(
     git curl build-essential pkg-config libssl-dev llvm-dev libclang-dev
     libudev-dev clang protobuf-compiler lld ca-certificates unzip jq
@@ -60,7 +61,9 @@ TOOLCHAIN_CAPS="cap_net_raw,cap_net_admin,cap_bpf,cap_perfmon,cap_sys_nice"
 #                              tags, and the two guards below leave both files
 #                              there byte-identical; they stay for older tags.
 #   --no-build-platform-tools  skip the SBF platform-tools build (not needed for
-#                              a validator; accepted at both tags)
+#                              a validator; accepted at both tags). v4.5.0-jito
+#                              does not build them and only prints that the flag
+#                              is deprecated; it stays for older tags.
 TOOLCHAIN_BUILD_FLAGS=(--release-with-lto --no-build-platform-tools)
 
 _OVERLAY_APPLIED=0

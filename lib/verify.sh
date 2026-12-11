@@ -159,10 +159,10 @@ verify_isolation() {
     else vf_fail "isolated CPUs = '${actual:-<none>}' but expected '$want' (GRUB not applied / wrong reboot?)"; fi
 }
 
-# After the Alpenglow migration jito-solana d545d8c2 does not start PohService
-# (poh/src/poh_service.rs 121-129: the thread returns before it does any work),
+# After the Alpenglow migration jito-solana v4.5.0-jito does not start PohService
+# (poh/src/poh_service.rs 122-131: the thread returns before it does any work),
 # and the block creation loop runs in the thread solBlkCreatLoop
-# (core/src/block_creation_loop.rs 107-108). That thread has no CPU pin, so its
+# (core/src/block_creation_loop.rs 113-114). That thread has no CPU pin, so its
 # being there is the whole check.
 verify_block_creation_loop() {
     [[ -n "${VF_PID:-}" ]] || return 0
