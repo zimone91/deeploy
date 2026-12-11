@@ -27,6 +27,8 @@ source "$ROOT/lib/base.sh"
 source "$ROOT/lib/keys.sh"
 # shellcheck source-path=SCRIPTDIR source=../lib/config.sh
 source "$ROOT/lib/config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/fd.sh
+source "$ROOT/lib/fd.sh"
 
 PASS=0; FAIL=0
 check()       { if [[ "$2" == "$3" ]]; then PASS=$((PASS+1)); printf '  ok   %s\n' "$1"
@@ -301,6 +303,9 @@ check "export carries METRICS_TARGET"          "$(grep -c '^METRICS_TARGET="bam"
 check "export: no client recorded -> no CLIENT line" "$(grep -c '^CLIENT=' "$WORK/metrics.conf")" "0"
 seed_state; state_set client firebam; CONFIG_FILE="$WORK/client.conf" config_export >/dev/null 2>&1
 check "export carries CLIENT"                  "$(grep -c '^CLIENT="firebam"$' "$WORK/client.conf")" "1"
+rm -rf "${DEEPLOY_STATE_DIR:?}/state.d"; mkdir -p "$DEEPLOY_STATE_DIR/state.d"
+check "the conf of a FireBAM box, on a box with no client yet: not imported" \
+    "$( ( CLIENT="" CONFIG_FILE="$WORK/client.conf" RESCORE=0 config_import ) >"$WORK/out" 2>&1; printf '%s|%s|%s' "$?" "$(grep -c 'import reads the config of an Agave install' "$WORK/out")" "$(find "$DEEPLOY_STATE_DIR/state.d" -type f | wc -l | tr -d ' ')")" "1|1|0"
 rm -rf "${DEEPLOY_STATE_DIR:?}/state.d"; mkdir -p "$DEEPLOY_STATE_DIR/state.d"
 ( CONFIG_FILE="$WORK/metrics.conf" RESCORE=0 config_import ) >/dev/null 2>&1
 check "import restores it to state"            "$(state_get metrics_target '<none>')" "bam"

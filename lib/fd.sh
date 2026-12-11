@@ -34,6 +34,6 @@ fd_share() {                                      # <name>
     _FD_SCRIPT=$(cat "$FD_SHARE/$1")$'\n'
 }
 
-_fd_not_yet() { fail "CLIENT=firebam: ${1} is not written yet"; }
-
-fd_upgrade_run()      { _fd_not_yet "upgrade"; }
+# --- not in this version -----------------------------------------------------
+fd_upgrade_run() { fail "FireBAM upgrades are not in this version of DeePloy. Nothing was changed."; }
+fd_import_run()  { fail "import reads the config of an Agave install, and this is a FireBAM one. Nothing was changed."; }

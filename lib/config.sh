@@ -311,10 +311,12 @@ _config_validate() {
 
 # --- import ------------------------------------------------------------------
 config_import() {
+    client_is_fd && { fd_import_run; return; }
     config_resolve
     _config_validate "$CONFIG_FILE" || fail "Config validation failed — nothing imported"
     # Parse, NEVER source: a poisoned conf must not execute as root (S2).
     _config_parse_safe "$CONFIG_FILE" || fail "Config parse failed (invalid value) — nothing imported"
+    client_is_fd && { fd_import_run; return; }    # the file can name the client too
     local a b v
     while read -r a b; do
         [[ -z "$a" || "$a" == "@" ]] && continue

@@ -86,11 +86,21 @@ check "install --dry-run: refused, nothing done" "$(CLIENT=firebam acted install
 check "export: goes on"                          "$(CLIENT=firebam acted export)" "0|1"
 check "control: the box's own client goes on"    "$(CLIENT=jito acted install)" "0|1"
 
-echo "== each phase of a FireBAM box goes to lib/fd.sh, and only there =="
-# The first thing any of these functions does on an Agave box is require_root; the two without it are named.
+echo "== what a FireBAM box does not do in this version =="
+refused() { ( "$@" ) >"$WORK/out" 2>&1; printf '%s|%s|%s' "$?" "$(grep -c "$WHAT" "$WORK/out")" "$(grep -c ACTED "$WORK/out")"; }
+fresh; state_set client firebam
+WHAT='FireBAM upgrades are not in this version'
+check "upgrade"                                  "$(refused upgrade_run)" "1|1|0"
+check "upgrade --rollback"                       "$(ROLLBACK=1 refused upgrade_run)" "1|1|0"
+WHAT='import reads the config of an Agave install'
+check "import"                                   "$(CONFIG_FILE=/nonexistent refused config_import)" "1|1|0"
+
+echo "== each phase of a FireBAM box goes to lib/fd*.sh, and only there =="
+# The first thing any of these functions does on an Agave box is require_root; those without it are named.
 require_root() { echo "AGAVE"; exit 0; }
 _toolchain_tag_resolve() { echo "AGAVE"; exit 0; }      # toolchain_check_tag
 step() { echo "AGAVE"; exit 0; }                         # verify_run
+config_resolve() { echo "AGAVE"; exit 0; }               # config_import
 while read -r fn fd; do
     eval "${fd}() { echo \"FD ${fd}\"; }"
     fresh; state_set client firebam
@@ -110,6 +120,7 @@ nic_run fd_nic_run
 start_run fd_start_run
 verify_run fd_verify_run
 upgrade_run fd_upgrade_run
+config_import fd_import_run
 EOT
 
 echo ""
