@@ -192,7 +192,9 @@ check "... non-interactive -> no restart"          "$(grep -c 'systemctl restart
 check "... the build itself ran"                   "$(grep -c '^build$' "$CALLS")" "1"
 
 # --rollback restarts solana too: same guard, before anything is flipped.
-mkdir -p "$WORK/rb/old" "$WORK/rb/new"; ln -sfn "$WORK/rb/new" "$WORK/rb/active"
+# mk_release <dir>: a release as far as --rollback looks at one
+mk_release() { mkdir -p "$1/bin"; : >"$1/bin/agave-validator"; chmod 755 "$1/bin/agave-validator"; }
+mk_release "$WORK/rb/old"; mk_release "$WORK/rb/new"; ln -sfn "$WORK/rb/new" "$WORK/rb/active"
 state_set previous_release "$WORK/rb/old"
 reset_case; rpc_answers "$STAKED_PK"
 ( require_root() { :; }; ACTIVE_RELEASE="$WORK/rb/active" ROLLBACK=1 upgrade_run ) >/dev/null 2>&1
@@ -204,7 +206,31 @@ reset_case; rpc_answers "$SYNC_PK"
 check "--rollback, RPC = sync -> no prompt"        "$(gates)" "0"
 check "--rollback, RPC = sync -> restarted"        "$(grep -c 'systemctl restart solana' "$CALLS")" "1"
 check "--rollback, RPC = sync -> flipped"          "$(readlink "$WORK/rb/active")" "$WORK/rb/old"
+# What an install leaves as the previous release: phase 4 installs the Anza CLI before the build, with a solana and no validator in it.
+ANZA="$WORK/rb/releases/4.4.2/solana-release"; mkdir -p "$ANZA/bin" "$WORK/rb/built"; ln -sfn "$ANZA" "$WORK/rb/active"; state_clear previous_release
+for f in "$ANZA/bin/solana" "$WORK/rb/built/agave-validator"; do : >"$f"; chmod 755 "$f"; done
+JITO_TAG=v4.5.0-jito RELEASES_DIR="$WORK/rb/releases" ACTIVE_RELEASE="$WORK/rb/active" toolchain_install_release "$WORK/rb/built" >/dev/null 2>&1
+state_clear solana_bin
+JITO="$WORK/rb/releases/v4.5.0-jito"
+check "after an install: the build is active, the previous release is the Anza CLI's" "$(readlink "$WORK/rb/active")|$(state_get previous_release)" "$JITO|$ANZA"
+rollback() { reset_case; rpc_answers "$SYNC_PK"; RBO=$( ( require_root() { :; }; ACTIVE_RELEASE="$WORK/rb/active" ROLLBACK=1 upgrade_run ) 2>&1 ); RBRC=$?; }
+left() { printf '%s|%s' "$(readlink "$WORK/rb/active")" "$(grep -c 'systemctl restart solana' "$CALLS")"; }      # active_release|restarts
+rollback
+check "--rollback to it -> refused, and it is named" "$RBRC|$(grep -cF "refusing to roll back to $ANZA: there is no bin/agave-validator in it" <<<"$RBO")" "1|1"
+check "... before the identity is asked for"         "$(grep -c 'Identity check' <<<"$RBO")" "0"
+check "... nothing flipped, nothing restarted"       "$(left)" "$JITO|0"
+: >"$ANZA/bin/agave-validator"; chmod 644 "$ANZA/bin/agave-validator"; rollback
+check "an agave-validator that cannot be executed -> refused too" "$RBRC|$(left)" "1|$JITO|0"
+chmod 755 "$ANZA/bin/agave-validator"; rollback
+check "control: one that can -> flipped and restarted" "$RBRC|$(left)" "0|$ANZA|1"
+# The hint after an upgrade names --rollback only where it works. A rebuild of the tag the install built keeps what the install recorded.
+restarted() { reset_case; rpc_answers "$SYNC_PK"; RBO=$( ( JITO_TAG=v4.5.0-jito upgrade_restart ) 2>&1 ); RBRC=$?; printf '%s|%s' "$RBRC" "$(grep -c 'rollback: deeploy.sh upgrade --rollback' <<<"$RBO")"; }      # rc|hints
+state_set previous_release "$JITO"; rm -f "$JITO/bin/agave-validator"
+check "after an upgrade, the previous release has no validator -> no hint" "$(restarted)" "0|0"
+mk_release "$JITO"
+check "... it has one -> the hint"                                        "$(restarted)" "0|1"
 state_clear previous_release
+check "... there is none -> no hint"                                      "$(restarted)" "0|0"
 PROC_UP=0                     # below: the validator is not running
 
 echo "== upgrade_build reuses the toolchain (identical recipe, no drift) =="
@@ -228,7 +254,7 @@ check "jito_tag updated in state" "$(state_get jito_tag)" "v4.0.1-jito"
 
 echo "== rollback: one symlink flip + restart =="
 export ACTIVE_RELEASE="$WORK/active"
-mkdir -p "$WORK/releases/v3.1.14-jito" "$WORK/releases/v4.0.1-jito"
+mk_release "$WORK/releases/v3.1.14-jito"; mk_release "$WORK/releases/v4.0.1-jito"
 ln -sfn "$WORK/releases/v4.0.1-jito" "$ACTIVE_RELEASE"
 state_set previous_release "$WORK/releases/v3.1.14-jito"
 : >"$CALLS"

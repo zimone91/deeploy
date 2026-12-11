@@ -119,13 +119,19 @@ upgrade_restart() {
     run systemctl restart solana
     ok "Upgraded to ${JITO_TAG}."
     local prev; prev=$(state_get previous_release "")
-    [[ -n "$prev" ]] && info "Previous release kept: ${prev}  (rollback: deeploy.sh upgrade --rollback)"
+    if _upgrade_release_runs "$prev"; then info "Previous release kept: ${prev}  (rollback: deeploy.sh upgrade --rollback)"; fi
 }
 
 # --- rollback (one symlink flip) ---------------------------------------------
+# Can a release be run? After an install the recorded one cannot: it is the Anza
+# CLI release, which phase 4 puts there before the build, and Anza ships no
+# agave-validator in it. validator.sh would not find its program.
+_upgrade_release_runs() { [[ -n "${1:-}" && -x "$1/bin/agave-validator" ]]; }
 upgrade_rollback() {
     local prev; prev=$(state_get previous_release "")
     [[ -n "$prev" && -d "$prev" ]] || fail "No previous release recorded — cannot rollback"
+    _upgrade_release_runs "$prev" \
+        || fail "refusing to roll back to ${prev}: there is no bin/agave-validator in it, so the validator would not start. An install records the Anza CLI release as the previous one; only an upgrade leaves one to go back to. Nothing was changed."
     upgrade_identity_guard "before the rollback restart"   # declined -> nothing flipped, nothing restarted
     step "Rolling back active_release -> ${prev}"
     run ln -sfn "$prev" "${ACTIVE_RELEASE:?}"

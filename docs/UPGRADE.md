@@ -10,7 +10,9 @@ staked key, an unknown key, or no answer while the validator runs — gets a war
 and **requires an explicit `yes`**, and a non-interactive (fleet/cron) upgrade
 **aborts** rather than restart that node (a restart brings it back on the sync
 identity and skips its leader slots; prefer the failover path). The previous
-release is kept, so rollback is one symlink flip, behind the same check.
+release is kept, so rollback is one symlink flip, behind the same check. A
+previous release with no `agave-validator` in it is refused: that is the Anza CLI
+release, which an install leaves there until the first upgrade.
 
 The tag has the install's floor: below **v4.2.0-jito** the upgrade is refused
 before anything is built. Below the recommended **v4.5.0-jito** it warns (SFDP
