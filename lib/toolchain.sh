@@ -114,13 +114,19 @@ toolchain_resolve_config() {
 toolchain_check_tag() {
     client_is_fd && { fd_check_tag; return; }
     _toolchain_tag_resolve
-    local url code rc=0
+    local rc=0
     GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code --tags "$JITO_REPO" "refs/tags/${JITO_TAG}" >/dev/null 2>&1 || rc=$?
     case "$rc" in
         0) ;;
         2) fail "Refusing: ${JITO_TAG} does not exist in ${JITO_REPO} (no refs/tags/${JITO_TAG}), so phase 4 could not build it. Nothing was changed. Use a tag from github.com/jito-foundation/jito-solana/releases." ;;
         *) fail "Refusing: could not check that ${JITO_TAG} exists in ${JITO_REPO} (git ls-remote exited ${rc}). This phase erases disks before phase 4 builds that tag; it will not guess. Nothing was changed. Check the network, then run again." ;;
     esac
+    _toolchain_check_anza_release
+    ok "${JITO_TAG} exists in ${JITO_REPO}, and so does the Anza CLI release ${DEEPLOY_ANZA_CLI_TAG}"
+}
+# The second of the two; a FireBAM box asks it too (fd_check_tag).
+_toolchain_check_anza_release() {
+    local url code
     url="https://release.anza.xyz/${DEEPLOY_ANZA_CLI_TAG}/install"
     code=$(curl -sSL -m 30 -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || true)   # 000 when there is no answer
     case "$code" in
@@ -128,7 +134,6 @@ toolchain_check_tag() {
         404) fail "Refusing: the Anza CLI release ${DEEPLOY_ANZA_CLI_TAG}, which phase 4 installs, does not exist (${url} answered 404). Nothing was changed." ;;
         *)   fail "Refusing: could not check the Anza CLI release ${DEEPLOY_ANZA_CLI_TAG}, which phase 4 installs (${url} answered ${code:-nothing}). This phase erases disks before that; it will not guess. Nothing was changed. Check the network, then run again." ;;
     esac
-    ok "${JITO_TAG} exists in ${JITO_REPO}, and so does the Anza CLI release ${DEEPLOY_ANZA_CLI_TAG}"
 }
 
 # --- dependencies / rust / anza CLI (network; --dry-run safe) -----------------
