@@ -36,7 +36,6 @@ fd_share() {                                      # <name>
 
 _fd_not_yet() { fail "CLIENT=firebam: ${1} is not written yet"; }
 
-fd_nic_run()          { _fd_not_yet "phase 6 (the NIC)"; }
 fd_start_run()        { _fd_not_yet "phase 8 (Start)"; }
 fd_verify_run()       { _fd_not_yet "verify"; }
 fd_upgrade_run()      { _fd_not_yet "upgrade"; }
