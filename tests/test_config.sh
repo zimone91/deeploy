@@ -306,9 +306,8 @@ check "example: SHRED hostport parsed"             "$SHRED_RECEIVER_ADDRESS" "20
 check "example: MEV_MODE parsed"                   "$MEV_MODE" "bam"
 check "example: METRICS_TARGET parsed"             "${METRICS_TARGET:-<unset>}" "mainnet-beta"
 # Not pinned to a literal tag (that pin drifted every bump and the test just
-# followed). The example tag parses, clears our floor, and maps to an Anza
-# release name by the code phase 4 uses; whether that release exists is not
-# checked here.
+# followed). The example tag parses, clears our floor, and has the shape of a
+# jito-solana tag; whether that tag exists is not checked here.
 check "example: JITO_TAG parsed"                   "$(deeploy_tag_version "$JITO_TAG" >/dev/null && echo parses || echo NO)" "parses"
 check_true "example: JITO_TAG meets our own floor" "deeploy_tag_floor_problem \"\$JITO_TAG\" >/dev/null"
 # and the recommendation; without the constant (the old tree) the floor is set
@@ -318,15 +317,8 @@ check "example: JITO_TAG is the shipped pin"       "$JITO_TAG" "${DEEPLOY_PIN_JI
 check "example: the comment names the recommendation" "$(grep -cF "RECOMMENDED: ${DEEPLOY_RECOMMENDED_JITO_TAG:-?} or newer" "$EX")" "1"
 check "example: the comment says the 4.4.0 alpha, beta and rc.0 tags get no warning" "$(grep -cF 'the 4.4.0 alpha, beta and rc.0 tags get none' "$EX")" "1"
 check "example: JITO_TAG matches the file"         "$JITO_TAG" "$(sed -n 's/^JITO_TAG="\([^"]*\)".*/\1/p' "$EX")"
-# Phase 4's own toolchain_anza_cli, dry-run, on the tag the parser just read. The
-# expected name is derived here, independently: the tag with -jito[.N] cut off.
-EXTAG="$JITO_TAG"
-EXANZA=$( (
-    # shellcheck source-path=SCRIPTDIR source=../lib/toolchain.sh
-    source "$ROOT/lib/toolchain.sh"
-    DRY_RUN=1 JITO_TAG="$EXTAG" toolchain_anza_cli
-) 2>&1 )
-check "example: phase 4 names Anza release ${EXTAG%-jito*}" "$(lines_with 'install scaffold' "$EXANZA")" "━━━ anza CLI ${EXTAG%-jito*} (PATH + install scaffold) ━━━"
+# The expected base is derived here, independently: the tag with -jito[.N] cut off.
+check "example: JITO_TAG is a jito-solana tag, on Agave ${JITO_TAG%-jito*}" "$(deeploy_tag_agave_base "$JITO_TAG")" "${JITO_TAG%-jito*}"
 
 echo "== X6: _config_keys <-> _config_key_type are in lockstep =="
 sync_missing=0

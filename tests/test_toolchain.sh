@@ -92,59 +92,60 @@ check "refusal spells out the form"            "$(grep -cF 'vMAJOR.MINOR.PATCH[-
 check "refusal stops the run"                  "$(lines_with RESOLVED "$TSOUT")" ""
 check "refusal records NO tag to state"        "$(state_get jito_tag '<none>')" "<none>"
 
-echo "== anza CLI: the Anza release is the jito tag's Agave base, never the raw tag =="
-# The real function, dry-run (test_integration.sh stubs it). Whole lines, not
-# substrings: "anza CLI v4.3.0" is also a prefix of rc8's "anza CLI v4.3.0-jito.0".
-ANZA=$( ( DRY_RUN=1 JITO_TAG=v4.3.0-jito.0 toolchain_anza_cli ) 2>&1 ); ANZARC=$?
-check "v4.3.0-jito.0 -> rc0"                         "$ANZARC" "0"
-check "step line, whole: anza CLI v4.3.0"            "$(lines_with 'install scaffold' "$ANZA")" "━━━ anza CLI v4.3.0 (PATH + install scaffold) ━━━"
-check "dry-run line, whole: anza CLI v4.3.0"         "$(lines_with 'would install' "$ANZA")" "  [dry-run] would install anza CLI v4.3.0"
-check "the raw tag never reaches the output"         "$(grep -cF 'v4.3.0-jito.0' <<<"$ANZA")" "0"
-ANZB=$( ( DRY_RUN=1 JITO_TAG=v4.3.0 toolchain_anza_cli ) 2>&1 ); ANZBRC=$?
-check "bare Agave v4.3.0 -> refused (rc != 0)"       "$([[ $ANZBRC -ne 0 ]] && echo refused || echo "rc=$ANZBRC")" "refused"
-check "refusal names the tag and the shape"          "$(grep -cF "'v4.3.0': it is not a jito-solana version tag" <<<"$ANZB")" "1"
-check "refusal spells out the form"                  "$(grep -cF 'vMAJOR.MINOR.PATCH[-alpha.N|-beta.N|-rc.N]-jito[.N]' <<<"$ANZB")" "1"
-check "refusal: no anza CLI step in the output"      "$(grep -cF 'anza CLI' <<<"$ANZB")" "0"
-# Past dry-run: the URL curl is handed — on rc8 it named v4.3.0-jito.0, a release
-# Anza does not have (404). The stub prints only https arguments; sh runs nothing.
-anza_live() {
-    ( curl() { local a; for a; do [[ $a == https://* ]] && printf 'CURL %s\n' "$a"; done; }
-      sh() { :; }
-      DRY_RUN=0 JITO_TAG="$1" toolchain_anza_cli ) 2>&1
-}
-ANZU=$(anza_live v4.3.0-jito.0)
-check "live: curl gets the base's URL, whole line"   "$(lines_with CURL "$ANZU")" "CURL https://release.anza.xyz/v4.3.0/install"
-ANZV=$(anza_live v4.3.0)
-check "live: bare Agave v4.3.0 -> curl never called" "$(lines_with CURL "$ANZV")" ""
-check "live: the shape refusal is why"               "$(grep -cF "'v4.3.0': it is not a jito-solana version tag" <<<"$ANZV")" "1"
+echo "== anza CLI: one release of its own, whatever the jito tag =="
+# Up to 0.1.1 it was the release named by the jito tag's base. Agave 4.5.0 has none, and the pin could not be
+# installed. ${…:-}: without the constant (the old tree) these fail instead of set -u killing the file.
+ANZAV="${DEEPLOY_ANZA_CLI_TAG:-<none>}"
+check "the Anza CLI release is v4.4.2" "$ANZAV" "v4.4.2"
+# The real function, dry-run (test_integration.sh stubs it). Whole lines, not substrings.
+for t in v4.5.0-jito v4.3.0-jito.0; do
+    ANZA=$( ( DRY_RUN=1 JITO_TAG="$t" toolchain_anza_cli ) 2>&1 ); ANZARC=$?
+    check "$t -> rc0"                                        "$ANZARC" "0"
+    check "  step line, whole: the constant, not the tag's base" "$(lines_with 'install scaffold' "$ANZA")" "━━━ anza CLI v4.4.2 (PATH + install scaffold) ━━━"
+    check "  dry-run line, whole"                            "$(lines_with 'would install' "$ANZA")" "  [dry-run] would install anza CLI v4.4.2"
+done
+# Past dry-run: the URL curl is handed. The stub prints only https arguments; sh runs nothing.
+ANZU=$( ( curl() { local a; for a; do [[ $a == https://* ]] && printf 'CURL %s\n' "$a"; done; }
+          sh() { :; }
+          DRY_RUN=0 JITO_TAG=v4.5.0-jito toolchain_anza_cli ) 2>&1 )
+check "live: curl gets the constant's URL, whole line"       "$(lines_with CURL "$ANZU")" "CURL https://release.anza.xyz/v4.4.2/install"
 
 echo "== R10-7d: before phase 3 erases anything, the tag the build will use must exist =="
 # toolchain_check_tag runs from run_phase 3 while the build is still ahead. Shape
 # and floor are the checks above. Existence is asked of the jito-solana repo
 # (git ls-remote --exit-code: 0 / 2 / anything else) and of the Anza CLI release
-# for the tag's base (HTTP 200 / 404 / anything else; curl prints 000 and exits
-# non-zero when nothing answers). Nothing is recorded: phase 4 records the tag.
+# phase 4 installs (HTTP 200 / 404 / anything else; curl prints 000 and exits
+# non-zero when nothing answers). Any other Anza release answers 404 here, the one
+# for the tag's base among them: that is how Agave 4.5.0 came out. Nothing is
+# recorded: phase 4 records the tag.
 LSR_RC=0; ANZA_CODE=200; NETLOG="$WORK/net"
 tag_check() {                                     # <tag> [stdin] -> output; network calls in NETLOG
     : >"$NETLOG"
     ( git()  { echo "git $* [prompt=${GIT_TERMINAL_PROMPT:-unset}]" >>"$NETLOG"; [[ "$1" == ls-remote ]] && return "$LSR_RC"; return 0; }
-      curl() { echo "curl $*" >>"$NETLOG"; printf '%s' "$ANZA_CODE"; [[ "$ANZA_CODE" != 000 ]]; }
+      curl() { local code=404; echo "curl $*" >>"$NETLOG"; [[ "${!#}" == https://release.anza.xyz/v4.4.2/install ]] && code=$ANZA_CODE
+               printf '%s' "$code"; [[ "$code" != 000 ]]; }
       JITO_TAG="$1" toolchain_check_tag; echo "CHECKED rc=$?" ) 2>&1
 }
 state_set jito_tag untouched
 OUT=$(tag_check v4.3.0-jito.0)
-check "R10-7d: tag and Anza release both there -> checked, rc 0" "$(lines_with CHECKED "$OUT")|$(grep -c 'v4.3.0-jito.0 exists in https://github.com/jito-foundation/jito-solana.git, and so does the Anza CLI release v4.3.0' <<<"$OUT")" "CHECKED rc=0|1"
+check "R10-7d: tag and Anza release both there -> checked, rc 0" "$(lines_with CHECKED "$OUT")|$(grep -c 'v4.3.0-jito.0 exists in https://github.com/jito-foundation/jito-solana.git, and so does the Anza CLI release v4.4.2' <<<"$OUT")" "CHECKED rc=0|1"
 check "  git asks for exactly that tag, with no terminal prompt" "$(lines_with ls-remote "$(cat "$NETLOG")")" "git ls-remote --exit-code --tags https://github.com/jito-foundation/jito-solana.git refs/tags/v4.3.0-jito.0 [prompt=0]"
-check "  curl asks the base's install URL for its HTTP code"     "$(grep -c '^curl .*-w %{http_code} https://release.anza.xyz/v4.3.0/install$' "$NETLOG")" "1"
+check "  curl asks that release's install URL for its HTTP code" "$(grep -c '^curl .*-w %{http_code} https://release.anza.xyz/v4.4.2/install$' "$NETLOG")" "1"
+OUT=$(tag_check v4.5.0-jito)
+check "v4.5.0-jito, whose base has no Anza release -> checked, rc 0: that release is not asked for" "$(lines_with CHECKED "$OUT")|$(grep -c 'v4.5.0-jito exists in .*, and so does the Anza CLI release v4.4.2' <<<"$OUT")|$(grep -c 'release.anza.xyz/v4.5.0' "$NETLOG")" "CHECKED rc=0|1|0"
 check "  and nothing is recorded (phase 4 records the tag)"      "$(state_get jito_tag)" "untouched"
 LSR_RC=2; OUT=$(tag_check v4.3.0-jito.0)
 check "R10-7d: no such tag in the repo -> refused as not existing" "$(lines_with CHECKED "$OUT")|$(grep -c 'Refusing: v4.3.0-jito.0 does not exist in https://github.com/jito-foundation/jito-solana.git (no refs/tags/v4.3.0-jito.0)' <<<"$OUT")|$(grep -c '^curl' "$NETLOG")" "|1|0"
 LSR_RC=128; OUT=$(tag_check v4.3.0-jito.0)
 check "R10-7d: the repo does not answer -> refused as unchecked" "$(lines_with CHECKED "$OUT")|$(grep -c 'could not check that v4.3.0-jito.0 exists in https://github.com/jito-foundation/jito-solana.git (git ls-remote exited 128)' <<<"$OUT")|$(grep -c 'does not exist' <<<"$OUT")" "|1|0"
 LSR_RC=0; ANZA_CODE=404; OUT=$(tag_check v4.3.0-jito.0)
-check "R10-7d: Anza has no such release -> refused as not existing" "$(lines_with CHECKED "$OUT")|$(grep -c 'the Anza CLI release v4.3.0, which phase 4 installs for v4.3.0-jito.0, does not exist (https://release.anza.xyz/v4.3.0/install answered 404)' <<<"$OUT")" "|1"
+check "R10-7d: Anza has no such release -> refused as not existing" "$(lines_with CHECKED "$OUT")|$(grep -c 'the Anza CLI release v4.4.2, which phase 4 installs, does not exist (https://release.anza.xyz/v4.4.2/install answered 404)' <<<"$OUT")" "|1"
+# The other way round: the release of the tag's base is there and the one phase 4 installs is not.
+OUT=$( ( git() { return 0; }; curl() { case "${!#}" in */v4.5.0/install) printf 200 ;; *) printf 404 ;; esac; }
+         JITO_TAG=v4.5.0-jito toolchain_check_tag; echo "CHECKED rc=$?" ) 2>&1 )
+check "the base's release is there, the one phase 4 installs is not -> refused" "$(lines_with CHECKED "$OUT")|$(grep -c 'the Anza CLI release v4.4.2, which phase 4 installs, does not exist' <<<"$OUT")" "|1"
 ANZA_CODE=000; OUT=$(tag_check v4.3.0-jito.0)
-check "R10-7d: Anza does not answer (000) -> refused as unchecked" "$(lines_with CHECKED "$OUT")|$(grep -c 'could not check the Anza CLI release v4.3.0 for v4.3.0-jito.0 (https://release.anza.xyz/v4.3.0/install answered 000)' <<<"$OUT")|$(grep -c 'does not exist' <<<"$OUT")" "|1|0"
+check "R10-7d: Anza does not answer (000) -> refused as unchecked" "$(lines_with CHECKED "$OUT")|$(grep -c 'could not check the Anza CLI release v4.4.2, which phase 4 installs (https://release.anza.xyz/v4.4.2/install answered 000)' <<<"$OUT")|$(grep -c 'does not exist' <<<"$OUT")" "|1|0"
 ANZA_CODE=503; OUT=$(tag_check v4.3.0-jito.0)
 check "R10-7d: Anza answers 503 -> refused as unchecked" "$(lines_with CHECKED "$OUT")|$(grep -c 'answered 503)' <<<"$OUT")" "|1"
 ANZA_CODE=200

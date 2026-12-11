@@ -212,14 +212,12 @@ deeploy_tag_version() {                           # <tag>
     printf '%s %s %s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
 }
 
-# Prints the Agave base a jito-solana tag names — the name of the Anza release
-# phase 4 installs the CLI from: v4.3.0-jito.0 -> v4.3.0,
-# v4.3.0-rc.1-jito.1 -> v4.3.0-rc.1. Prints nothing and returns 1 for anything
-# else, a bare Agave tag (v4.3.0) included. The prerelease is limited to
-# -alpha.N, -beta.N or -rc.N on purpose: a free-form one would accept
-# v4.3.0-jito-jito and v4.3.0-bam-jito, whose bases have no Anza release (404)
-# — the same failure as the hand-stripped ${TAG%-jito} this replaces, which
-# leaves v4.3.0-jito.0 whole: release.anza.xyz has no release by that name.
+# Prints the Agave version a jito-solana tag is built on: v4.3.0-jito.0 ->
+# v4.3.0, v4.3.0-rc.1-jito.1 -> v4.3.0-rc.1. Prints nothing and returns 1 for
+# anything else, a bare Agave tag (v4.3.0) included, and that is what it is used
+# for: it tells a jito-solana tag from any other string. The prerelease is limited
+# to -alpha.N, -beta.N or -rc.N on purpose: a free-form one would accept
+# v4.3.0-jito-jito and v4.3.0-bam-jito.
 deeploy_tag_agave_base() {                        # <tag>
     [[ "${1:-}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)-jito(\.[0-9]+)?$ ]] || return 1
     printf '%s' "${BASH_REMATCH[1]}"

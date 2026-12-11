@@ -17,11 +17,13 @@ older binary would go through a whole build (a build of v4.3.2-jito took 724 s
 on the hardware above; the shipped pin has not been timed there) and then refuse
 to start. While the build
 is still ahead, the tag is checked before the disk phase erases anything: its
-form, the floor, and that it exists, both in the jito-solana repository and as
-an Anza CLI release for its base. A tag that does not exist, and one that cannot
-be checked, are refused there. After the checkout, the pinned tag must be at its
-pinned commit: if the tag has moved, the build is refused. Any other tag is
-built, and its commit is printed so it can be compared with the release page.
+form, the floor, and that it exists in the jito-solana repository. The Anza CLI
+release phase 4 installs is checked there too: one release, the same for every
+tag, for the install's directories and the `PATH` line. What does not exist, and
+what cannot be checked, is refused there. After the checkout, the pinned tag
+must be at its pinned commit: if the tag has moved, the build is refused. Any
+other tag is built, and its commit is printed so it can be compared with the
+release page.
 The build is made from a git checkout of the tag, submodules included: the `src:`
 in `agave-validator --version` is the first eight digits of that commit
 (`src:9a975684` for the pin), and a build from a source tarball, or from a

@@ -488,16 +488,15 @@ check "floor tag"           "$(deeploy_tag_version v4.2.0-jito)"          "4 2 0
 check "old tag"             "$(deeploy_tag_version v4.0.0-jito)"          "4 0 0"
 check "prerelease shape"    "$(deeploy_tag_version v4.2.0-beta.2-jito.1)" "4 2 0"
 check "rc shape"            "$(deeploy_tag_version v4.2.0-rc.1-jito)"     "4 2 0"
-# garbage does NOT parse — it used to be substituted straight into the anza URL
+# garbage does NOT parse
 for bad in latest v4.2 4.2.1-jito "" vX.Y.Z-jito; do
     ( deeploy_tag_version "$bad" ) >/dev/null 2>&1
     check "rejects '${bad:-<empty>}'" "$?" "1"
 done
 
 echo "== jito tag shape: the Agave base a jito tag names, or nothing =="
-# The base is the Anza release name phase 4 installs the CLI from. ${TAG%-jito}
-# left v4.3.0-jito.0 whole (a 404 at release.anza.xyz), and a bare Agave tag
-# passed with a warning.
+# The base is the Agave version the tag is built on. ${TAG%-jito} left
+# v4.3.0-jito.0 whole, and a bare Agave tag passed with a warning.
 while read -r tag want; do
     TBASE=$(deeploy_tag_agave_base "$tag"); TBRC=$?
     check "accepts $tag -> $want" "${TBRC}/${TBASE}" "0/${want}"
@@ -510,10 +509,10 @@ v4.3.0-rc.1-jito.1 v4.3.0-rc.1
 v4.4.0-alpha.3-jito.1 v4.4.0-alpha.3
 v4.3.0-jito.12 v4.3.0
 EOT
-# A free-form prerelease would let v4.3.0-jito-jito and v4.3.0-bam-jito through,
-# and their bases have no Anza release either; a prerelease needs its number
-# (v4.3.0-rc-jito). The last four test both anchors: a leading space, a leading
-# letter, a trailing space and a trailing newline.
+# A free-form prerelease would let v4.3.0-jito-jito and v4.3.0-bam-jito through;
+# a prerelease needs its number (v4.3.0-rc-jito). The last four test both
+# anchors: a leading space, a leading letter, a trailing space and a trailing
+# newline.
 SHAPE_BAD=(v4.3.0 v4.3.0-jito.x v4.3.0-jito. v4.3-jito latest "" v4.3.0-jito-jito
            v4.3.0-bam-jito v4.3.0-rc-jito v4.3.0-JITO v4.3.0-jito.0+meta
            v4.3.0-jito-1 v4.3.0-jito.0.1 4.3.0-jito
@@ -563,7 +562,7 @@ check_true "the pinned commit is 40 hex digits"          "[[ \"\${DEEPLOY_PIN_JI
 check "the recommended tag is v4.4.0-rc.1-jito"          "${DEEPLOY_RECOMMENDED_JITO_TAG:-<none>}" "v4.4.0-rc.1-jito"
 check "the pin is v4.4.0-jito"                           "${DEEPLOY_PIN_JITO_TAG:-<none>}"         "v4.4.0-jito"
 check "the pin is at the commit its tag peels to"        "${DEEPLOY_PIN_JITO_COMMIT:-<none>}"      "9a9756848e20745ab5e720741fef6c81dacbf455"
-check "the pin's -jito suffix parses: Anza base v4.4.0"  "$(deeploy_tag_agave_base "${DEEPLOY_PIN_JITO_TAG:-}")" "v4.4.0"
+check "the pin's -jito suffix parses: Agave base v4.4.0"  "$(deeploy_tag_agave_base "${DEEPLOY_PIN_JITO_TAG:-}")" "v4.4.0"
 check "the pin's numeric head is 4 4 0"                  "$(deeploy_tag_version "${DEEPLOY_PIN_JITO_TAG:-}")" "4 4 0"
 RNOTE=$(deeploy_tag_recommendation_note v4.3.0-jito.1); RNRC=$?
 check "below -> rc 0 (a note, not a refusal)" "$RNRC" "0"

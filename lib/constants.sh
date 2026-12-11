@@ -127,6 +127,16 @@ DEEPLOY_PIN_JITO_TAG="v4.4.0-jito"
 # pin refuses any other commit (toolchain_check_commit). Bump the two together.
 DEEPLOY_PIN_JITO_COMMIT="9a9756848e20745ab5e720741fef6c81dacbf455"
 
+# The Anza CLI release phase 4 installs before the build. It is the scaffold of the
+# install: the directories (~/.local/share/solana/install and active_release) and the
+# PATH line in root's .profile. Its programs run nothing here: the jito-solana
+# build brings its own solana and solana-keygen, and active_release points at that
+# build from then on. So the release need not be the one JITO_TAG is based on, and
+# it is not derived from the tag: Agave 4.5.0 came out with no CLI build
+# (2026-12-08; https://release.anza.xyz/v4.5.0/install still answered 404 on
+# 2026-12-11), and for want of it v4.5.0-jito could not have been installed.
+DEEPLOY_ANZA_CLI_TAG="v4.4.2"
+
 # Public community metrics endpoints (NOT secrets). mainnet-beta is the default:
 # it is the endpoint Anza's cluster docs and Jito's BAM guide give (docs/INSTALL.md,
 # Metrics). SFDP's metric-reporting check used to read one core metric,
