@@ -15,7 +15,9 @@
 
 DeePloy takes a fresh Ubuntu 24.04 server to a synced Agave + Jito-BAM
 mainnet-beta validator at `catchup 0`. It builds the client from source, tunes
-the box for it, and leaves the staked-key swap to you.
+the box for it, and leaves the staked-key swap to you. With `CLIENT="firebam"` it
+installs FireBAM, Jito's build of Firedancer, instead ([docs/INSTALL.md](docs/INSTALL.md));
+no box has been installed that way yet.
 
 ### What you need
 
@@ -119,7 +121,8 @@ annotated but not signed, so a checksum proves integrity, not authorship.
 DeePloy is not a daemon and does not supervise the validator. `solana.service`
 runs the node. The rest of what it installs is DeePloy's own and keeps running
 without it: `performance-tweaks.service` and `solana-sysctl.service` reapply
-host tuning at every boot, and an mlx5 or bnxt_en NIC adds a tuning unit.
+host tuning at every boot, and an mlx5 or bnxt_en NIC adds a tuning unit. A FireBAM
+box has other units ([docs/INSTALL.md](docs/INSTALL.md)).
 Phase 2 also leaves exactly one `GOVERNOR="performance"` line in
 `/etc/default/cpufrequtils` and keeps the file's other lines.
 
@@ -136,7 +139,7 @@ across its single reboot. The automatic resume disables it; a manual
 
 ## Documentation
 
-- [docs/INSTALL.md](docs/INSTALL.md) — hardware, the disk trade-off, phases 0-8, MEV
+- [docs/INSTALL.md](docs/INSTALL.md) — hardware, the disk trade-off, phases 0-8, MEV, FireBAM
 - [docs/OPERATING.md](docs/OPERATING.md) — commands and `deeploy.conf`
 - [docs/UPGRADE.md](docs/UPGRADE.md) — upgrades on a staked box
 - [docs/KEY-MODEL.md](docs/KEY-MODEL.md) — the staked key in full
@@ -168,8 +171,10 @@ those revisions has been executed on hardware, the revision you are reading
 included: the stored commission as the default of a phase 6 re-run, the
 DoubleZero multicast flag as DeePloy renders it (the same form, written by
 hand, has run on a mainnet node), `jq` in phase 4, the Anza CLI release phase 4
-installs, the pin, `verify`'s reading of its BAM log lines, and the refusal of
-`upgrade --rollback` to a release with no `agave-validator`. Of the changes
+installs, the pin, `verify`'s reading of its BAM log lines, the refusal of
+`upgrade --rollback` to a release with no `agave-validator`, chrony in phase 1, the
+closed socket of `doublezerod`, the rings of a bnxt_en card as phase 6 sets them
+now, and the whole of the FireBAM path. Of the changes
 before them, the needrestart deferral itself (the file was written on the box,
 no package was upgraded there), the preflight's online-CPU count and the
 warning for a leftover `POH_CORE` did not run there either. The pinned
@@ -199,6 +204,8 @@ operator from the tag; nobody has built it with DeePloy.
 - `upgrade` has run on hardware only on a node that was not voting as the
   staked identity (above). On one that is, it asks for a typed `yes` first;
   that path has not run on hardware.
+- FireBAM is install-only: on a FireBAM box `upgrade` and `import` refuse, and no box
+  moves from one client to the other.
 - `dz-connect` hands your keypair path to `doublezero-solana`, which comes from
   an apt repository and is not pinned here.
 - The build downloads rustup-init, the anza installer, jito-solana and a clone

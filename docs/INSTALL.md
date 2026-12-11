@@ -51,7 +51,7 @@ volume. `--yes`/`--post-reboot` never answer that question.
 | # | Phase | What it does |
 |---|---|---|
 | 0 | Preflight | root/OS/CPU/RAM/disk/NIC audit, mainnet genesis guard, closest-region scoring |
-| 1 | Base | needrestart drop-in, packages, SSH-port change (verify-or-rollback), core ufw; SSH is rate-limited (`ufw limit`: an address with 6 or more new connections in 30 s is refused) |
+| 1 | Base | needrestart drop-in, packages, chrony for the clock, SSH-port change (verify-or-rollback), core ufw; SSH is rate-limited (`ufw limit`: an address with 6 or more new connections in 30 s is refused) |
 | 2 | Tuning | **dynamic isolation of the XDP cores → GRUB**, performance-tweaks, sysctl, NOFILE → reboot gate |
 | 3 | Disk | detect → confirm → blkdiscard + mkfs.xfs + mount + fstab + symlink |
 | 4 | Toolchain | rustup, anza CLI, build jito-solana @ tag (LTO, `target-cpu=native`), setcap |
@@ -155,3 +155,91 @@ Alpenglow is enabled. SFDP's API, read on 2026-10-22 for one validator, shows
 `METRICS_TARGET="bam"` in `deeploy.conf` sends them to the BAM community
 endpoint instead, and `export` carries that choice. `SOLANA_METRICS_CONFIG` in
 the environment overrides both.
+
+## FireBAM
+
+`CLIENT="firebam"` in `deeploy.conf` installs FireBAM, Jito's build of Firedancer
+with BAM, in place of jito-solana. The phases, the typed `yes` before a disk is
+erased, the one reboot and the key model are the same; this section is about what
+differs. Phase 0 records the client, and the box keeps it: DeePloy does not move a
+box from one client to the other.
+
+**This path has not run on hardware yet.** The settings are those of mainnet
+validators that run FireBAM v26.11.3 under stake and were set up by hand.
+
+### The hardware
+
+Phase 0 puts each item into one of three tiers. Tier 1 is what FireBAM has run on
+under stake. Tier 2 is what Firedancer supports and has not been run there: phase
+0 warns, and asks for one typed `yes`. The rest is refused.
+
+| | Tier 1 | Tier 2 | Refused |
+|---|---|---|---|
+| CPU | AMD Zen 4; Intel with Ice Lake server's AVX-512 | AMD Zen 2, 3 and 5; other Intel with AVX2 | anything else |
+| Cores | 24 with SMT, thread *n* beside *n*+24 | 24 and more | fewer than 24; more than one NUMA node |
+| RAM | 251 GiB and more | less, with 64 GiB left beside the huge pages | less than that |
+| Network card (driver) | `ice`, `mlx5_core`, `bnxt_en` | `i40e`, `ixgbe` | any other; a bond |
+| Data disks | two NVMe, or a data RAID array; 700 GB for the accounts | | the system volume: FireBAM's user cannot enter `/root` |
+
+The network card needs a public IPv4 address. A BAM node 28 ms away or farther gets
+a warning: BAM checks a limit of 30 ms at every login.
+
+### What each phase does
+
+| # | On a FireBAM box |
+|---|---|
+| 0 | the tiers above, and the target FireBAM is built for |
+| 1 | also: the system user `firedancer`, no unattended upgrades, no core dumps |
+| 2 | sysctl, the governor, the housekeeping CPUs: CPU 0 and its SMT sibling, for everything but FireBAM's tiles. GRUB waits for phase 6 |
+| 3 | also: the data directories, `/mnt/ledger/firedancer` and `/mnt/accounts/firedancer`, or `/mnt/data/firedancer` |
+| 4 | builds FireBAM from source into `/opt/firebam/<tag>/bin/firedancer`; `solana` and `solana-keygen` come from the Anza CLI release |
+| 5 | the same; it prints FireBAM's key move |
+| 6 | `config.toml`, which FireBAM's own binary reads before it is written; `solana.service`; the start guard; the network card; GRUB: the isolated CPUs, and as many 1 GiB huge pages as the binary asks for, with a few to spare for the next release |
+| 7 | the same |
+| 8 | checks what the reboot brought, makes the first start (below), waits until FireBAM has caught up, verifies |
+
+`FIREBAM_TAG` names the release to build. Without it that is the pin, v26.11.3,
+which has to be at its pinned commit; any other tag is built as it is. Below
+v26.11.1 a tag is refused, and below v26.11.2 it gets a warning: SFDP requires
+Firedancer 26.11.2 or newer from epoch 1113. FireBAM takes its blocks from BAM, so
+`MEV_MODE="relayer"` is refused. `FD_TELEMETRY="true"` turns on the diagnostics that
+Firedancer sends to its developers by default; DeePloy turns them off.
+
+### The first start
+
+Firedancer changes the channels of the network card when it starts. Should that
+cut the network, nobody can log in and undo it. So until one start has gone well,
+`solana.service` does not start at boot, and phase 8 arms a reboot in 10 minutes
+before it starts FireBAM. The reboot is called off, and the unit enabled, when XDP
+is on the card and a connection to one of three public addresses opens, three times
+in a row. Otherwise the box reboots and FireBAM stays down; `install --only 8`, at
+a terminal, tries again.
+
+### What stays on the box
+
+- `deeploy-fd-guard.service`, before every start: after a crash on the staked
+  identity Firedancer does not start until the vote history of the sync identity
+  has its name back, and this gives it back ([KEY-MODEL.md](KEY-MODEL.md)).
+- `deeploy-fd-irqpin.service`, after every start: a CPU for each receive channel of
+  the network card.
+- `deeploy-fd-hk.service`, at boot: no C6 idle states on the housekeeping CPUs.
+- `deeploy-fd-nic.service`, at boot, on `ice` and `bnxt_en`: the card's rings. On
+  `ice` the module `irdma` is blacklisted too, because Firedancer does not start
+  while it is bound to the card. Do not unload it by hand: that can take the
+  network with it.
+
+Firedancer takes its packets from the card before the firewall sees them, so ufw
+neither protects nor blocks its ports. Its RPC listens on 127.0.0.1 only.
+
+### What this version does not do
+
+`upgrade` and `import` refuse on a FireBAM box.
+
+### `render`
+
+`deeploy.sh render --out <dir>` is for a box that runs FireBAM already, one set up
+by hand for example. It writes every file an install would write, GRUB's aside,
+under `<dir>/files`, and the comparison with what the box has into
+`<dir>/compare.txt`. It changes nothing outside `<dir>`, and it needs a
+`deeploy.conf` with `CLIENT`, `VOTE_ACCOUNT_PUBKEY`, `BAM_URL`, `BLOCK_ENGINE_URL`
+and `SHRED_RECEIVER_ADDRESS`.

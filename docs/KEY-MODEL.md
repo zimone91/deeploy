@@ -100,3 +100,35 @@ slots. Read the source.
 
 ---
 
+## On a FireBAM box
+
+The model is the same: FireBAM syncs on the throwaway identity, DeePloy reads the
+staked key in the places listed above and in no other, and you move it in by hand.
+The commands are Firedancer's. Phase 5 prints them with the paths of your box, and
+so does the end of the install. No box has run them yet as DeePloy prints them.
+
+1. **The old validator stops voting first**, as above, whichever client it runs.
+2. **Its vote history comes here, to a path of its own.** On an Agave validator the
+   file is `vote_history-<staked-pubkey>.bin` in the ledger; on a Firedancer one that
+   has just given the identity up it is `vote_history-<staked-pubkey>.bin.bak`, in
+   its vote history directory. Copy it when it has stopped changing, and compare the
+   sha256. Not into FireBAM's own data directory: the files there are FireBAM's.
+3. **The staked key goes in together with that file:**
+   `firedancer set-identity <key> --vote-history-file <file> --config <config>`.
+   With `-` in place of the key Firedancer reads it from standard input, so it can be
+   piped over ssh and never touches this disk (`offbox`). **Never leave out
+   `--vote-history-file`:** Firedancer would take the identity for one that has never
+   voted, and could vote against the votes the old validator cast.
+4. **Check it.** `firedancer get-identity --config <config>` names the identity, and
+   the vote account's last vote moves on.
+
+Any restart of FireBAM, after a crash or a reboot, brings it back on the sync
+identity, and it does not vote until you repeat step 3. Firedancer refuses to start
+while the sync identity's vote history is set aside, as it is after a key move;
+`deeploy-fd-guard.service` runs before every start and puts it back. For step 3 after
+such a restart the newest vote history is this box's own
+`vote_history-<staked-pubkey>.bin`, unless another node has voted since. Pass a copy
+of it.
+
+Against core dumps `solana.service` sets `LimitCORE=0`, and phase 1 disables apport,
+which would be handed a core whatever that limit.

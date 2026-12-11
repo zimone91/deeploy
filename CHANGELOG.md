@@ -5,6 +5,56 @@ All notable changes to DeePloy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and DeePloy adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+DeePloy can install FireBAM, Jito's build of Firedancer with BAM. Nothing in this
+section has run on hardware.
+
+### Added
+- **`CLIENT="firebam"` installs FireBAM v26.11.3 instead of jito-solana**
+  ([docs/INSTALL.md](docs/INSTALL.md)). `jito` stays the default, and a box
+  keeps the client it was installed with. Phase 0 sorts the hardware into what
+  FireBAM has run on under stake, what Firedancer supports, and what is refused.
+  Phase 4 builds the release on the box, at its pinned commit. Phase 6 has that
+  binary read its config before the file is written, and reserves the 1 GiB huge
+  pages the binary asks for. The first start has a reboot armed, which is called off
+  once the network is seen to work. `verify` reads Firedancer's metrics, journal and
+  RPC. `upgrade` and `import` refuse on a FireBAM box in this version.
+- **`deeploy.sh render --out <dir>`** writes the files an install of FireBAM would
+  write, and a comparison with a box that runs it already. It changes nothing outside
+  that directory.
+
+### Changed
+- **chrony keeps the clock, in place of ntp.** Phase 1 installed `ntp`, which on
+  Ubuntu 24.04 is ntpsec; where systemd-timesyncd was older than the one in the
+  archive, apt refused it and the phase ended. Phase 1 now puts chrony in the place
+  of the time daemon it finds, adds `time.cloudflare.com` and the pool.ntp.org zone
+  of the box's continent to its sources, and gives it 180 s to synchronise the clock.
+  If it does not, and the daemon before it had, that one comes back. Beside a running
+  validator whose clock is not known to be synchronised nothing is changed: chrony
+  steps a clock that is more than a second off when it starts.
+- **Only root and the group `doublezero` reach doublezerod's socket.** The package
+  opens it to every user of the box, and the daemon behind it may change the network.
+  A systemd drop-in closes the directory (0750). Phase 1 no longer restarts
+  doublezerod while a tunnel is up: that dropped it.
+- **bnxt_en: rings of 2048/512 in place of 512/512.** At 512 one card dropped 5-8 %
+  of the packets that reached it (2026-10-25); at 2048/512 the same card dropped 0.28
+  a second (November 2026). The offloads go off first, because with hardware GRO on
+  the driver takes 2047 at most. What the card refuses now fails
+  `nic-tuning.service`, which hid it before. The validator starts all the same. Phase
+  2 counts the XDP huge pages for these rings (40 for two XDP cores, 32 before). On a
+  box installed by 0.1.x, `install --only 2` and `install --only 6`, then a planned
+  reboot, bring both.
+- **Phase 6 leaves a bnxt_en card alone while the validator runs.** A change of the
+  rings resets the card. It comes with the next boot.
+
+### Fixed
+- **Phase 8, `verify` and `upgrade` ask the RPC port `validator.sh` has.** With an
+  `RPC_PORT` of its own in `deeploy.conf`, `install --config` served RPC there, and
+  the probes asked 8899, where nothing answers: phase 8 waited its hour and reported
+  a node that is not synced (backlog DEEPLOY-F1). Phase 6 records the port now, and a
+  later run that names none keeps it.
+
 ## [0.1.2] - 2026-12-11
 
 SFDP requires Agave 4.5.0 or newer from epoch 1113, which starts around 01:00
