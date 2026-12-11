@@ -89,6 +89,9 @@ check "v4.3.0-jito.0 -> one warning, the recommendation" \
 ask() { REPLY="${DEEPLOY_RECOMMENDED_JITO_TAG:-v4.3.2-jito}"; }
 UPR=$( ( upgrade_check_releases; echo "CHOSEN $UPGRADE_TAG" ) 2>&1 ); UPRRC=$?
 check "the recommended tag -> proceeds, no warning" "$UPRRC|$(lines_with WARN "$UPR")" "0|"
+ask() { REPLY="v4.5.0-rc.1-jito"; }
+UPR=$( ( upgrade_check_releases; echo "CHOSEN $UPGRADE_TAG" ) 2>&1 ); UPRRC=$?
+check "v4.5.0-rc.1-jito -> proceeds, with the recommendation's warning" "$UPRRC|$(lines_with CHOSEN "$UPR")|$(lines_with WARN "$UPR" | grep -c 'v4.5.0-rc.1-jito is below the recommended')" "0|CHOSEN v4.5.0-rc.1-jito|1"
 unset -f ask
 
 echo "== R10-1: live-identity guard (getIdentity, fail-closed) =="

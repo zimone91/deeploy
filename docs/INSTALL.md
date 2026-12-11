@@ -7,9 +7,9 @@ Target: a fresh Ubuntu 24.04 x86-64 box (every run so far: 48 threads,
 and a bare Enter at the install's tag prompt builds the same tag; a run without
 a terminal has to name one. The pin is also the **recommended** minimum: SFDP
 requires Agave 4.5.0 or newer from epoch 1113. A tag below it gets a warning at
-the build, the upgrade and the render, and the run goes on. The comparison reads
-MAJOR.MINOR.PATCH only, so a 4.5.0 prerelease, which is below that requirement,
-gets no warning. The code enforces a floor of **v4.2.0-jito**.
+the build, the upgrade and the render, and the run goes on; a prerelease of
+4.5.0, such as `v4.5.0-rc.1-jito`, is below it. The code enforces a floor of
+**v4.2.0-jito**.
 Older clients are refused before the build: where XDP is off, the generated
 `validator.sh` passes `--no-xdp`, which does not exist before 4.2.0, so an
 older binary would go through a whole build (a build of v4.3.2-jito took 724 s

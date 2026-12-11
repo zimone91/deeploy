@@ -14,5 +14,5 @@ release is kept, so rollback is one symlink flip, behind the same check.
 
 The tag has the install's floor: below **v4.2.0-jito** the upgrade is refused
 before anything is built. Below the recommended **v4.5.0-jito** it warns (SFDP
-requires Agave 4.5.0 or newer from epoch 1113) and goes on. The comparison
-reads MAJOR.MINOR.PATCH only: a 4.5.0 prerelease gets no warning.
+requires Agave 4.5.0 or newer from epoch 1113) and goes on; a prerelease of
+4.5.0, such as `v4.5.0-rc.1-jito`, is below it.

@@ -549,7 +549,7 @@ UWHY=$(deeploy_tag_floor_problem v4.2.1-jito "not-a-tag"); URC=$?
 check "bad floor -> rc1"                 "$URC" "1"
 check "bad floor -> named internal"      "$(grep -c 'internal: version floor' <<<"$UWHY")" "1"
 
-echo "== recommendation: below it a note, never a refusal (the floor's comparison) =="
+echo "== recommendation: below it a note, never a refusal =="
 # ${…:-}: without the constant (the old tree) these checks fail instead of set -u
 # killing the file.
 check_true "recommended constant is itself a version tag" "deeploy_tag_version \"\${DEEPLOY_RECOMMENDED_JITO_TAG:-}\" >/dev/null"
@@ -595,15 +595,52 @@ for t in "${DEEPLOY_RECOMMENDED_JITO_TAG:-v4.5.0-jito}" v4.5.1-jito v5.0.0-jito;
     TN=$(deeploy_tag_recommendation_note "$t"); TNRC=$?
     check "at or above: $t -> nothing, rc 0" "${TNRC}/${TN}" "0/"
 done
-# The 4.5.0 prereleases (all of them tags of the repository) are below SFDP's 4.5.0, and the note stays silent: the comparison reads MAJOR.MINOR.PATCH only. The docs and the example say so.
+# A prerelease of the recommended release has its numbers and comes before it. These three are tags of the repository;
+# 0.1.1 said nothing about such a tag. The docs and the example say what happens now.
 for t in v4.5.0-beta.0-jito v4.5.0-rc.0-jito v4.5.0-rc.1-jito; do
     TN=$(deeploy_tag_recommendation_note "$t"); TNRC=$?
-    check "a 4.5.0 prerelease below the requirement ($t) -> no note: the comparison reads MAJOR.MINOR.PATCH only" "${TNRC}/${TN}" "0/"
+    check "a prerelease of the recommended release ($t) -> the note, rc 0" \
+          "${TNRC}/${TN}" "0/${t} is below the recommended v4.5.0-jito: SFDP requires Agave 4.5.0 or newer from epoch 1113"
 done
-check "INSTALL: says a 4.5.0 prerelease gets no warning" \
-      "$(grep -cF 'The comparison reads MAJOR.MINOR.PATCH only, so a 4.5.0 prerelease, which is below that requirement, gets no warning.' <<<"$IJ")" "1"
-check "UPGRADE: says a 4.5.0 prerelease gets no warning" \
-      "$(grep -cF 'The comparison reads MAJOR.MINOR.PATCH only: a 4.5.0 prerelease gets no warning.' <<<"$UJ")" "1"
+check "INSTALL: says a prerelease of the recommended release is below it" \
+      "$(grep -cF "A tag below it gets a warning at the build, the upgrade and the render, and the run goes on; a prerelease of 4.5.0, such as \`v4.5.0-rc.1-jito\`, is below it." <<<"$IJ")" "1"
+check "UPGRADE: says a prerelease of the recommended release is below it" \
+      "$(grep -cF "from epoch 1113) and goes on; a prerelease of 4.5.0, such as \`v4.5.0-rc.1-jito\`, is below it." <<<"$UJ")" "1"
+# The whole order, against a release and against a prerelease (0.1.1 recommended v4.4.0-rc.1-jito). Numbers are numbers:
+# rc.9 comes before rc.10, and a zero-padded one is decimal.
+while read -r rec tag want; do
+    GOT=$( ( DEEPLOY_RECOMMENDED_JITO_TAG=$rec; [[ -n "$(deeploy_tag_recommendation_note "$tag")" ]] && echo below || echo "not below" ) )
+    check "recommended $rec: $tag is ${want//_/ }" "$GOT" "${want//_/ }"
+done <<'EOT'
+v4.5.0-jito v4.4.9-jito below
+v4.5.0-jito v4.4.9-rc.9-jito below
+v4.5.0-jito v4.5.0-alpha.4-jito below
+v4.5.0-jito v4.5.0-rc.10-jito.2 below
+v4.5.0-jito v4.5.0-jito not_below
+v4.5.0-jito v4.5.0-jito.1 not_below
+v4.5.0-jito v4.05.0-jito not_below
+v4.5.0-jito v4.5.1-rc.0-jito not_below
+v4.5.0-jito v4.6.0-alpha.0-jito not_below
+v4.5.0-jito v5.0.0-alpha.2-jito not_below
+v4.5.0-jito v4.5.0-rc.1 below
+v4.4.0-rc.1-jito v4.4.0-alpha.5-jito below
+v4.4.0-rc.1-jito v4.4.0-beta.1-jito below
+v4.4.0-rc.1-jito v4.4.0-rc.0-jito below
+v4.4.0-rc.1-jito v4.4.0-rc.1-jito not_below
+v4.4.0-rc.1-jito v4.4.0-rc.2-jito not_below
+v4.4.0-rc.1-jito v4.4.0-jito not_below
+v4.4.0-rc.10-jito v4.4.0-rc.9-jito below
+v4.4.0-rc.9-jito v4.4.0-rc.10-jito not_below
+v4.4.0-rc.8-jito v4.4.0-rc.09-jito not_below
+v4.4.0-rc.9-jito v4.4.0-rc.09-jito not_below
+v4.4.0-beta.0-jito v4.4.0-alpha.9-jito below
+v4.4.0-alpha.9-jito v4.4.0-beta.0-jito not_below
+EOT
+# It warns and refuses nothing: the floor still reads the numbers alone, so a prerelease of the floor passes it.
+FN=$(deeploy_tag_floor_problem v4.2.0-rc.0-jito); FNRC=$?
+check "the floor does not refuse a prerelease of the floor" "${FNRC}/${FN}" "0/"
+NOISE=$( ( set -E; deeploy_init_traps; trap - EXIT; for t in latest "" v4.4.0-jito v4.5.0-rc.1-jito v4.5.0-jito v4.6.0-jito; do N=$(deeploy_tag_recommendation_note "$t"); done; : "$N" ) 2>&1 )
+check "the note under the ERR trap -> no stray [FAIL] line" "$(grep -cE '\[FAIL\] line [0-9]+' <<<"$NOISE")" "0"
 TN=$(deeploy_tag_recommendation_note latest); TNRC=$?
 check "garbage -> nothing, rc 0 (refusing it is the floor's job)" "${TNRC}/${TN}" "0/"
 

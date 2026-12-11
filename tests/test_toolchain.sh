@@ -85,6 +85,9 @@ state_clear jito_tag
 TROUT=$( ( JITO_TAG="${DEEPLOY_RECOMMENDED_JITO_TAG:-v4.3.2-jito}" toolchain_resolve_config; echo RESOLVED ) 2>&1 ); TRRC=$?
 check "the recommended tag -> resolves, no warning" "$TRRC|$(lines_with RESOLVED "$TROUT")|$(lines_with WARN "$TROUT")" "0|RESOLVED|"
 state_clear jito_tag
+TROUT=$( ( JITO_TAG=v4.5.0-rc.1-jito toolchain_resolve_config; echo RESOLVED ) 2>&1 ); TRRC=$?
+check "v4.5.0-rc.1-jito -> resolves, with the recommendation's warning" "$TRRC|$(lines_with RESOLVED "$TROUT")|$(lines_with WARN "$TROUT" | grep -c 'v4.5.0-rc.1-jito is below the recommended')" "0|RESOLVED|1"
+state_clear jito_tag
 TSOUT=$( ( JITO_TAG=v4.3.0 toolchain_resolve_config; echo RESOLVED ) 2>&1 ); TSRC=$?
 check "bare Agave v4.3.0 -> resolve fails"     "$([[ $TSRC -ne 0 ]] && echo refused || echo "rc=$TSRC")" "refused"
 check "refusal names the tag and the shape"    "$(grep -cF "'v4.3.0': it is not a jito-solana version tag" <<<"$TSOUT")" "1"

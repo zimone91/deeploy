@@ -34,8 +34,8 @@ SNAPSHOTS_PATH="/root/solana/snapshots"   # rides with the LEDGER disk (I/O isol
 # --- Build (jito-solana from source) ---
 JITO_TAG="v4.5.0-jito"                 # see github.com/jito-foundation/jito-solana/releases
 #                                      # RECOMMENDED: v4.5.0-jito or newer (SFDP requires
-#                                      # Agave 4.5.0 from epoch 1113); tags below 4.5.0 get a
-#                                      # warning, a 4.5.0 prerelease gets none
+#                                      # Agave 4.5.0 from epoch 1113); a tag below it, a 4.5.0
+#                                      # prerelease included, gets a warning
 #                                      # MINIMUM SUPPORTED: v4.2.0-jito (older
 #                                      # tags lack --no-xdp)
 

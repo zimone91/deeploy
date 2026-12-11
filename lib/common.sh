@@ -247,15 +247,41 @@ deeploy_tag_floor_problem() {                     # <tag> [<floor-tag>]
     return 1
 }
 
-# Prints one line when <tag> is a version below DEEPLOY_RECOMMENDED_JITO_TAG,
-# nothing otherwise: the floor's comparison above, against the recommendation.
-# Always returns 0, because the three callers read it inside $( ), where a
-# non-zero status wakes the ERR trap. Garbage prints nothing: refusing it is the
-# floor's job, and every caller runs that check first.
+# Prints "MAJOR MINOR PATCH STAGE N", the five numbers a version tag is ordered
+# by. STAGE is 0 for -alpha.N, 1 for -beta.N, 2 for -rc.N and 3 for a release (N
+# is 0 then), so a prerelease comes before its release: v4.5.0-rc.1-jito ->
+# "4 5 0 2 1", v4.5.0-jito -> "4 5 0 3 0". A Jito revision (-jito.1) has no part
+# in it: the Agave version under it is the same. Anything that is not a version
+# tag prints nothing. Always returns 0, like the note below, which reads it
+# inside $( ).
+deeploy_tag_order() {                             # <tag>
+    local head stage=3 n=0
+    head="$(deeploy_tag_version "${1:-}")" || return 0
+    if [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.([0-9]+) ]]; then
+        case "${BASH_REMATCH[1]}" in alpha) stage=0 ;; beta) stage=1 ;; *) stage=2 ;; esac
+        n="${BASH_REMATCH[2]}"
+    fi
+    printf '%s %s %s' "$head" "$stage" "$n"
+}
+
+# Prints one line when <tag> comes before DEEPLOY_RECOMMENDED_JITO_TAG, nothing
+# otherwise. The floor above reads the numbers alone; this counts a prerelease as
+# older than its release too, because the recommendation is SFDP's minimum and
+# 4.5.0-rc.1 does not meet 4.5.0. It is a note: it refuses nothing. Always
+# returns 0, because the three callers read it inside $( ), where a non-zero
+# status wakes the ERR trap. Garbage prints nothing: refusing it is the floor's
+# job, and every caller runs that check first.
 deeploy_tag_recommendation_note() {               # <tag>
-    deeploy_tag_floor_problem "${1:-}" "${DEEPLOY_RECOMMENDED_JITO_TAG:-}" >/dev/null && return 0
-    deeploy_tag_version "${1:-}" >/dev/null || return 0
-    printf '%s is below the recommended %s: %s' "$1" "$DEEPLOY_RECOMMENDED_JITO_TAG" "$DEEPLOY_RECOMMENDED_JITO_WHY"
+    local i; local -a tag_nums rec_nums
+    read -r -a tag_nums <<<"$(deeploy_tag_order "${1:-}")"
+    read -r -a rec_nums <<<"$(deeploy_tag_order "${DEEPLOY_RECOMMENDED_JITO_TAG:-}")"
+    (( ${#tag_nums[@]} == 5 && ${#rec_nums[@]} == 5 )) || return 0
+    for i in 0 1 2 3 4; do
+        (( 10#${tag_nums[i]} == 10#${rec_nums[i]} )) && continue
+        (( 10#${tag_nums[i]} > 10#${rec_nums[i]} )) && return 0
+        printf '%s is below the recommended %s: %s' "$1" "$DEEPLOY_RECOMMENDED_JITO_TAG" "$DEEPLOY_RECOMMENDED_JITO_WHY"
+        return 0
+    done
     return 0
 }
 

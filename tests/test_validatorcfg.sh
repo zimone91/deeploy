@@ -598,6 +598,8 @@ check "env tag below the recommendation -> rendered (rc 0)" "$VRWRC" "0"
 check "  with one warning naming the recommendation"        "$(grep -c "below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}" <<<"$VRW")" "1"
 VRN=$( ( JITO_TAG="${DEEPLOY_RECOMMENDED_JITO_TAG:-v4.3.2-jito}" MEV_MODE=bam validatorcfg_resolve_config ) 2>&1 )
 check "the recommended tag -> no such warning"              "$(grep -c 'below the recommended' <<<"$VRN")" "0"
+VRP=$( ( JITO_TAG=v4.5.0-rc.1-jito MEV_MODE=bam validatorcfg_resolve_config ) 2>&1 ); VRPRC=$?
+check "v4.5.0-rc.1-jito -> rendered, with the warning"      "$VRPRC|$(grep -c 'v4.5.0-rc.1-jito is below the recommended' <<<"$VRP")" "0|1"
 # nothing known at all -> proceed, but SAY what is being assumed
 state_clear jito_tag
 VFW=$( ( unset JITO_TAG; MEV_MODE=bam validatorcfg_resolve_config ) 2>&1 ); VFWRC=$?

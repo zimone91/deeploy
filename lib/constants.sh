@@ -107,9 +107,8 @@ DEEPLOY_MIN_JITO_TAG="v4.2.0-jito"
 # sfdp_required_versions, read on 2026-12-11: the row for epoch 1113 has
 # agave_min_version 4.5.0 and firedancer_full_min_version 26.11.2; epochs
 # 1110-1112 have 4.5.0-rc.1 and 26.11.1). The note is deeploy_tag_recommendation_note
-# (common.sh): the floor's own comparison, against this tag. It reads MAJOR.MINOR.PATCH
-# only, so a 4.5.0 prerelease raises no note, although it is below SFDP's 4.5.0
-# (backlog RECOMMENDATION-PRERELEASE). It is SFDP's requirement and says nothing of
+# (common.sh). Unlike the floor it counts a prerelease as older than its release, so
+# v4.5.0-rc.1-jito gets the note. It is SFDP's requirement and says nothing of
 # which tags run Alpenglow: votor, the migration code and the vote-history guard are
 # already in the v4.2.0-jito tree.
 DEEPLOY_RECOMMENDED_JITO_TAG="v4.5.0-jito"
