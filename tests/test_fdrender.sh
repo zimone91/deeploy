@@ -108,7 +108,7 @@ for d in mlx5_core ice bnxt_en i40e "mlx5_core DoubleZero"; do
     check "$d: not a byte, a mode or a time of it is another" "$(diff "$WORK/before" "$WORK/after")" ""
     check "$d: nothing was run that changes anything" \
         "$(grep -vxE 'uname -[mr]|ip route show default|ip -4 -o addr show dev enp1s0|ip link show doublezero[01]|findmnt -no TARGET [a-z/]+|solana-keygen pubkey /root/solana/unstaked-identity.json|sshd -T|ethtool -[gik] enp1s0|systemctl cat apport.service|systemd-detect-virt *|journalctl -k -b --no-pager -q|grub-editenv list' "$CALLS")" ""
-    if [[ "$d" != *DoubleZero ]]; then check "$d: the config is the one an install writes" "$(diff "$HERE/golden/firebam-$d.toml" "$OUT/files$FD_ROOT/v26.11.3/config.toml")" ""; fi
+    if [[ "$d" != *DoubleZero ]]; then check "$d: the config is the one an install writes" "$(diff "$HERE/golden/firebam-$d.toml" "$OUT/files$FD_ROOT/v26.11.4/config.toml")" ""; fi
     check "$d: no temporary file is left" "$(find "$OUT" -name '.*' -mindepth 1)" ""
     check "$d: only root reads it"        "$(stat -c %a "$OUT")" "700"
 done
@@ -128,7 +128,7 @@ FILES='/etc/apt/99deeploy-firebam
 /etc/systemd/system/deeploy-fd-hk.service
 /etc/systemd/system/deeploy-fd-irqpin.service
 /etc/systemd/system/solana.service
-/opt/firebam/v26.11.3/config.toml
+/opt/firebam/v26.11.4/config.toml
 /usr/local/sbin/deeploy-fd-guard.sh
 /usr/local/sbin/deeploy-fd-hk.sh
 /usr/local/sbin/deeploy-fd-irqpin.sh'
@@ -149,7 +149,7 @@ check "  with the rings"                  "$(grep -c '^ExecStart=/usr/sbin/ethto
 check "  and they are compared"           "$(cmp_line 'RINGS     enp1s0: rx and tx 4096 2048   live: 2048 256')" "1"
 box bnxt_en; conf 'DZ_ENABLED=true'; render --out "$OUT" >/dev/null
 check "bnxt_en, with DoubleZero"          "$(files)" "$(more /etc/systemd/system/deeploy-fd-nic.service /etc/systemd/system/doublezerod.service.d/{10-private-socket,override}.conf)"
-check "  its group is in the config"      "$(grep -c '"233.84.178.1:7733"' "$OUT/files$FD_ROOT/v26.11.3/config.toml")" "1"
+check "  its group is in the config"      "$(grep -c '"233.84.178.1:7733"' "$OUT/files$FD_ROOT/v26.11.4/config.toml")" "1"
 check "  its rules are in the firewall"   "$(grep -c 'doublezero0' "$OUT/ufw.txt")" "4"
 box mlx5_core; ( cd "$WORK" && rm -rf rel ); render --out rel/ated >/dev/null
 check "--out from here"                   "$(find "$WORK/rel/ated" -mindepth 1 -maxdepth 1 | sed 's|.*/||' | sort | tr '\n' ' ')" "commands.txt compare.txt files log.txt preflight.txt ufw.txt "
@@ -157,7 +157,7 @@ check "--out from here"                   "$(find "$WORK/rel/ated" -mindepth 1 -
 echo "== what DeePloy recorded comes first =="
 box mlx5_core; state client firebam; state disk_layout raid-volume; state fd_nic enp9s9; state nic_driver i40e; state vote_account_pubkey Vote222222222222222222222222222222222222222
 check "rc"                                "$(render --out "$OUT")" "0"
-C="$OUT/files$FD_ROOT/v26.11.3/config.toml"
+C="$OUT/files$FD_ROOT/v26.11.4/config.toml"
 check "the layout, the card, the vote account" "$(grep -cE '^    (base = "/mnt/data/firedancer"|vote_account = "Vote2222.*"|interface = "enp9s9")$' "$C")" "3"
 check "and it is still the same record"   "$(cat "$DEEPLOY_STATE_DIR"/state.d/* | tr -d '\n')" "firebamraid-volumeenp9s9i40eVote222222222222222222222222222222222222222"
 box mlx5_core; answer findmnt 'case "$*" in *"/mnt/data") echo "${!#}" ;; esac'; render --out "$OUT" >/dev/null
@@ -177,13 +177,13 @@ check "  everything else is there"        "$(files)" "$(grep -v config.toml <<<"
 check "  install is not offered"          "$(said 'install --resume')" "0"
 
 echo "== the huge pages =="
-mem() { mkdir -p "$FD_ROOT/v26.11.3/bin"; printf '#!/usr/bin/env bash\ncp "$3" "$WORKDIR/fdsaw"\n%s\n' "$1" >"$FD_ROOT/v26.11.3/bin/firedancer"; chmod 755 "$FD_ROOT/v26.11.3/bin/firedancer"; }
+mem() { mkdir -p "$FD_ROOT/v26.11.4/bin"; printf '#!/usr/bin/env bash\ncp "$3" "$WORKDIR/fdsaw"\n%s\n' "$1" >"$FD_ROOT/v26.11.4/bin/firedancer"; chmod 755 "$FD_ROOT/v26.11.4/bin/firedancer"; }
 export WORKDIR="$WORK"
 MEM='printf "  Required Gigantic Pages  151\n  Required Huge Pages      3532\n── Tiles (2) ──\n    1     1.4 GiB  net               0   107     1     0  in=[]\n    2     1.4 GiB  net               1   107     2     0  in=[]\n"'
 box mlx5_core; render --out "$OUT" >/dev/null
-check "no binary: the running kernel's"   "$(cmp_line "MEM       SKIPPED (there is no $FD_ROOT/v26.11.3/bin/firedancer): 155 huge pages, LIVE, from the running kernel's command line")" "1"
+check "no binary: the running kernel's"   "$(cmp_line "MEM       SKIPPED (there is no $FD_ROOT/v26.11.4/bin/firedancer): 155 huge pages, LIVE, from the running kernel's command line")" "1"
 box mlx5_core; mem "$MEM"; check "the binary says it: rc" "$(render --out "$OUT")" "0"
-check "  how many, with the spare ones"   "$(cmp_line "MEM       151 huge pages of 1 GiB and 3532 of 2 MiB, says $FD_ROOT/v26.11.3/bin/firedancer; 156 of 1 GiB with the spare ones")" "1"
+check "  how many, with the spare ones"   "$(cmp_line "MEM       151 huge pages of 1 GiB and 3532 of 2 MiB, says $FD_ROOT/v26.11.4/bin/firedancer; 156 of 1 GiB with the spare ones")" "1"
 check "  the kernel's line has them"      "$(cmp_line '  - hugepages=156')|$(cmp_line '  + hugepages=155')" "1|1"
 check "  its log goes into the directory" "$(diff "$C" "$WORK/fdsaw" | grep '^>')" ">     path = \"$OUT/.tmp/firedancer.log\""
 box mlx5_core; mem "${MEM/   107     2 /   107    24 }"; render --out "$OUT" >/dev/null
@@ -194,7 +194,7 @@ box mlx5_core; mem "$MEM"; mkdir -p "$B/proc/78"; ln -s /usr/bin/bash "$B/proc/7
 check "another process: it is"            "$(grep -c '^MEM       151 ' "$OUT/compare.txt")" "1"
 check "  a kernel's own thread, whose program cannot be read, is no failure" "$(box mlx5_core; mkdir -p "$B/proc/2"; echo x >"$B/proc/2/exe"; render --out "$OUT"; grep -c 'FAIL' "$OUT/log.txt")" "$(printf '0\n0')"
 box mlx5_core; mem 'echo "ERR     12-11 01:00:00.1 0 cfg.c(3): no such key" >&2; exit 1'; render --out "$OUT" >/dev/null
-check "it refuses the config"             "$(grep -cF "MEM       SKIPPED ($FD_ROOT/v26.11.3/bin/firedancer refused the config: ERR: cfg.c(3): no such key): 155 huge pages, LIVE" "$OUT/compare.txt")" "1"
+check "it refuses the config"             "$(grep -cF "MEM       SKIPPED ($FD_ROOT/v26.11.4/bin/firedancer refused the config: ERR: cfg.c(3): no such key): 155 huge pages, LIVE" "$OUT/compare.txt")" "1"
 
 echo "== against what the box has =="
 # The same box by hand: a service of another name, a binary in another place, a config of its own.
@@ -203,7 +203,7 @@ byhand() {
     mkdir -p "$FD_UNIT_DIR/firebam.service.d" "$B/opt/fd" "$B/etc/sysctl.d" "$FD_SBIN"
     sed -e 's#/bin/firedancer#/firedancer#' -e "s#--config [^ ]*#--config $B/opt/fd/c.toml#" -e 's/^TimeoutStopSec=120$/TimeoutStopSec=60/' "$WORK/first/files$FD_UNIT_DIR/solana.service" >"$FD_UNIT_DIR/firebam.service"
     printf '# a note\n[Service]\nCPUAffinity=0 24\n' >"$FD_UNIT_DIR/firebam.service.d/10.conf"
-    sed -e 's/^    port = 8001$/    port = 8002/' -e '/^    max_retry_abort/d' -e 's/^    vote_account = .*/    vote_account = "Vote222222222222222222222222222222222222222"/' -e 's/^name = .*/&\nextra = [1, 2]/' "$WORK/first/files$FD_ROOT/v26.11.3/config.toml" >"$B/opt/fd/c.toml"
+    sed -e 's/^    port = 8001$/    port = 8002/' -e '/^    max_retry_abort/d' -e 's/^    vote_account = .*/    vote_account = "Vote222222222222222222222222222222222222222"/' -e 's/^name = .*/&\nextra = [1, 2]/' "$WORK/first/files$FD_ROOT/v26.11.4/config.toml" >"$B/opt/fd/c.toml"
     sed 's/solana/firebam/; s/rotate 7/rotate 3/' "$WORK/first/files$LOGROTATE_FILE" >"$(dirname "$LOGROTATE_FILE")/firebam"
     { echo '# by hand'; cat "$WORK/first/files$FD_SYSCTL_FILE"; } >"$FD_SYSCTL_FILE"
     rm -rf "$WORK/first"
@@ -214,20 +214,20 @@ check "a file it does not have"           "$(cmp_line "NOT HERE  $FD_UNIT_DIR/de
 check "the service by its ExecStart, its drop-in too" "$(sed -n "/^DIFFERS   .*solana.service, here/,/^[A-Z]/p" "$OUT/compare.txt" | sed '1d;$d' | grep -v '[-]-config')" "$(printf '  %s\n' '-TimeoutStopSec=120' '+TimeoutStopSec=60' '+[Service]' '+CPUAffinity=0 24')"
 check "  the line names both"             "$(cmp_line "DIFFERS   $FD_UNIT_DIR/solana.service, here $FD_UNIT_DIR/firebam.service")" "1"
 check "the rotation by the log's name"    "$(cmp_line "DIFFERS   $LOGROTATE_FILE, here $(dirname "$LOGROTATE_FILE")/firebam")|$(cmp_line '  +    rotate 3')" "1|1"
-check "the config, key by key"            "$(sed -n '/^CONFIG /,/^[A-Z][A-Z]/p' "$OUT/compare.txt" | sed '$d')" "$(printf '%s\n' "CONFIG    $FD_ROOT/v26.11.3/config.toml, here $B/opt/fd/c.toml" "  ! paths.vote_account = 'Vote..'   live: 'Vote..'" '  ! gossip.port = 8001   live: 8002' '  - snapshots.max_retry_abort = 10' '  + extra = [1, 2]' "  $(grep -cE '^ *[a-z_]+ = ' "$OUT/files$FD_ROOT/v26.11.3/config.toml" | awk '{print $1 - 3}') keys are the same")"
+check "the config, key by key"            "$(sed -n '/^CONFIG /,/^[A-Z][A-Z]/p' "$OUT/compare.txt" | sed '$d')" "$(printf '%s\n' "CONFIG    $FD_ROOT/v26.11.4/config.toml, here $B/opt/fd/c.toml" "  ! paths.vote_account = 'Vote..'   live: 'Vote..'" '  ! gossip.port = 8001   live: 8002' '  - snapshots.max_retry_abort = 10' '  + extra = [1, 2]' "  $(grep -cE '^ *[a-z_]+ = ' "$OUT/files$FD_ROOT/v26.11.4/config.toml" | awk '{print $1 - 3}') keys are the same")"
 sed "s#Sync1*#Vote222222222222222222222222222222222222222#" "$OUT/files$FD_UNIT_DIR/deeploy-fd-guard.service" >"$FD_UNIT_DIR/deeploy-fd-guard.service"; rm -rf "$OUT"; render --out "$OUT" >/dev/null
 check "keys are cut to four characters"   "$(sed -n "/^DIFFERS   .*deeploy-fd-guard.service/,/^[A-Z]/p" "$OUT/compare.txt" | grep -oE '^  [-+]ExecStart=.*guard.sh [^ ]*' | sed 's#=.*sh #= #')" "$(printf '%s\n' '  -ExecStart= Sync..' '  +ExecStart= Vote..')"
 check "no key is whole in it"             "$(grep -cE '[1-9A-HJ-NP-Za-km-z]{32,}' "$OUT/compare.txt")" "0"
-check "what it is, first"                 "$(head -n 2 "$OUT/compare.txt" | sed -E 's/[0-9]{4}(-[0-9]{2}){2} ([0-9]{2}:){2}[0-9]{2}Z/WHEN/; s/DeePloy [0-9.]+/DeePloy N/')" "$(printf '%s\n' '# DeePloy N for FireBAM v26.11.3, WHEN' '# - DeePloy has it, this box does not; + the other way round; ! another value; = the same')"
+check "what it is, first"                 "$(head -n 2 "$OUT/compare.txt" | sed -E 's/[0-9]{4}(-[0-9]{2}){2} ([0-9]{2}:){2}[0-9]{2}Z/WHEN/; s/DeePloy [0-9.]+/DeePloy N/')" "$(printf '%s\n' '# DeePloy N for FireBAM v26.11.4, WHEN' '# - DeePloy has it, this box does not; + the other way round; ! another value; = the same')"
 check "the kernel's parameters"           "$(sed -n '/^KERNEL /,/other parameter/p' "$OUT/compare.txt")" "$(printf '%s\n' "KERNEL    the running kernel's command line" '  = isolcpus=domain,managed_irq,1-23,25-47' '  = nohz_full=1-23,25-47' '  = rcu_nocbs=1-23,25-47' '  = irqaffinity=0,24' '  = hugepagesz=1G' '  = hugepages=155' '  = panic=30' '  - nvme_core.default_ps_max_latency_us=0' '  = amd_pstate=passive' '  5 other parameter(s), which would stay')"
 check "the sysctl keys"                   "$(sed -n '/^SYSCTL /,/^  . vm.compaction/p' "$OUT/compare.txt")" "$(printf '%s\n' "SYSCTL    the kernel's values now" '  = net.core.rmem_max = 8388608' '  = net.ipv4.tcp_rmem = 4096 131072 33554432' '  ! vm.min_free_kbytes = 262144   live: 45056' '  ! vm.compaction_proactiveness = 0   live: unknown')"
 check "the count at the end"              "$(said '18 files in .*: 1 as they are here, 4 to compare, 13 not here$')" "1"
 check "a config that is not TOML"         "$(byhand; echo 'x = = 1' >"$B/opt/fd/c.toml"; render --out "$OUT"; cmp_line '  could not be compared')" "$(printf '0\n1')"
-byhand; mkdir -p "$FD_ROOT/v26.11.3" "$B/opt/fd2"; cp "$B/opt/fd/c.toml" "$B/opt/fd2/c.toml"; echo 'x = 1' >"$FD_ROOT/v26.11.3/config.toml"
+byhand; mkdir -p "$FD_ROOT/v26.11.4" "$B/opt/fd2"; cp "$B/opt/fd/c.toml" "$B/opt/fd2/c.toml"; echo 'x = 1' >"$FD_ROOT/v26.11.4/config.toml"
 printf '[Service]\nExecStart=\nExecStart=/opt/fd2/firedancer run --config %s\n' "$B/opt/fd2/c.toml" >"$FD_UNIT_DIR/firebam.service.d/20.conf"; render --out "$OUT" >/dev/null
-check "the config the service runs with, its last drop-in's" "$(cmp_line "CONFIG    $FD_ROOT/v26.11.3/config.toml, here $B/opt/fd2/c.toml")" "1"
-box mlx5_core; mkdir -p "$FD_ROOT/v26.11.3"; echo 'x = 1' >"$FD_ROOT/v26.11.3/config.toml"; render --out "$OUT" >/dev/null
-check "no service that runs it: the config of that name" "$(cmp_line "CONFIG    $FD_ROOT/v26.11.3/config.toml, here $FD_ROOT/v26.11.3/config.toml")" "1"
+check "the config the service runs with, its last drop-in's" "$(cmp_line "CONFIG    $FD_ROOT/v26.11.4/config.toml, here $B/opt/fd2/c.toml")" "1"
+box mlx5_core; mkdir -p "$FD_ROOT/v26.11.4"; echo 'x = 1' >"$FD_ROOT/v26.11.4/config.toml"; render --out "$OUT" >/dev/null
+check "no service that runs it: the config of that name" "$(cmp_line "CONFIG    $FD_ROOT/v26.11.4/config.toml, here $FD_ROOT/v26.11.4/config.toml")" "1"
 
 echo ""
 echo "==================================="

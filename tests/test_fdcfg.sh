@@ -111,7 +111,7 @@ refuse "two at once, both named"          'GOSSIP_PORT=0; RPC_PORT=x' 'not valid
 check "  and nothing of it was recorded"  "$(state_get gossip_port -)|$(state_get commission_bps -)" "-|-"
 
 echo "== the binary reads it =="
-BIN="$WORK/opt/v26.11.3/bin/firedancer"; mkdir -p "$(dirname "$BIN")"; mkdir "$WORK/tmp"; export TMPDIR="$WORK/tmp"
+BIN="$WORK/opt/v26.11.4/bin/firedancer"; mkdir -p "$(dirname "$BIN")"; mkdir "$WORK/tmp"; export TMPDIR="$WORK/tmp"
 # The stub: FD_RC, FD_OUT and FD_ERR say how it behaves; its arguments and the config it saw are kept.
 cat >"$BIN" <<'STUB'
 #!/usr/bin/env bash
@@ -143,13 +143,13 @@ cat >"$WORK/mem.txt" <<'MEM'
 MEM
 printf 'WARNING 12-09 19:10:18.811271 0         fd_config_extract.c(65): Config file contains unrecognized key `net.bogus`\n\033[31mERR\033[0m     12-09 19:10:18.811345 0         fd_config.c(116): Failed to parse config file (/tmp/x): there are unrecognized keys logged above\n' >"$WORK/refusal.txt"
 install6() { : >"$WORK/fdargs"; rm -f "$WORK/fdsaw"; ( fd_cfg_resolve && fd_cfg_install && printf '%s %s %s\n' "$_FD_MEM_1G" "$_FD_MEM_2M" "$_FD_MEM_CPUS" >"$WORK/pages" ) >"$WORK/out" 2>&1; }
-CONFIG="$WORK/opt/v26.11.3/config.toml"
+CONFIG="$WORK/opt/v26.11.4/config.toml"
 before6 ice; FD_OUT="$WORK/mem.txt" install6
 check "it reads it -> installed, 0644, recorded"    "$?|$(deeploy_path_mode "$CONFIG")|$(state_get fd_config -)" "0|644|$CONFIG"
 check "  what it read is what was installed"        "$(cmp "$WORK/fdsaw" "$CONFIG" && echo same)" "same"
 check "  by 'mem --config', once"                   "$(sed 's/ [^ ]*$//' "$WORK/fdargs" | tr '\n' ';')" "mem --config;"
 check "  the pages and the tiles' CPUs"             "$(cat "$WORK/pages")" "151 3532 1-2,20,47"
-# What the 26.11.3 binary printed for the config of firebam-mlx5_core.toml on 24 cores and 48 threads, its summary and its tiles.
+# What the 26.11.4 binary printed for the config of firebam-mlx5_core.toml on 24 cores and 48 threads, its summary and its tiles.
 REAL=$( ( export FD_OUT="$HERE/fixtures/fd-mem-24c48t.txt"; fd_mem_read "$BIN" "$CONFIG"; printf '%s|%s|%s|%s' "$?" "$_FD_MEM_1G" "$_FD_MEM_2M" "$_FD_MEM_CPUS" ) )
 check "  the same from what the real binary printed" "$REAL" "0|151|3532|1-23,25-31,33-37,47"
 cp "$CONFIG" "$WORK/first.toml"

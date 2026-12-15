@@ -1,9 +1,9 @@
 ── Summary ─────────────────────────────────────────────────────────────────────
   Total Tiles              54
-  Total Memory Locked      157 GiB + 990 MiB + 460 KiB  (169616027648 bytes)
+  Total Memory Locked      157 GiB + 990 MiB + 468 KiB  (169616035840 bytes)
   Required Gigantic Pages  151
   Required Huge Pages      3532
-  Required Normal Pages    18035
+  Required Normal Pages    18037
 
 ── Tiles (54) ──────────────────────────────────────────────────────
    ID       MLOCK  NAME           KIND  WKSP   CPU  NUMA  LINKS / OBJE

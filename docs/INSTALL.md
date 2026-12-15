@@ -198,7 +198,7 @@ a warning: BAM checks a limit of 30 ms at every login.
 | 7 | the same |
 | 8 | checks what the reboot brought, makes the first start (below), waits until FireBAM has caught up, verifies |
 
-`FIREBAM_TAG` names the release to build. Without it that is the pin, v26.11.3,
+`FIREBAM_TAG` names the release to build. Without it that is the pin, v26.11.4,
 which has to be at its pinned commit; any other tag is built as it is. Below
 v26.11.1 a tag is refused, and below v26.11.2 it gets a warning: SFDP requires
 Firedancer 26.11.2 or newer from epoch 1113. FireBAM takes its blocks from BAM, so

@@ -143,7 +143,7 @@ systemctl() {
     esac
 }
 # The build, which has a suite of its own; its binary answers 'mem' as the real one did.
-printf '#!/usr/bin/env bash\ncase "$1" in mem) cat "%s" ;; version) echo "26.11.3 (%s)" ;; esac\n' "$HERE/fixtures/fd-mem-24c48t.txt" "$DEEPLOY_PIN_FIREBAM_COMMIT" >"$WORK/built"; chmod 755 "$WORK/built"
+printf '#!/usr/bin/env bash\ncase "$1" in mem) cat "%s" ;; version) echo "26.11.4 (%s)" ;; esac\n' "$HERE/fixtures/fd-mem-24c48t.txt" "$DEEPLOY_PIN_FIREBAM_COMMIT" >"$WORK/built"; chmod 755 "$WORK/built"
 fd_build_deps() { :; }; fd_fetch_source() { _FD_HEAD=$DEEPLOY_PIN_FIREBAM_COMMIT; }; _fd_check_isa() { :; }
 fd_anza_cli() { state_set solana_bin "$SOLANA_BIN"; }
 fd_compile()  { _FD_BUILT="$WORK/built"; _FD_BUILT_SHA=$(sha256sum "$_FD_BUILT" | awk '{print $1}'); }
@@ -177,11 +177,11 @@ check "phases 0 to 7, and then the reboot"       "$(phases)|$(said 'Reboot requi
 check "FireBAM was neither started nor enabled"  "$(grep -cE '^systemctl (start|enable|restart)( --now)? solana' "$CALLS")" "0"
 check "the release is checked before a disk is erased" "$(awk '/^git ls-remote / {g = NR} /^curl .*release.anza.xyz/ {a = NR} /^(blkdiscard|mkfs.xfs) / && !e {e = NR} END {print (g && a && e && g < e && a < e) ? "before" : "git " g ", anza " a ", erased " e}' "$CALLS")" "before"
 check "0 -> 4: the target, the tier"             "$(sget fd_target)|$(sget fd_tier)" "linux_gcc_zen4|1"
-check "0 -> 6: the card"                         "$(sget fd_nic)|$(sget nic_driver)|$(grep -c '^    interface = "enp1s0"$' "$FD_ROOT/v26.11.3/config.toml")" "enp1s0|$CARD|1"
-check "0 -> 6: the BAM node near the box"        "$(grep -c '^    url = "http://frankfurt.mainnet.bam.jito.wtf:50055"$' "$FD_ROOT/v26.11.3/config.toml")" "1"
-check "3 -> 6: the data directories"             "$(grep -c "^    base = \"$LEDGER_MOUNT/firedancer\"$" "$FD_ROOT/v26.11.3/config.toml")|$(grep '^RequiresMountsFor=' "$SOLANA_SERVICE")" "1|RequiresMountsFor=$LEDGER_MOUNT $ACCOUNTS_MOUNT"
-check "4 -> 6: the binary that was built"        "$(sget fd_bin)|$(grep -c "^ExecStart=$FD_ROOT/v26.11.3/bin/firedancer run --config $FD_ROOT/v26.11.3/config.toml$" "$SOLANA_SERVICE")" "$FD_ROOT/v26.11.3/bin/firedancer|1"
-check "5 -> 6: the sync identity, in the config and the guard" "$(grep -c "^    identity_key = \"$(sget sync_identity)\"$" "$FD_ROOT/v26.11.3/config.toml")|$(grep -c "^ExecStart=.*/deeploy-fd-guard.sh $SYNC " "$FD_UNIT_DIR/deeploy-fd-guard.service")" "1|1"
+check "0 -> 6: the card"                         "$(sget fd_nic)|$(sget nic_driver)|$(grep -c '^    interface = "enp1s0"$' "$FD_ROOT/v26.11.4/config.toml")" "enp1s0|$CARD|1"
+check "0 -> 6: the BAM node near the box"        "$(grep -c '^    url = "http://frankfurt.mainnet.bam.jito.wtf:50055"$' "$FD_ROOT/v26.11.4/config.toml")" "1"
+check "3 -> 6: the data directories"             "$(grep -c "^    base = \"$LEDGER_MOUNT/firedancer\"$" "$FD_ROOT/v26.11.4/config.toml")|$(grep '^RequiresMountsFor=' "$SOLANA_SERVICE")" "1|RequiresMountsFor=$LEDGER_MOUNT $ACCOUNTS_MOUNT"
+check "4 -> 6: the binary that was built"        "$(sget fd_bin)|$(grep -c "^ExecStart=$FD_ROOT/v26.11.4/bin/firedancer run --config $FD_ROOT/v26.11.4/config.toml$" "$SOLANA_SERVICE")" "$FD_ROOT/v26.11.4/bin/firedancer|1"
+check "5 -> 6: the sync identity, in the config and the guard" "$(grep -c "^    identity_key = \"$(sget sync_identity)\"$" "$FD_ROOT/v26.11.4/config.toml")|$(grep -c "^ExecStart=.*/deeploy-fd-guard.sh $SYNC " "$FD_UNIT_DIR/deeploy-fd-guard.service")" "1|1"
 check "6: the pages its binary asked for, and 5 more"   "$(sget fd_hugepages)|$(grep -c '^GRUB_CMDLINE_LINUX_DEFAULT="quiet console=tty0 isolcpus=domain,managed_irq,1-23,25-47 .* hugepagesz=1G hugepages=156 ' "$GRUB_FILE")" "156|1"
 check "6: the housekeeping CPUs, in the interrupts' unit" "$(grep -c "^ExecStart=.*/deeploy-fd-irqpin.sh enp1s0 $CARD 0,24$" "$FD_UNIT_DIR/deeploy-fd-irqpin.service")" "1"
 case "$CARD" in ice) want="4096 2048|1" ;; bnxt_en) want="8191 2047|0" ;; *) want="<unset>|0" ;; esac
@@ -201,7 +201,7 @@ check "the resume goes to the end"               "$(deploy 'POST_REBOOT=1')|$(sa
 check "FireBAM is started under an armed reboot, and enabled when it is well" "$(grep -E '^(sync|systemd-run|systemctl (start|stop|enable|disable) (solana|deeploy-fd-deadman|deeploy-resume))' "$CALLS" | sed 's/^\(sync\|systemd-run\).*/\1/' | tr '\n' ';')" \
     "sync;systemctl stop deeploy-fd-deadman.timer;systemd-run;systemctl start solana.service;systemctl stop deeploy-fd-deadman.timer;systemctl enable solana.service;systemctl disable deeploy-resume.service;"
 check "that start is recorded as a good one"     "$(sget fd_first_start)|$(state_has reboot_done && echo rebooted)" "ok|rebooted"
-check "the key move is printed, with this box's paths" "$(said "$FD_ROOT/v26.11.3/bin/firedancer set-identity .* --vote-history-file .* --config $FD_ROOT/v26.11.3/config.toml\$")" "1"
+check "the key move is printed, with this box's paths" "$(said "$FD_ROOT/v26.11.4/bin/firedancer set-identity .* --vote-history-file .* --config $FD_ROOT/v26.11.4/config.toml\$")" "1"
 
 echo "== ${CARD}: verify, after the key move =="
 IDENTITY=$STAKED

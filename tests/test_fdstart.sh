@@ -217,7 +217,7 @@ node8; ( DRY_RUN=1; fd_wait_catchup ) >"$WORK/out" 2>&1; check "a dry run does n
 echo "== the key move is printed, and no more =="
 swap() { node8; PID=${RUNS:-0}; state_set fd_base /mnt/ledger/firedancer; state_set vote_account_pubkey Vote111111111111111111111111111111111111111; fd_print_swap_steps "$@"; }
 OUT=$(swap /root/solana/mainnet-validator-keypair.json)
-BIN=/opt/firebam/v26.11.3/bin/firedancer CFG=/opt/firebam/v26.11.3/config.toml
+BIN=/opt/firebam/v26.11.4/bin/firedancer CFG=/opt/firebam/v26.11.4/config.toml
 check "with the vote history, the binary and the config of the running unit" "$(grep -c "^ *$BIN set-identity /root/solana/mainnet-validator-keypair.json --vote-history-file /root/vote_history-staked.bin --config $CFG\$" <<<"$OUT")" "1"
 check "every command of FireBAM has its full path and its config" "$(grep -E '(^|[ /])firedancer ' <<<"$OUT" | grep -vE '<its firedancer>|runs Firedancer' | grep -cvE "$BIN .* --config $CFG")" "0"
 check "the old validator first"                                   "$(grep -n 'set-identity' <<<"$OUT" | head -1 | grep -c 'old-unstaked-keypair')" "1"
@@ -230,7 +230,7 @@ used() { swap | grep -oE '/opt/firebam/v[0-9.]+/(bin/firedancer|config.toml)' | 
 check "the unit has another build than phase 4 recorded -> the unit's" "$(used)" "/opt/firebam/v2.0.0/bin/firedancer /opt/firebam/v2.0.0/config.toml "
 check "the process that runs is yet another -> the process's"          "$(RUNS=42; used)" "/opt/firebam/v1.0.0/bin/firedancer /opt/firebam/v1.0.0/config.toml "
 rm "$SOLANA_SERVICE"
-check "  control: neither -> what phase 4 recorded"                    "$(used)" "/opt/firebam/v26.11.3/bin/firedancer /opt/firebam/v26.11.3/config.toml "
+check "  control: neither -> what phase 4 recorded"                    "$(used)" "/opt/firebam/v26.11.4/bin/firedancer /opt/firebam/v26.11.4/config.toml "
 keymove() { node8; [[ -z "$1" ]] || state_set staked_key_mode "$1"; state_set staked_keypair /k.json; fd_print_key_move 2>&1; }
 check "file mode: where the key goes, and the move with it"       "$(keymove file | grep -cE 'Place the staked keypair at:  /k.json|set-identity /k.json ')" "2"
 check "offbox mode: no path of a key"                             "$(keymove offbox | grep -cE '/k.json|Place the staked keypair')|$(keymove offbox | grep -c 'set-identity - ')" "0|1"

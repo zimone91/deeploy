@@ -42,10 +42,10 @@ echo "== which release =="
 # -> rc | the tag | warnings
 resolve() { strict "unset FIREBAM_TAG; [[ -z '$1' ]] || FIREBAM_TAG='$1'; _fd_tag_resolve; echo \"TAG=\$FIREBAM_TAG\""; printf '|%s|%s' "$(sed -n 's/^TAG=//p' "$WORK/out")" "$(grep -c WARN "$WORK/out")"; }
 fresh
-check "no FIREBAM_TAG -> the pin"                         "$(resolve '')" "0|v26.11.3|0"
-check "the pin by name -> the same"                       "$(resolve v26.11.3)" "0|v26.11.3|0"
+check "no FIREBAM_TAG -> the pin"                         "$(resolve '')" "0|v26.11.4|0"
+check "the pin by name -> the same"                       "$(resolve v26.11.4)" "0|v26.11.4|0"
 check "a newer one -> built, with one warning"            "$(resolve v26.12.0)" "0|v26.12.0|1"
-check "  which says that its commit is not checked"       "$(said 'v26.12.0: not the tested pin (v26.11.3); the commit is not checked')" "1"
+check "  which says that its commit is not checked"       "$(said 'v26.12.0: not the tested pin (v26.11.4); the commit is not checked')" "1"
 check "v26.11.1 -> built, with SFDP's note too"           "$(resolve v26.11.1)|$(said 'v26.11.1 is below the recommended v26.11.2: SFDP requires')" "0|v26.11.1|2|1"
 check "v26.11.0 -> refused, below the floor"              "$(resolve v26.11.0)|$(said 'refusing to build FireBAM: v26.11.0 is older than the minimum supported v26.11.1')" "1||0|1"
 check "no release tag -> refused"                         "$(resolve latest)|$(said "'latest' is not a FireBAM release tag")" "1||0|1"
@@ -56,7 +56,7 @@ echo "== before phase 3 erases anything: the tag and the Anza release exist =="
 PINC=$DEEPLOY_PIN_FIREBAM_COMMIT
 OTHER=0123456789abcdef0123456789abcdef01234567
 TAB=$'\t'
-LSR_RC=0 LSR="$PINC${TAB}refs/tags/v26.11.3" CODE=200
+LSR_RC=0 LSR="$PINC${TAB}refs/tags/v26.11.4" CODE=200
 tag_check() {                                     # [<tag>] -> rc; what went out to the network in $WORK/net
     : >"$WORK/net"
     strict "$(declare -p LSR_RC LSR CODE); CLIENT=firebam; unset FIREBAM_TAG; [[ -z '${1:-}' ]] || FIREBAM_TAG='${1:-}'
@@ -65,28 +65,28 @@ tag_check() {                                     # [<tag>] -> rc; what went out
         toolchain_check_tag"
 }
 fresh
-check "the pin at its commit, both there -> goes on"      "$(tag_check)|$(said 'v26.11.3 exists in https://github.com/jito-labs/firebam.git at the pinned commit, and so does the Anza CLI release v4.4.2')" "0|1"
-check "  git asks for that tag alone, with no prompt"     "$(grep '^git' "$WORK/net")" "git ls-remote --exit-code --tags https://github.com/jito-labs/firebam.git refs/tags/v26.11.3 refs/tags/v26.11.3^{} [prompt=0]"
+check "the pin at its commit, both there -> goes on"      "$(tag_check)|$(said 'v26.11.4 exists in https://github.com/jito-labs/firebam.git at the pinned commit, and so does the Anza CLI release v4.4.2')" "0|1"
+check "  git asks for that tag alone, with no prompt"     "$(grep '^git' "$WORK/net")" "git ls-remote --exit-code --tags https://github.com/jito-labs/firebam.git refs/tags/v26.11.4 refs/tags/v26.11.4^{} [prompt=0]"
 check "  curl asks for the Anza installer"                "$(grep '^curl' "$WORK/net")" "curl https://release.anza.xyz/v4.4.2/install"
 check "  and nothing is recorded"                         "$(find "$DEEPLOY_STATE_DIR/state.d" -type f | wc -l | tr -d ' ')" "0"
-LSR="$OTHER${TAB}refs/tags/v26.11.3"
-check "the pin at another commit -> refused as moved"     "$(tag_check)|$(said "v26.11.3 has moved. It is at $OTHER in https://github.com/jito-labs/firebam.git, and DeePloy pinned it at $PINC")|$(grep -c '^curl' "$WORK/net")" "1|1|0"
-LSR="$OTHER${TAB}refs/tags/v26.11.3
-$PINC${TAB}refs/tags/v26.11.3^{}"
+LSR="$OTHER${TAB}refs/tags/v26.11.4"
+check "the pin at another commit -> refused as moved"     "$(tag_check)|$(said "v26.11.4 has moved. It is at $OTHER in https://github.com/jito-labs/firebam.git, and DeePloy pinned it at $PINC")|$(grep -c '^curl' "$WORK/net")" "1|1|0"
+LSR="$OTHER${TAB}refs/tags/v26.11.4
+$PINC${TAB}refs/tags/v26.11.4^{}"
 check "the pin as an annotated tag of its commit -> goes on" "$(tag_check)" "0"
-LSR="$PINC${TAB}refs/tags/v26.11.3
-$OTHER${TAB}refs/tags/v26.11.3^{}"
-check "an annotated tag of another commit -> refused as moved" "$(tag_check)|$(said "v26.11.3 has moved. It is at $OTHER")" "1|1"
+LSR="$PINC${TAB}refs/tags/v26.11.4
+$OTHER${TAB}refs/tags/v26.11.4^{}"
+check "an annotated tag of another commit -> refused as moved" "$(tag_check)|$(said "v26.11.4 has moved. It is at $OTHER")" "1|1"
 LSR="garbage"
-check "an answer that names no commit -> refused as unchecked" "$(tag_check)|$(said 'could not check which commit v26.11.3 is at')|$(said 'has moved')" "1|1|0"
+check "an answer that names no commit -> refused as unchecked" "$(tag_check)|$(said 'could not check which commit v26.11.4 is at')|$(said 'has moved')" "1|1|0"
 LSR="" LSR_RC=2
-check "no such tag -> refused as not existing"            "$(tag_check)|$(said 'Refusing: v26.11.3 does not exist in https://github.com/jito-labs/firebam.git (no refs/tags/v26.11.3)')" "1|1"
+check "no such tag -> refused as not existing"            "$(tag_check)|$(said 'Refusing: v26.11.4 does not exist in https://github.com/jito-labs/firebam.git (no refs/tags/v26.11.4)')" "1|1"
 LSR_RC=128
-check "no answer -> refused as unchecked"                 "$(tag_check)|$(said 'could not check that v26.11.3 exists in https://github.com/jito-labs/firebam.git (git ls-remote exited 128)')|$(said 'does not exist')" "1|1|0"
+check "no answer -> refused as unchecked"                 "$(tag_check)|$(said 'could not check that v26.11.4 exists in https://github.com/jito-labs/firebam.git (git ls-remote exited 128)')|$(said 'does not exist')" "1|1|0"
 check "no answer about another release -> refused as unchecked" "$(tag_check v26.12.0)|$(said 'could not check that v26.12.0 exists')|$(grep -c '^curl' "$WORK/net")" "1|1|0"
 LSR="$OTHER${TAB}refs/tags/v26.12.0" LSR_RC=0
 check "another release -> goes on at whatever commit"     "$(tag_check v26.12.0)|$(said 'v26.12.0 exists in https://github.com/jito-labs/firebam.git, and so does')" "0|1"
-LSR="$PINC${TAB}refs/tags/v26.11.3"
+LSR="$PINC${TAB}refs/tags/v26.11.4"
 for c in 404:1:0 000:0:1 503:0:1; do
     CODE=${c%%:*}; c=${c#*:}
     check "the Anza release answers $CODE -> refused"     "$(tag_check)|$(said 'the Anza CLI release v4.4.2, which phase 4 installs, does not exist')|$(said 'could not check the Anza CLI release v4.4.2')" "1|${c%:*}|${c#*:}"
@@ -109,7 +109,7 @@ check "a CPU with no target -> refused"                   "$(target)|$(said 'ref
 cpu AuthenticAMD 25 17 "fpu $FD_ISA_ZEN4"
 
 # ---------------------------------------------------------------------------
-# Two repositories: FireBAM's, with one submodule, and the submodule's. v26.11.3 is the pin, a lightweight tag; v26.12.0 an
+# Two repositories: FireBAM's, with one submodule, and the submodule's. v26.11.4 is the pin, a lightweight tag; v26.12.0 an
 # annotated one whose tree records another commit of the submodule; v26.13.0 has no submodule.
 # ---------------------------------------------------------------------------
 R="$WORK/r"; SUBM=$FIREBAM_SUBMODULE
@@ -128,17 +128,17 @@ mkdir -p "$R"
     printf 'BUILDDIR?=linux/gcc/zen2\n' >config/machine/linux_gcc_zen2.mk
     git add .; git commit -qm root
     git submodule --quiet add "file://$R/protos" "$SUBM" 2>/dev/null
-    git -C "$SUBM" checkout -q HEAD~1; git add .; git commit -qm pin; git tag v26.11.3; git branch pinned
+    git -C "$SUBM" checkout -q HEAD~1; git add .; git commit -qm pin; git tag v26.11.4; git branch pinned
     git -C "$SUBM" checkout -q -; git add .; git commit -qm next; git tag -a -m next v26.12.0
     git rm -qf "$SUBM"; git commit -qm bare; git tag v26.13.0
 ) >"$WORK/fixture" 2>&1 || cat "$WORK/fixture"
 FIREBAM_REPO="file://$R/firebam"
 commit_of() { git -C "$R/firebam" rev-parse "$1^{commit}"; }
-C1=$(commit_of v26.11.3) C2=$(commit_of v26.12.0) C3=$(commit_of v26.13.0)
+C1=$(commit_of v26.11.4) C2=$(commit_of v26.12.0) C3=$(commit_of v26.13.0)
 SUB1=$(git -C "$R/protos" rev-parse HEAD~1) SUB2=$(git -C "$R/protos" rev-parse HEAD)
 DEEPLOY_PIN_FIREBAM_COMMIT=$C1 DEEPLOY_PIN_FIREBAM_SUBMODULE_COMMIT=$SUB1
 check "the fixture: three releases, two submodule commits, the last release without it" \
-    "$(printf '%s\n' "$C1" "$C2" "$C3" "$SUB1" "$SUB2" | grep -cE '^[0-9a-f]{40}$')|$(printf '%s\n' "$C1" "$C2" "$C3" "$SUB1" "$SUB2" | sort -u | wc -l | tr -d ' ')|$(git -C "$R/firebam" ls-tree v26.11.3 "$SUBM" | awk '{print $3}')|$(git -C "$R/firebam" ls-tree v26.12.0 "$SUBM" | awk '{print $3}')|$(git -C "$R/firebam" ls-tree v26.13.0 "$SUBM")|$(git -C "$R/firebam" cat-file -t v26.12.0)" \
+    "$(printf '%s\n' "$C1" "$C2" "$C3" "$SUB1" "$SUB2" | grep -cE '^[0-9a-f]{40}$')|$(printf '%s\n' "$C1" "$C2" "$C3" "$SUB1" "$SUB2" | sort -u | wc -l | tr -d ' ')|$(git -C "$R/firebam" ls-tree v26.11.4 "$SUBM" | awk '{print $3}')|$(git -C "$R/firebam" ls-tree v26.12.0 "$SUBM" | awk '{print $3}')|$(git -C "$R/firebam" ls-tree v26.13.0 "$SUBM")|$(git -C "$R/firebam" cat-file -t v26.12.0)" \
     "5|5|$SUB1|$SUB2||tag"
 
 echo "== the source =="
@@ -146,26 +146,26 @@ echo "== the source =="
 fetch() { rm -rf "$FD_ROOT"; mkdir -p "$FIREBAM_SRC"; echo stale >"$FIREBAM_SRC/stale"; strict "FIREBAM_TAG='$1'; ${2:-}
 fd_fetch_source"; }
 at() { printf '%s|%s' "$(git -C "$FIREBAM_SRC" rev-parse HEAD 2>/dev/null)" "$(git -C "$FIREBAM_SRC/$SUBM" rev-parse HEAD 2>/dev/null)"; }
-check "the pin -> its commit, and the submodule's"        "$(fetch v26.11.3)|$(at)|$(said "FireBAM v26.11.3 is commit $C1")" "0|$C1|$SUB1|1"
+check "the pin -> its commit, and the submodule's"        "$(fetch v26.11.4)|$(at)|$(said "FireBAM v26.11.4 is commit $C1")" "0|$C1|$SUB1|1"
 check "  shallow, and nothing of an older checkout"       "$(git -C "$FIREBAM_SRC" rev-list --count HEAD)|$(ls "$FIREBAM_SRC")" "1|config
 src"
-git -C "$R/firebam" tag -f v26.11.3 "$C2" >/dev/null 2>&1
-check "the tag moved, the pinned commit is still there -> that commit is what is built" "$(fetch v26.11.3)|$(at)" "0|$C1|$SUB1"
-git -C "$R/firebam" tag -f v26.11.3 "$C1" >/dev/null 2>&1
-check "the pinned commit is not there -> could not fetch" "$(fetch v26.11.3 "DEEPLOY_PIN_FIREBAM_COMMIT=$OTHER")|$(said "could not fetch $OTHER from file://$R/firebam")" "1|1"
-check "no such repository -> could not fetch"             "$(fetch v26.11.3 "FIREBAM_REPO=file://$R/nowhere")|$(said 'could not fetch')" "1|1"
-check "HEAD is another commit -> refused"                 "$(fetch v26.11.3 "git() { case \"\$*\" in \"-C $FIREBAM_SRC rev-parse HEAD\") echo $OTHER ;; *) command git \"\$@\" ;; esac; }")|$(said "refusing to build v26.11.3: the source is at $OTHER, not at the pinned $C1")" "1|1"
-check "HEAD cannot be read -> could not read"             "$(fetch v26.11.3 "git() { case \"\$*\" in \"-C $FIREBAM_SRC rev-parse HEAD\") return 128 ;; *) command git \"\$@\" ;; esac; }")|$(said 'could not read which commit was fetched')|$(said 'refusing')" "1|1|0"
-check "the tree records another submodule commit -> refused" "$(fetch v26.11.3 "DEEPLOY_PIN_FIREBAM_SUBMODULE_COMMIT=$SUB2")|$(said "its tree names '$SUB1' for $SUBM, not the pinned $SUB2")" "1|1"
+git -C "$R/firebam" tag -f v26.11.4 "$C2" >/dev/null 2>&1
+check "the tag moved, the pinned commit is still there -> that commit is what is built" "$(fetch v26.11.4)|$(at)" "0|$C1|$SUB1"
+git -C "$R/firebam" tag -f v26.11.4 "$C1" >/dev/null 2>&1
+check "the pinned commit is not there -> could not fetch" "$(fetch v26.11.4 "DEEPLOY_PIN_FIREBAM_COMMIT=$OTHER")|$(said "could not fetch $OTHER from file://$R/firebam")" "1|1"
+check "no such repository -> could not fetch"             "$(fetch v26.11.4 "FIREBAM_REPO=file://$R/nowhere")|$(said 'could not fetch')" "1|1"
+check "HEAD is another commit -> refused"                 "$(fetch v26.11.4 "git() { case \"\$*\" in \"-C $FIREBAM_SRC rev-parse HEAD\") echo $OTHER ;; *) command git \"\$@\" ;; esac; }")|$(said "refusing to build v26.11.4: the source is at $OTHER, not at the pinned $C1")" "1|1"
+check "HEAD cannot be read -> could not read"             "$(fetch v26.11.4 "git() { case \"\$*\" in \"-C $FIREBAM_SRC rev-parse HEAD\") return 128 ;; *) command git \"\$@\" ;; esac; }")|$(said 'could not read which commit was fetched')|$(said 'refusing')" "1|1|0"
+check "the tree records another submodule commit -> refused" "$(fetch v26.11.4 "DEEPLOY_PIN_FIREBAM_SUBMODULE_COMMIT=$SUB2")|$(said "its tree names '$SUB1' for $SUBM, not the pinned $SUB2")" "1|1"
 mv "$R/protos" "$R/protos.away"
-check "the submodule cannot be fetched -> could not fetch" "$(fetch v26.11.3)|$(said "could not fetch the submodule $SUBM")" "1|1"
+check "the submodule cannot be fetched -> could not fetch" "$(fetch v26.11.4)|$(said "could not fetch the submodule $SUBM")" "1|1"
 mv "$R/protos.away" "$R/protos"
 after() { printf 'git() { command git "$@" || return $?; case "$*" in *" submodule "*) %s ;; esac; }' "$1"; }   # what happens after the submodule came
-check "the submodule ends at another commit -> refused"   "$(fetch v26.11.3 "$(after "command git -C $FIREBAM_SRC/$SUBM checkout -q $SUB2")")|$(said "its submodule $SUBM is at '$SUB2', not at $SUB1")" "1|1"
-check "the submodule is not there -> refused"             "$(fetch v26.11.3 "git() { case \"\$*\" in *' submodule '*) return 0 ;; *) command git \"\$@\" ;; esac; }")|$(said "its submodule $SUBM is at '$C1', not at $SUB1")" "1|1"
-check "a file that was not fetched -> refused"            "$(fetch v26.11.3 "$(after "echo x >$FIREBAM_SRC/extra")")|$(said 'is not as it was fetched: ?? extra')" "1|1"
-check "a file that was changed -> refused"                "$(fetch v26.11.3 "$(after "echo x >>$FIREBAM_SRC/config/machine/linux_gcc_zen4.mk")")|$(said 'is not as it was fetched:  M config/machine/linux_gcc_zen4.mk')" "1|1"
-check "git status fails -> could not check"               "$(fetch v26.11.3 "git() { case \"\$*\" in *' status '*) return 128 ;; *) command git \"\$@\" ;; esac; }")|$(said 'could not check that the source')|$(said 'refusing')" "1|1|0"
+check "the submodule ends at another commit -> refused"   "$(fetch v26.11.4 "$(after "command git -C $FIREBAM_SRC/$SUBM checkout -q $SUB2")")|$(said "its submodule $SUBM is at '$SUB2', not at $SUB1")" "1|1"
+check "the submodule is not there -> refused"             "$(fetch v26.11.4 "git() { case \"\$*\" in *' submodule '*) return 0 ;; *) command git \"\$@\" ;; esac; }")|$(said "its submodule $SUBM is at '$C1', not at $SUB1")" "1|1"
+check "a file that was not fetched -> refused"            "$(fetch v26.11.4 "$(after "echo x >$FIREBAM_SRC/extra")")|$(said 'is not as it was fetched: ?? extra')" "1|1"
+check "a file that was changed -> refused"                "$(fetch v26.11.4 "$(after "echo x >>$FIREBAM_SRC/config/machine/linux_gcc_zen4.mk")")|$(said 'is not as it was fetched:  M config/machine/linux_gcc_zen4.mk')" "1|1"
+check "git status fails -> could not check"               "$(fetch v26.11.4 "git() { case \"\$*\" in *' status '*) return 128 ;; *) command git \"\$@\" ;; esac; }")|$(said 'could not check that the source')|$(said 'refusing')" "1|1|0"
 check "another release, an annotated tag -> its commit, and the submodule its tree records" "$(fetch v26.12.0)|$(at)" "0|$C2|$SUB2"
 check "a release without the submodule -> goes on without" "$(fetch v26.13.0)|$(at)|$(said "FireBAM v26.13.0 is commit $C3")" "0|$C3||1"
 check "a release that is not there -> could not fetch"    "$(fetch v26.14.0)|$(said "could not fetch refs/tags/v26.14.0 from file://$R/firebam")" "1|1"
@@ -175,10 +175,10 @@ echo "== the instruction sets =="
 macros() { local f pair; echo "#define __x86_64__ 1"; for f in $1; do for pair in "${FD_GCC_ISA[@]}"; do [[ "${pair#* }" == "$f" ]] && echo "#define ${pair% *} 1"; done; done; return 0; }
 isa() {                                           # <target> <the flags gcc's -march stands for> <the CPU's flags> -> rc|gcc's arguments
     cpu AuthenticAMD 25 17 "$3"; macros "$2" >"$WORK/macros"; : >"$WORK/gcc"
-    strict "FIREBAM_TAG=v26.11.3; _FD_BUILD_TARGET=$1; gcc() { [[ \"\$PATH\" == \"\$FD_BUILD_PATH\" ]] || echo 'another PATH' >>'$WORK/gcc'; echo \"\$*\" >>'$WORK/gcc'; cat '$WORK/macros'; }; _fd_check_isa"; printf '|%s' "$(cat "$WORK/gcc")"
+    strict "FIREBAM_TAG=v26.11.4; _FD_BUILD_TARGET=$1; gcc() { [[ \"\$PATH\" == \"\$FD_BUILD_PATH\" ]] || echo 'another PATH' >>'$WORK/gcc'; echo \"\$*\" >>'$WORK/gcc'; cat '$WORK/macros'; }; _fd_check_isa"; printf '|%s' "$(cat "$WORK/gcc")"
 }
 without() { local f kept=""; for f in $2; do [[ "$f" == "$1" ]] || kept="$kept $f"; done; printf '%s' "$kept"; }
-fetch v26.11.3 >/dev/null
+fetch v26.11.4 >/dev/null
 check "the CPU has them all -> goes on; the last -march is the one" "$(isa linux_gcc_zen4 "$FD_ISA_ZEN4" "fpu $FD_ISA_ZEN4")|$(said 'this CPU has every instruction set gcc -march=znver4 uses')" "0|-march=znver4 -dM -E -|1"
 check "the CPU lacks one -> refused, and it is named"     "$(isa linux_gcc_zen4 "$FD_ISA_ZEN4" "fpu $(without gfni "$FD_ISA_ZEN4")")|$(said 'uses instructions this CPU does not have: gfni')" "1|-march=znver4 -dM -E -|1"
 check "the CPU lacks what the target does not use -> goes on" "$(isa linux_gcc_x86_64 "$FD_ISA_X86_64" "fpu $FD_ISA_X86_64")" "0|-march=haswell -dM -E -"
@@ -194,7 +194,7 @@ check "the table: 35 names, none twice, on either side"   "${#FD_GCC_ISA[@]}|$(p
 
 echo "== the build =="
 BIN=build/linux/gcc/zen4/13.3.0/bin/firedancer
-MAKE_RC=0 BINS=$BIN SAYS="26.11.3 ($C1)"
+MAKE_RC=0 BINS=$BIN SAYS="26.11.4 ($C1)"
 LDD="	linux-vdso.so.1 (0x00007fff0af9f000)
 	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x0000715ef0556000)
 	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x0000715ef0362000)
@@ -210,12 +210,12 @@ env() {
     # shellcheck disable=SC2016  # $1 is the script's
     for b in $BINS; do mkdir -p "${b%/*}"; printf '#!/bin/sh\n[ "$1" = version ] || exit 9\nprintf "%%s\\n" "%s" "a second line"\n' "$SAYS" >"$b"; chmod 755 "$b"; done
 }
-compile() { : >"$WORK/calls"; rm -rf "$FIREBAM_SRC/build"; strict "FIREBAM_TAG='${1:-v26.11.3}'; _FD_HEAD='${2:-$C1}'; _FD_BUILD_TARGET=linux_gcc_zen4; fd_compile; echo \"BUILT=\$_FD_BUILT \$_FD_BUILT_SHA\""; }
-check "make leaves one binary -> goes on"                 "$(compile)|$(said "firedancer 26.11.3 ($C1)")" "0|1"
+compile() { : >"$WORK/calls"; rm -rf "$FIREBAM_SRC/build"; strict "FIREBAM_TAG='${1:-v26.11.4}'; _FD_HEAD='${2:-$C1}'; _FD_BUILD_TARGET=linux_gcc_zen4; fd_compile; echo \"BUILT=\$_FD_BUILT \$_FD_BUILT_SHA\""; }
+check "make leaves one binary -> goes on"                 "$(compile)|$(said "firedancer 26.11.4 ($C1)")" "0|1"
 check "  make's environment and arguments are fixed"      "$(cat "$WORK/calls")" "nproc --all
 make in $FIREBAM_SRC: env -i HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C make -j48 firedancer MACHINE=linux_gcc_zen4"
 check "  the binary and its sha256"                       "$(sed -n 's/^BUILT=//p' "$WORK/out")" "$FIREBAM_SRC/$BIN $(sha256sum "$FIREBAM_SRC/$BIN" | awk '{print $1}')"
-MAKE_RC=2;                check "make fails -> so says the run"          "$(compile)|$(said 'the build of FireBAM v26.11.3 failed')" "1|1"; MAKE_RC=0
+MAKE_RC=2;                check "make fails -> so says the run"          "$(compile)|$(said 'the build of FireBAM v26.11.4 failed')" "1|1"; MAKE_RC=0
 BINS="";                  check "no binary -> refused"                   "$(compile)|$(said 'left 0 binaries under')" "1|1"
 BINS="$BIN build/linux/gcc/zen4/14.2.0/bin/firedancer"; check "two binaries -> refused" "$(compile)|$(said 'left 2 binaries under')" "1|1"; BINS=$BIN
 keep=$LDD
@@ -224,12 +224,12 @@ LDD="$keep
 check "it needs another library -> refused, and it is named" "$(compile)|$(said 'the binary needs more than libc and libm: libstdc++.so.6')" "1|1"
 LDD="";                   check "ldd fails -> could not read"            "$(compile)|$(said 'could not read which libraries')|$(said 'refusing')" "1|1|0"
 LDD="	statically linked"; check "ldd names no libc -> could not read"  "$(compile)|$(said 'could not read which libraries')|$(said 'refusing')" "1|1|0"; LDD=$keep
-SAYS="26.11.2 ($C1)";     check "another version -> refused"             "$(compile)|$(said "the binary says '26.11.2 ($C1)', and the source is v26.11.3 at $C1")" "1|1"
-SAYS="26.11.3 ($C2)";     check "another commit -> refused"              "$(compile)|$(said "the binary says '26.11.3 ($C2)', and the source is v26.11.3 at $C1")" "1|1"
-SAYS="26.11.3 (0000000000000000000000000000000000000000)"; check "no commit in it -> refused" "$(compile)|$(said 'refusing to install FireBAM')" "1|1"
+SAYS="26.11.2 ($C1)";     check "another version -> refused"             "$(compile)|$(said "the binary says '26.11.2 ($C1)', and the source is v26.11.4 at $C1")" "1|1"
+SAYS="26.11.4 ($C2)";     check "another commit -> refused"              "$(compile)|$(said "the binary says '26.11.4 ($C2)', and the source is v26.11.4 at $C1")" "1|1"
+SAYS="26.11.4 (0000000000000000000000000000000000000000)"; check "no commit in it -> refused" "$(compile)|$(said 'refusing to install FireBAM')" "1|1"
 SAYS="Illegal instruction"; check "no version -> could not read"         "$(compile)|$(said "could not read the version of the binary that was built ('firedancer version' said 'Illegal instruction')")|$(said 'refusing')" "1|1|0"
 SAYS="27.01.0 ($C2)";     check "v27.1.0 and 27.01.0 are one version"    "$(compile v27.1.0 "$C2")" "0"
-SAYS="26.11.3 ($C1)"
+SAYS="26.11.4 ($C1)"
 
 echo "== the Anza CLI =="
 BINDIR="$SOLANA_INSTALL_DIR/active_release/bin"
@@ -266,11 +266,11 @@ sha_of() { sha256sum "$1" 2>/dev/null | awk '{print $1}'; }
 fresh; rm -rf "$FD_ROOT" "$SOLANA_INSTALL_DIR"
 check "a fresh box -> built"                              "$(phase4)" "0"
 check "  the packages, the CLI, the source, the CPU, make" "$(steps)" "apt-get update;apt-get install -y --no-install-recommends build-essential git ca-certificates python3 curl;anza;git fetch $C1 (prompt=0);gcc;nproc --all;make;"
-I3="$FD_ROOT/v26.11.3/bin/firedancer"; S3=$(sha_of "$I3")
-check "  it is installed, for everyone to run"            "$(deeploy_path_mode "$I3") $(deeploy_path_mode "$FD_ROOT") $(deeploy_path_mode "$FD_ROOT/v26.11.3") $(deeploy_path_mode "$FD_ROOT/v26.11.3/bin")|$(ls -A "$FD_ROOT/v26.11.3/bin")" "755 755 755 755|firedancer"
-check "  and recorded"                                    "$(recorded)" "v26.11.3|$C1|$I3|$S3"
+I3="$FD_ROOT/v26.11.4/bin/firedancer"; S3=$(sha_of "$I3")
+check "  it is installed, for everyone to run"            "$(deeploy_path_mode "$I3") $(deeploy_path_mode "$FD_ROOT") $(deeploy_path_mode "$FD_ROOT/v26.11.4") $(deeploy_path_mode "$FD_ROOT/v26.11.4/bin")|$(ls -A "$FD_ROOT/v26.11.4/bin")" "755 755 755 755|firedancer"
+check "  and recorded"                                    "$(recorded)" "v26.11.4|$C1|$I3|$S3"
 check "  it is the binary make left"                      "$S3" "$(sha_of "$FIREBAM_SRC/$BIN")"
-check "  fd_tag and fd_bin know it"                       "$(fd_tag)|$(fd_bin)" "v26.11.3|$I3"
+check "  fd_tag and fd_bin know it"                       "$(fd_tag)|$(fd_bin)" "v26.11.4|$I3"
 check "again -> nothing is fetched or built"              "$(phase4)|$(steps)|$(said 'is built and installed already')" "0||1"
 check "again with --force -> built"                       "$(phase4 'FORCE=1')|$(grep -c '^make' "$WORK/calls")" "0|1"
 echo changed >>"$I3"
@@ -289,15 +289,15 @@ check "only the Anza CLI is gone -> only that is installed" "$(phase4)|$(steps)"
 check "not root -> refused"                               "$(phase4 'require_root() { fail "Must run as root"; }')|$(steps)" "1|"
 MAKE_RC=2; before=$(recorded)
 check "a build that fails leaves what is installed, and its record" "$(phase4 'FORCE=1')|$(sha_of "$I3")|$([[ "$(recorded)" == "$before" ]] && echo same)" "1|$S3|same"
-MAKE_RC=0; SAYS="26.11.3 ($C2)"
+MAKE_RC=0; SAYS="26.11.4 ($C2)"
 check "a binary that is refused leaves it too"            "$(phase4 'FORCE=1')|$(sha_of "$I3")|$([[ "$(recorded)" == "$before" ]] && echo same)" "1|$S3|same"
-SAYS="26.11.3 ($C1)"
+SAYS="26.11.4 ($C1)"
 check "the copy is not what was built -> refused, not recorded" "$(fresh; phase4 "mv() { echo other >\"\${!#}\"; }")|$(said 'is not the binary that was built')|$(recorded)" "1|1|-|-|-|-"
-rm -rf "$FD_ROOT/v26.11.3"; fresh; phase4 >/dev/null
+rm -rf "$FD_ROOT/v26.11.4"; fresh; phase4 >/dev/null
 SAYS="26.12.0 ($C2)"
 check "another release -> built beside it, and recorded"  "$(phase4 'FIREBAM_TAG=v26.12.0')|$(recorded | cut -d'|' -f1-3)|$(sha_of "$I3")" "0|v26.12.0|$C2|$FD_ROOT/v26.12.0/bin/firedancer|$S3"
 check "  that one again -> not built, whatever its commit" "$(phase4 'FIREBAM_TAG=v26.12.0')|$(steps)" "0|"
-SAYS="26.11.3 ($C1)"
+SAYS="26.11.4 ($C1)"
 check "a CPU that lacks an instruction set -> stops before make" "$(cpu AuthenticAMD 25 17 "fpu $(without avx512_bf16 "$FD_ISA_ZEN4")"; fresh; phase4)|$(grep -c '^make' "$WORK/calls")" "1|0"
 cpu AuthenticAMD 25 17 "fpu $FD_ISA_ZEN4"
 

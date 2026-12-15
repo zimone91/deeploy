@@ -11,7 +11,7 @@ DeePloy can install FireBAM, Jito's build of Firedancer with BAM. Nothing in thi
 section has run on hardware.
 
 ### Added
-- **`CLIENT="firebam"` installs FireBAM v26.11.3 instead of jito-solana**
+- **`CLIENT="firebam"` installs FireBAM v26.11.4 instead of jito-solana**
   ([docs/INSTALL.md](docs/INSTALL.md)). `jito` stays the default, and a box
   keeps the client it was installed with. Phase 0 sorts the hardware into what
   FireBAM has run on under stake, what Firedancer supports, and what is refused.

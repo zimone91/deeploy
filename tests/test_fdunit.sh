@@ -39,10 +39,10 @@ install() { ( fd_unit_install ) >"$WORK/out" 2>&1; }
 
 echo "== the unit =="
 box; install; RC=$?
-BIN=/opt/firebam/v26.11.3/bin/firedancer CFG=/opt/firebam/v26.11.3/config.toml
+BIN=/opt/firebam/v26.11.4/bin/firedancer CFG=/opt/firebam/v26.11.4/config.toml
 check "it is written, 0644, and systemd reloaded; nothing is started or enabled" "$RC|$(deeploy_path_mode "$SOLANA_SERVICE")|$(tr '\n' ';' <"$CMDS")" "0|644|systemctl daemon-reload;"
 check "the whole of it" "$(cat "$SOLANA_SERVICE")" "[Unit]
-Description=FireBAM v26.11.3, Solana mainnet validator (DeePloy)
+Description=FireBAM v26.11.4, Solana mainnet validator (DeePloy)
 Wants=network-online.target
 After=network-online.target
 RequiresMountsFor=/mnt/ledger /mnt/accounts
@@ -64,8 +64,8 @@ LimitCORE=0
 [Install]
 WantedBy=multi-user.target"
 check "no User=: Firedancer drops its privileges itself" "$(grep -c '^User=' "$SOLANA_SERVICE")" "0"
-box; state_set firebam_tag v26.11.4; state_set disk_layout raid-volume; state_set fd_base /mnt/data/firedancer; MOUNTS="/ /mnt/data"; install
-check "another release, one data array -> its binary, config and mount" "$?|$(grep -c 'v26.11.4/bin/firedancer' "$SOLANA_SERVICE")|$(grep -c 'v26.11.3' "$SOLANA_SERVICE")|$(grep '^RequiresMountsFor' "$SOLANA_SERVICE")" "0|2|0|RequiresMountsFor=/mnt/data"
+box; state_set firebam_tag v26.11.3; state_set disk_layout raid-volume; state_set fd_base /mnt/data/firedancer; MOUNTS="/ /mnt/data"; install
+check "another release, one data array -> its binary, config and mount" "$?|$(grep -c 'v26.11.3/bin/firedancer' "$SOLANA_SERVICE")|$(grep -c 'v26.11.4' "$SOLANA_SERVICE")|$(grep '^RequiresMountsFor' "$SOLANA_SERVICE")" "0|2|0|RequiresMountsFor=/mnt/data"
 check "needrestart's override names this unit" "$(deeploy_needrestart_override | grep -c 'qr(^solana\\.service\$)')" "1"
 
 echo "== systemd reads it back =="

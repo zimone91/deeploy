@@ -144,11 +144,11 @@ DEEPLOY_ANZA_CLI_TAG="v4.4.2"
 # --- FireBAM (CLIENT=firebam) -------------------------------------------------
 # The pin: the FireBAM release a run builds unless deeploy.conf names another
 # (FIREBAM_TAG). Its tags are lightweight, so a tag names its commit itself; the pin
-# must be at this one (git ls-remote on 2026-12-11), and the one submodule the build
+# must be at this one (git ls-remote on 2026-12-15), and the one submodule the build
 # needs at the commit that tree records for it. Any other tag is built as it is.
 FIREBAM_REPO="${FIREBAM_REPO:-https://github.com/jito-labs/firebam.git}"
-DEEPLOY_PIN_FIREBAM_TAG="v26.11.3"
-DEEPLOY_PIN_FIREBAM_COMMIT="6805ad3517e63d8ff4c99454ecaad16300c055b6"
+DEEPLOY_PIN_FIREBAM_TAG="v26.11.4"
+DEEPLOY_PIN_FIREBAM_COMMIT="0e8881942b9c2e9f5eb546f4efb66960d6430a27"
 FIREBAM_SUBMODULE="src/disco/bam/proto/bam-protos"
 DEEPLOY_PIN_FIREBAM_SUBMODULE_COMMIT="642c49ae6da23dcbc6c0c621288d4479799a8910"
 

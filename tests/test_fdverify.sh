@@ -41,10 +41,10 @@ _fdv_show() { case "$1" in ActiveState) echo "$ACTIVE" ;; MainPID) echo 4242 ;; 
 _fdv_exe() { [[ "$1" == 4242 ]] && echo "$EXE"; }
 _fdv_metrics_code() { echo "$CODE"; }
 _fdv_journal() { [[ "$1" == abc ]] && printf '%b' "$JOURNAL"; }
-running() { fresh; ACTIVE=active RESTARTS=0 EXE=/opt/firebam/v26.11.3/bin/firedancer CODE=200 JOURNAL='NOTICE  12-11 01:00:00.1 0 main.c(1): hello\nWARNING 12-11 01:00:01.1 0 bam.c(2): no stake\n'; }
+running() { fresh; ACTIVE=active RESTARTS=0 EXE=/opt/firebam/v26.11.4/bin/firedancer CODE=200 JOURNAL='NOTICE  12-11 01:00:00.1 0 main.c(1): hello\nWARNING 12-11 01:00:01.1 0 bam.c(2): no stake\n'; }
 running; check "it runs, and all is well"                 "$(run_vf fd_verify_process)" "0/0"
 running; ACTIVE=failed;   check "the unit is not active"    "$(run_vf fd_verify_process)|$(said 'is not running')" "1/0|1"
-running; EXE=/opt/firebam/v26.11.1/bin/firedancer; check "another binary runs" "$(run_vf fd_verify_process)|$(said 'v26.11.1/bin/firedancer, not /opt/firebam/v26.11.3')" "1/0|1"
+running; EXE=/opt/firebam/v26.11.1/bin/firedancer; check "another binary runs" "$(run_vf fd_verify_process)|$(said 'v26.11.1/bin/firedancer, not /opt/firebam/v26.11.4')" "1/0|1"
 running; EXE="";          check "its binary is not known"  "$(run_vf fd_verify_process)|$(said 'unknown, not')" "1/0|1"
 running; RESTARTS=2;      check "systemd restarted it"     "$(run_vf fd_verify_process)|$(said 'restarted it 2 times')" "1/0|1"
 running; CODE=000;        check "its metrics do not answer" "$(run_vf fd_verify_process)|$(said 'do not answer')" "1/0|1"

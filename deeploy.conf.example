@@ -41,7 +41,7 @@ JITO_TAG="v4.5.0-jito"                 # see github.com/jito-foundation/jito-sol
 #                                      # prerelease included, gets a warning
 #                                      # MINIMUM SUPPORTED: v4.2.0-jito (older
 #                                      # tags lack --no-xdp)
-#FIREBAM_TAG="v26.11.3"                # CLIENT="firebam": the FireBAM release to build; this is the one it
+#FIREBAM_TAG="v26.11.4"                # CLIENT="firebam": the FireBAM release to build; this is the one it
 #                                      # builds anyway. MINIMUM SUPPORTED: v26.11.1. Below v26.11.2 it warns
 #                                      # (SFDP requires Firedancer 26.11.2 from epoch 1113)
 

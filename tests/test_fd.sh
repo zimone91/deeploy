@@ -59,21 +59,22 @@ check "  the same, CLIENT=jito -> goes on"              "$(client_check jito)" "
 check "  the same, no CLIENT -> goes on, and it is jito" "$(client_check -)|$(client_of -)" "0||jito"
 
 echo "== the FireBAM release to build =="
-# As git ls-remote answered on 2026-12-11. Literals on purpose: a typo, or one bumped without the other, shows here.
-check "the pin is v26.11.3"                      "${DEEPLOY_PIN_FIREBAM_TAG:-<none>}" "v26.11.3"
-check "the pin's commit"                         "${DEEPLOY_PIN_FIREBAM_COMMIT:-<none>}" "6805ad3517e63d8ff4c99454ecaad16300c055b6"
+# As git ls-remote answered on 2026-12-15. Literals on purpose: a typo, or one bumped without the other, shows here.
+check "the pin is v26.11.4"                      "${DEEPLOY_PIN_FIREBAM_TAG:-<none>}" "v26.11.4"
+check "the pin's commit"                         "${DEEPLOY_PIN_FIREBAM_COMMIT:-<none>}" "0e8881942b9c2e9f5eb546f4efb66960d6430a27"
 check "its submodule's commit"                   "${DEEPLOY_PIN_FIREBAM_SUBMODULE_COMMIT:-<none>}" "642c49ae6da23dcbc6c0c621288d4479799a8910"
 check "the floor is v26.11.1, v26.11.2 is recommended" "${DEEPLOY_MIN_FIREBAM_TAG:-<none>}|${DEEPLOY_RECOMMENDED_FIREBAM_TAG:-<none>}" "v26.11.1|v26.11.2"
 fd_problem() { local why rc; why=$(deeploy_fd_tag_problem "$1"); rc=$?; printf '%s|%s' "$rc" "$why"; }
 fd_note()    { local note rc; note=$(deeploy_fd_tag_note "$1"); rc=$?; printf '%s|%s' "$rc" "$note"; }
-for t in v26.11.1 v26.11.2 v26.11.3 v26.12.0 v27.1.0; do check "$t can be built" "$(fd_problem "$t")" "0|"; done
+for t in v26.11.1 v26.11.2 v26.11.3 v26.11.4 v26.12.0 v27.1.0; do check "$t can be built" "$(fd_problem "$t")" "0|"; done
 for t in v26.11.0 v26.10.8 v26.08.2 v25.12.9; do check "$t is refused: below the floor" "$(fd_problem "$t")" "1|$t is older than the minimum supported v26.11.1"; done
 for t in v26.11 26.11.3 v26.11.3-rc.1 v26.11.3-bam v26.11.3.1 latest ""; do
-    check "'$t' is refused: no release tag" "$(fd_problem "$t")" "1|'$t' is not a FireBAM release tag (expected vMAJOR.MINOR.PATCH, such as v26.11.3)"
+    check "'$t' is refused: no release tag" "$(fd_problem "$t")" "1|'$t' is not a FireBAM release tag (expected vMAJOR.MINOR.PATCH, such as v26.11.4)"
 done
 check "v26.11.1 is below the recommendation: the note" "$(fd_note v26.11.1)" "0|v26.11.1 is below the recommended v26.11.2: SFDP requires Firedancer 26.11.2 or newer from epoch 1113"
-for t in v26.11.2 v26.11.3 v26.11.0 nonsense ""; do check "'$t': no note" "$(fd_note "$t")" "0|"; done
+for t in v26.11.2 v26.11.3 v26.11.4 v26.11.0 nonsense ""; do check "'$t': no note" "$(fd_note "$t")" "0|"; done
 check "the example conf names the pin, commented out" "$(grep -c "^#FIREBAM_TAG=\"${DEEPLOY_PIN_FIREBAM_TAG:-?}\"" "$ROOT/deeploy.conf.example")" "1"
+check "INSTALL names the pin"                    "$(grep -c "^\`FIREBAM_TAG\` names the release to build. Without it that is the pin, ${DEEPLOY_PIN_FIREBAM_TAG:-?},$" "$ROOT/docs/INSTALL.md")" "1"
 check "FIREBAM_TAG is a setting: read, exported" "$(_config_key_type FIREBAM_TAG)|$(_config_keys | grep -c '^FIREBAM_TAG firebam_tag$')" "tag|1"
 
 echo "== main asks before it acts =="
