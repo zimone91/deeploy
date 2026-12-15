@@ -150,9 +150,16 @@ Running the tests and the gate: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Status & known limitations
 
-DeePloy 0.1.2 moves the jito-solana pin to 4.5.0-jito: SFDP requires Agave
-4.5.0 from epoch 1113. The full cycle, from install through `catchup 0` to the
-key swap, was proven on two production boxes in June 2026.
+DeePloy 0.2.0-rc1 is a release candidate. It adds the install of FireBAM
+([docs/INSTALL.md](docs/INSTALL.md)), and no box has been installed that way
+yet. FireBAM 26.11.3 itself runs under stake on mainnet validators that were set
+up by hand; 26.11.4, the release this version builds, has not run there. The
+stable release is 0.1.2; `https://zim.one/deeploy`, with no version in the path,
+serves the stable one.
+
+The jito-solana pin is 4.5.0-jito: SFDP requires Agave 4.5.0 from epoch 1113.
+The full cycle of an install with jito-solana, through `catchup 0` to the key
+swap, was proven on two production boxes in June 2026.
 0.1.0-rc9 ran on one mainnet box on 2026-10-05, from install to `catchup 0`
 on the throwaway identity, with `verify` and an `upgrade` that applied a
 private overlay; on 2026-10-06 its staked key was swapped in by hand. On that
@@ -168,18 +175,20 @@ with the reboot between 7 and 8, `catchup 0` on the throwaway identity, and
 That box did not vote then. On 2026-10-24 and 2026-10-25 phases 1, 2 and 6 were
 run on it again at later revisions, then a reboot and phase 8. Nothing after
 those revisions has been executed on hardware, the revision you are reading
-included: the stored commission as the default of a phase 6 re-run, the
-DoubleZero multicast flag as DeePloy renders it (the same form, written by
-hand, has run on a mainnet node), `jq` in phase 4, the Anza CLI release phase 4
-installs, the pin, `verify`'s reading of its BAM log lines, the refusal of
-`upgrade --rollback` to a release with no `agave-validator`, chrony in phase 1, the
-closed socket of `doublezerod`, the rings of a bnxt_en card as phase 6 sets them
-now, and the whole of the FireBAM path. Of the changes
-before them, the needrestart deferral itself (the file was written on the box,
-no package was upgraded there), the preflight's online-CPU count and the
-warning for a leftover `POH_CORE` did not run there either. The pinned
-jito-solana 4.5.0-jito (3b99039a) runs on mainnet nodes, built there by the
-operator from the tag; nobody has built it with DeePloy.
+included, except `render`, which changes nothing on a box: it ran at f04c224 on
+2026-12-11, on mainnet nodes that run FireBAM. Not executed: the stored
+commission as the default of a phase 6 re-run, the DoubleZero multicast flag as
+DeePloy renders it (the same form, written by hand, has run on a mainnet node),
+`jq` in phase 4, the Anza CLI release phase 4 installs, the pin, `verify`'s
+reading of its BAM log lines, the refusal of `upgrade --rollback` to a release
+with no `agave-validator`, chrony in phase 1, the closed socket of
+`doublezerod`, the rings of a bnxt_en card as phase 6 sets them now, the RPC
+port the probes ask, and the rest of the FireBAM path. Of the changes before
+them, the needrestart deferral itself (the file was written on the box, no
+package was upgraded there), the preflight's online-CPU count and the warning
+for a leftover `POH_CORE` did not run there either. The pinned jito-solana
+4.5.0-jito (3b99039a) runs on mainnet nodes, built there by the operator from
+the tag; nobody has built it with DeePloy.
 
 - Agave 4.2 inverted the AF_XDP default, so the generated `validator.sh`
   changed on a hardware-proven path. The new form ran on an mlx5 box with
@@ -211,7 +220,9 @@ operator from the tag; nobody has built it with DeePloy.
 - The build downloads rustup-init, the anza installer, jito-solana and a clone
   of the XDP helper, and runs all of it as root without checking a checksum or
   a signature. The one exception is the pinned jito-solana tag, which must check
-  out the commit DeePloy pinned it to; any other tag is built as it is.
+  out the commit DeePloy pinned it to; any other tag is built as it is. For FireBAM
+  it is the same: the anza installer is not checked, the pinned tag is held to its
+  commit.
 - Disk eligibility is checked against the layouts this has run on. Read the
   table it prints before you type `yes`.
 - You are responsible for your keys, your stake, and your slots. No warranty.

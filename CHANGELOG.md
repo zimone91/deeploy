@@ -5,10 +5,17 @@ All notable changes to DeePloy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and DeePloy adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0-rc1] - 2026-12-15
 
-DeePloy can install FireBAM, Jito's build of Firedancer with BAM. Nothing in this
-section has run on hardware.
+A release candidate: DeePloy can install FireBAM, Jito's build of Firedancer with
+BAM. The stable release is 0.1.2.
+
+No box has been installed with `CLIENT="firebam"` yet. FireBAM v26.11.3 itself runs
+under stake on mainnet validators that were set up by hand; v26.11.4, the release
+this version builds, has not run there. Phase 4 has been run with it in a container
+with a clean Ubuntu 24.04, and the binary it built reads the configs phase 6 writes.
+`render` has run on those validators, on 2026-12-11 at f04c224, and changed nothing
+there. Nothing else in this section has run on hardware.
 
 ### Added
 - **`CLIENT="firebam"` installs FireBAM v26.11.4 instead of jito-solana**

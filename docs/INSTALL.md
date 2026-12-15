@@ -164,8 +164,9 @@ erased, the one reboot and the key model are the same; this section is about wha
 differs. Phase 0 records the client, and the box keeps it: DeePloy does not move a
 box from one client to the other.
 
-**This path has not run on hardware yet.** The settings are those of mainnet
-validators that run FireBAM v26.11.3 under stake and were set up by hand.
+**No box has been installed this way yet.** The settings are those of mainnet
+validators that run FireBAM v26.11.3 under stake and were set up by hand. v26.11.4,
+the release DeePloy builds, has not run on them.
 
 ### The hardware
 
