@@ -55,14 +55,28 @@ running; JOURNAL="";      check "no line of this start in the journal -> not kno
 echo "== the network =="
 NET_SYSFS_ROOT="$WORK/net"; FD_VERIFY_SECONDS=5
 _fd_xdp_mode() { [[ "$1" == enp1s0 ]] && echo "$XDP"; }
+# Firedancer's own count has a line for each net tile, among others whose names begin like it. sysfs rx_packets grows by another
+# number here, as it does on mlx5_core.
+_fdv_metrics() { cat "$WORK/metrics"; }
+count() {                                         # <"tile 0's tile 1's", or "" for no answer>
+    local a b; read -r a b <<<"$1"; : >"$WORK/metrics"; [[ -n "$a" ]] || return 0
+    printf '# HELP net_pkt_rx_total Packets\n# TYPE net_pkt_rx_total counter\nnet_pkt_rx_total{kind="net",kind_id="0"} %s\nnet_pkt_rx_total{kind="net",kind_id="1"} %s\nnet_pkt_rx_bytes_total{kind="net",kind_id="0"} %s000\nnet_pkt_rx_dropped_total{kind="net",kind_id="1",pkt_rx_drop_reason="x"} %s\nquic_pkt_rx_total{kind="quic",kind_id="0"} %s\n' "$a" "$b" "$a" "$b" "$b" >"$WORK/metrics"
+}
 card() { fresh; state_set nic_driver "$1"; rm -rf "$WORK/net"; mkdir -p "$WORK/net/enp1s0/statistics"; local n; for n in rx_dropped rx_missed_errors rx_fifo_errors; do echo 10 >"$WORK/net/enp1s0/statistics/$n"; done; echo 1000 >"$WORK/net/enp1s0/statistics/rx_packets"; LOST=0
-    XDP=$2; sleep() { echo $((10 + LOST)) >"$WORK/net/enp1s0/statistics/rx_missed_errors"; echo 5000 >"$WORK/net/enp1s0/statistics/rx_packets"; }; }
-for c in mlx5_core:1 ice:1 bnxt_en:2 i40e:1 i40e:2; do card "${c%:*}" "${c#*:}"; check "${c%:*}, XDP mode ${c#*:} -> as it should be" "$(run_vf fd_verify_network)|$(said '4000 came through')" "0/0|1"; done
-for c in mlx5_core:2 ice:2 bnxt_en:1; do card "${c%:*}" "${c#*:}"; check "${c%:*}, XDP mode ${c#*:} -> wrong" "$(run_vf fd_verify_network)" "1/0"; done
-card mlx5_core ""; check "no XDP program"                  "$(run_vf fd_verify_network)|$(said 'no XDP program')" "1/0|1"
-card mlx5_core 1; LOST=7; check "packets lost while it looks" "$(run_vf fd_verify_network)|$(said 'lost 7 packets in 5 s')" "0/1|1"
-card mlx5_core 1; rm "$WORK/net/enp1s0/statistics/rx_fifo_errors"; check "a counter that is not there -> not known" "$(run_vf fd_verify_network)|$(said 'could not be read')" "0/1|1"
-card mlx5_core 1; sleep() { rm "$WORK/net/enp1s0/statistics/rx_missed_errors"; }; check "a counter that goes away while it looks -> not known" "$(run_vf fd_verify_network)|$(said 'could not be read')" "0/1|1"
+    FIRST="6000000000 500" THEN="6000003000 1500"
+    XDP=$2; sleep() { echo $((10 + LOST)) >"$WORK/net/enp1s0/statistics/rx_missed_errors"; echo 1758 >"$WORK/net/enp1s0/statistics/rx_packets"; count "$THEN"; }; }
+net() { count "$FIRST"; run_vf fd_verify_network; printf '|%s' "$(grep -c . "$WORK/out")"; }        # "failures/warnings|lines"
+for c in mlx5_core:1 ice:1 bnxt_en:2 i40e:1 i40e:2; do card "${c%:*}" "${c#*:}"; check "${c%:*}, XDP mode ${c#*:} -> as it should be" "$(net)|$(said 'lost no packet in 5 s (4000 came through)$')" "0/0|2|1"; done
+for c in mlx5_core:2 ice:2 bnxt_en:1; do card "${c%:*}" "${c#*:}"; check "${c%:*}, XDP mode ${c#*:} -> wrong" "$(net)" "1/0|2"; done
+card mlx5_core ""; check "no XDP program"                  "$(net)|$(said 'no XDP program')" "1/0|2|1"
+card mlx5_core 1; LOST=7; check "packets lost while it looks" "$(net)|$(said 'lost 7 packets in 5 s (4000 came through)$')" "0/1|2|1"
+card mlx5_core 1; THEN=$FIRST; check "none came through"   "$(net)|$(said '(0 came through)$')" "0/0|2|1"
+card mlx5_core 1; FIRST=""; check "its metrics did not answer at first -> how many is not known, and no more than that" "$(net)|$(said 'lost no packet in 5 s (how many came through is not known)$')" "0/0|2|1"
+card mlx5_core 1; THEN="";  check "  the second time"      "$(net)|$(said '(how many came through is not known)$')" "0/0|2|1"
+card mlx5_core 1; FIRST="0 0" THEN=""; check "  the second time, after none" "$(net)|$(said '(how many came through is not known)$')" "0/0|2|1"
+card mlx5_core 1; THEN="900 100"; check "  it was started again meanwhile" "$(net)|$(said '(how many came through is not known)$')" "0/0|2|1"
+card mlx5_core 1; rm "$WORK/net/enp1s0/statistics/rx_fifo_errors"; check "a counter that is not there -> not known" "$(net)|$(said 'could not be read')" "0/1|2|1"
+card mlx5_core 1; sleep() { rm "$WORK/net/enp1s0/statistics/rx_missed_errors"; }; check "a counter that goes away while it looks -> not known" "$(net)|$(said 'could not be read')" "0/1|2|1"
 sleep() { :; }
 
 echo "== sysctl, the units =="

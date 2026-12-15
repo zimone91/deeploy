@@ -50,20 +50,24 @@ fd_verify_process() {
 # The XDP program, and packets lost on the card. Some are lost as it starts, so what
 # counts is how many more there are a few seconds later.
 fd_verify_network() {
-    local nic want mode before after packets
+    local nic want mode before after packets took
     nic=$(fd_nic)
     case "$(state_get nic_driver "")" in ice|mlx5_core) want=1 ;; bnxt_en) want=2 ;; *) want="" ;; esac
     mode=$(_fd_xdp_mode "$nic")
     if [[ -z "$mode" ]]; then vf_fail "no XDP program on ${nic}"
     elif [[ -n "$want" && "$mode" != "$want" ]]; then vf_fail "XDP runs on ${nic} in mode ${mode}, not ${want} (1: in the driver, 2: in the kernel)"
     else vf_ok "XDP runs on ${nic} in mode ${mode} (1: in the driver, 2: in the kernel)"; fi
-    before=$(_fdv_dropped "$nic"); packets=$(_fdv_stat "$nic" rx_packets)
+    before=$(_fdv_dropped "$nic"); packets=$(_fdv_packets)
     sleep "${FD_VERIFY_SECONDS:-5}"
-    after=$(_fdv_dropped "$nic"); packets=$(( $(_fdv_stat "$nic" rx_packets) - packets ))
+    after=$(_fdv_dropped "$nic"); took=$(_fdv_packets)
+    if [[ -n "$packets" && -n "$took" ]] && (( took >= packets )); then took="$((took - packets)) came through"; else took="how many came through is not known"; fi
     if [[ -z "$before" || -z "$after" ]]; then vf_warn "the card's counters of lost packets could not be read"
-    elif (( after > before )); then vf_warn "${nic} lost $((after - before)) packets in ${FD_VERIFY_SECONDS:-5} s (${packets} came through)"
-    else vf_ok "${nic} lost no packet in ${FD_VERIFY_SECONDS:-5} s (${packets} came through)"; fi
+    elif (( after > before )); then vf_warn "${nic} lost $((after - before)) packets in ${FD_VERIFY_SECONDS:-5} s (${took})"
+    else vf_ok "${nic} lost no packet in ${FD_VERIFY_SECONDS:-5} s (${took})"; fi
 }
+# What Firedancer has taken from the card, all its net tiles, by its own count; nothing when
+# its metrics do not say. Not sysfs rx_packets: on mlx5_core what XDP takes is not in it.
+_fdv_packets() { _fdv_metrics | awk '/^net_pkt_rx_total[{]/ {n += $NF; f = 1} END {if (f) printf "%.0f", n}'; }
 _fdv_dropped() {                                  # <interface> -> packets lost on the way in, all kinds; nothing when not readable
     local name value sum=0
     for name in rx_dropped rx_missed_errors rx_fifo_errors; do
