@@ -19,6 +19,14 @@ FD_CONFIGURE_STAGES="hugetlbfs sysctl ethtool-channels ethtool-offloads ethtool-
 fd_unit_file()      { printf '%s' "${SOLANA_SERVICE:-$FD_UNIT_DIR/solana.service}"; }
 fd_logrotate_file() { printf '%s' "${LOGROTATE_FILE:-/etc/logrotate.d/solana}"; }
 
+# What the unit starts: its command, and the release in that, by the path. Nothing when there
+# is no unit; no release when it starts something else.
+_fd_unit_exec() { sed -n 's/^ExecStart *= *//p' "$(fd_unit_file)" 2>/dev/null | tail -n 1 || true; }
+_fd_unit_tag() {
+    local bin; bin=$(_fd_unit_exec); bin=${bin%% *}
+    if [[ "$bin" == "$FD_ROOT"/*/bin/firedancer ]]; then bin=${bin#"$FD_ROOT/"}; printf '%s' "${bin%/bin/firedancer}"; fi
+}
+
 # --- FireBAM's own resolv.conf -----------------------------------------------
 # Where /etc/resolv.conf has the standalone line `nameserver 127.0.0.53`
 # (systemd-resolved's stub; _fd_resolv_stub), FireBAM gets a file of its own that waits

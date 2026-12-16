@@ -267,6 +267,7 @@ install_run() {
         # Idempotent resume: skip completed phases unless --force.
         if is_phase_done "$p" && [[ "${FORCE:-0}" != "1" ]]; then
             debug "phase $p ($(phase_name "$p")) already done — skipping"
+            if [[ "$p" == 4 ]] && client_is_fd; then fd_tag_skipped; fi
             continue
         fi
         # Unattended post-reboot must NEVER run an un-done interactive phase.

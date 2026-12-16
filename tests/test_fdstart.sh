@@ -41,6 +41,7 @@ box() {                                           # <driver>
     state_set nic_driver "$1"; state_set fd_nic enp1s0
     case "$1" in ice) state_set fd_rings "4096 2048"; RINGS="4096 2048" ;; bnxt_en) state_set fd_rings "8191 2047"; RINGS="8191 2047" ;; *) RINGS="1024 1024" ;; esac
     BOOTED="quiet $PARAMS" ISOLATED=1-23,25-47 GRO=off; echo 156 >"$HUGEPAGES_1G"; printf 'vendor_id\t: AuthenticAMD\n' >"$PROC_CPUINFO"
+    fd_unit_text >"$SOLANA_SERVICE"
 }
 gate() { ( fd_reboot_gate ) >"$WORK/out" 2>&1; printf '%s|%s' "$?" "$(said '\[FAIL\]')"; }
 # One thing that is not as it should be: its own line, and the last one that refuses.
@@ -61,6 +62,18 @@ box mlx5_core; echo 150 >"$HUGEPAGES_1G";                      bad "fewer huge p
 box mlx5_core; rm "$HUGEPAGES_1G";                             bad "no huge pages of 1 GiB at all"      'no huge pages of 1 GiB, not 156'
 for k in fd_iso fd_hk fd_hugepages; do box mlx5_core; state_clear $k; bad "phase 6 has not recorded $k" 'is not recorded: run phase 6 again'; done
 box mlx5_core; check "what an earlier check counted is not in it" "$(_FD_GATE_BAD=3 gate)" "0|0"
+
+echo "== the release the unit starts =="
+box mlx5_core; check "the one that was built -> goes on, and says which" "$(gate)|$(said 'solana.service starts FireBAM v26.11.4$')" "0|0|1"
+echo 'ExecStopPost=/opt/other/after' >>"$SOLANA_SERVICE"; check "  a command of another kind after it -> the same" "$(gate)" "0|0"
+OTHER='solana.service starts FireBAM v26.11.4 (/opt/firebam/v26.11.4/bin/firedancer), and the release built here is v26.12.0. Phase 6 has to set the box up for that one: deeploy.sh install --only 6$'
+box mlx5_core; state_set firebam_tag v26.12.0;                 bad "another one was built after phase 6" "$OTHER"
+box mlx5_core; state_set firebam_tag v26.12.0; mark_phase_done 6; bad "  whatever the mark of phase 6 says"    "$OTHER"
+fd_unit_text >"$SOLANA_SERVICE"; check "  phase 6 has run for it -> goes on" "$(gate)|$(said 'solana.service starts FireBAM v26.12.0$')" "0|0|1"
+UP='solana.service starts FireBAM v26.11.4 (/opt/firebam/v26.11.4/bin/firedancer), and the release built here is v26.12.0. To move to that one is an upgrade, which is not in this version of DeePloy. To build v26.11.4 again, set FIREBAM_TAG="v26.11.4" and run: deeploy.sh install --only 4$'
+box mlx5_core; state_set firebam_tag v26.12.0; state_set fd_first_start ok; bad "  the one the unit starts has been started: phase 6 would be an upgrade" "$UP"
+box mlx5_core; rm "$SOLANA_SERVICE";                           bad "there is no unit"                    'solana.service starts nothing, and the release built here is v26.11.4'
+box mlx5_core; printf '[Service]\nExecStart=/opt/other/firedancer run --config x\n' >"$SOLANA_SERVICE"; bad "it starts something else" 'solana.service starts /opt/other/firedancer, and the release'
 
 echo "== the network card =="
 box ice; mkdir "$MODULE_SYSFS_ROOT/irdma";                     bad "ice: irdma is loaded"               'irdma is loaded'
@@ -168,6 +181,14 @@ check "  the same, without XDP -> not enabled, and it says why" "$(start)|$(said
 node8; set_to SVC active; ( DRY_RUN=1 _STATE_SHADOW=""; fd_start_service ) >"$WORK/out" 2>&1; check "  a dry run leaves it" "$?|$(cat "$CMDS")" "0|"
 node8; ( DRY_RUN=1 _STATE_SHADOW=""; fd_start_service ) >"$WORK/out" 2>&1; check "a dry run starts nothing" "$?|$(cat "$CMDS")|$(state_get fd_first_start -)" "0||-"
 
+echo "== another release, after a first start that went badly =="
+# v26.11.4 did not start well, and 'install --only 4' has built v26.12.0 since. What 'install --only 8' does, at a terminal.
+only8() { ( NONINTERACTIVE=0; start_precheck_disk() { :; }; fd_wait_catchup() { :; }; fd_verify_run() { :; }; fd_print_summary() { :; }; fd_start_run ) >"$WORK/out" 2>&1
+          printf '%s|svc %s|enabled %s|first %s|%s' "$?" "$(is SVC)" "$(is ENABLED)" "$(state_get fd_first_start -)" "$(grep -c 'start solana' "$CMDS")"; }
+after_bad() { node8; state_set fd_first_start armed; state_set firebam_tag v26.12.0; state_set fd_bin /opt/firebam/v26.12.0/bin/firedancer; }
+after_bad; check "phase 6 has not run for it -> refused: the old one would start and be taken for the new" "$(only8)|$(said "$OTHER")" "1|svc inactive|enabled no|first armed|0|1"
+after_bad; fd_unit_text >"$SOLANA_SERVICE"; check "  it has -> the new one starts" "$(only8)" "0|svc active|enabled yes|first ok|1"
+
 echo "== a later start =="
 node8; state_set fd_first_start ok; check "a plain start, enabled, no reboot armed" "$(start)|$(grep -c 'systemd-run' "$CMDS")" "0|svc active|timer inactive|enabled yes|first ok|0"
 check "  in this order" "$(tr '\n' ';' <"$CMDS")" "systemctl daemon-reload;systemctl enable solana.service;systemctl start solana.service;"
@@ -215,7 +236,8 @@ node8; set_to READS 0; LAGS=0; ( fd_wait_catchup ) >"$WORK/out" 2>&1; check "Fir
 node8; ( DRY_RUN=1; fd_wait_catchup ) >"$WORK/out" 2>&1; check "a dry run does not wait either" "$?|$(said 'would compare')" "0|1"
 
 echo "== the key move is printed, and no more =="
-swap() { node8; PID=${RUNS:-0}; state_set fd_base /mnt/ledger/firedancer; state_set vote_account_pubkey Vote111111111111111111111111111111111111111; fd_print_swap_steps "$@"; }
+# UNIT: another unit than phase 6 wrote, or "none"
+swap() { node8; case "${UNIT:-}" in "") ;; none) rm "$SOLANA_SERVICE" ;; *) printf '%s' "$UNIT" >"$SOLANA_SERVICE" ;; esac; PID=${RUNS:-0}; state_set fd_base /mnt/ledger/firedancer; state_set vote_account_pubkey Vote111111111111111111111111111111111111111; fd_print_swap_steps "$@"; }
 OUT=$(swap /root/solana/mainnet-validator-keypair.json)
 BIN=/opt/firebam/v26.11.4/bin/firedancer CFG=/opt/firebam/v26.11.4/config.toml
 check "with the vote history, the binary and the config of the running unit" "$(grep -c "^ *$BIN set-identity /root/solana/mainnet-validator-keypair.json --vote-history-file /root/vote_history-staked.bin --config $CFG\$" <<<"$OUT")" "1"
@@ -225,12 +247,13 @@ OFF=$(swap)
 check "offbox: the key is read from standard input, and no command carries it" "$(grep -c "set-identity - --vote-history-file" <<<"$OFF")|$(grep -cE '< *[a-z]*\.json|mainnet-validator-keypair' <<<"$OFF")" "1|0"
 check "the vote history is never left out"                        "$(grep -c 'do-not-require' <<<"$OUT$OFF")" "0"
 mkdir -p "$PROC_ROOT/42"; printf '/opt/firebam/v1.0.0/bin/firedancer\0run\0--config\0/opt/firebam/v1.0.0/config.toml\0' >"$PROC_ROOT/42/cmdline"
-printf '[Service]\nExecStart=/opt/firebam/v2.0.0/bin/firedancer run --config /opt/firebam/v2.0.0/config.toml\nRestart=always\n' >"$SOLANA_SERVICE"
+UNIT=$'[Service]\nExecStart=/opt/firebam/v2.0.0/bin/firedancer run --config /opt/firebam/v2.0.0/config.toml\nRestart=always\n'
 used() { swap | grep -oE '/opt/firebam/v[0-9.]+/(bin/firedancer|config.toml)' | sort -u | tr '\n' ' '; }
 check "the unit has another build than phase 4 recorded -> the unit's" "$(used)" "/opt/firebam/v2.0.0/bin/firedancer /opt/firebam/v2.0.0/config.toml "
 check "the process that runs is yet another -> the process's"          "$(RUNS=42; used)" "/opt/firebam/v1.0.0/bin/firedancer /opt/firebam/v1.0.0/config.toml "
-rm "$SOLANA_SERVICE"
+UNIT=none
 check "  control: neither -> what phase 4 recorded"                    "$(used)" "/opt/firebam/v26.11.4/bin/firedancer /opt/firebam/v26.11.4/config.toml "
+unset UNIT
 keymove() { node8; [[ -z "$1" ]] || state_set staked_key_mode "$1"; state_set staked_keypair /k.json; fd_print_key_move 2>&1; }
 check "file mode: where the key goes, and the move with it"       "$(keymove file | grep -cE 'Place the staked keypair at:  /k.json|set-identity /k.json ')" "2"
 check "offbox mode: no path of a key"                             "$(keymove offbox | grep -cE '/k.json|Place the staked keypair')|$(keymove offbox | grep -c 'set-identity - ')" "0|1"

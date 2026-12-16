@@ -31,6 +31,17 @@ _fd_gate_rings() {                                # <interface>
     else ok "the rings of $1: ${have}"; fi
 }
 
+# The unit starts the release phase 4 recorded. They part when another one is built after
+# phase 6 and phase 6 does not run again: the old one would start and be taken for the new.
+# The unit itself is read, not the mark of phase 6, which can be lost.
+_fd_gate_unit() {
+    local starts tag how="Phase 6 has to set the box up for that one: ${DEEPLOY_CMD} install --only 6"
+    starts=$(_fd_unit_exec); starts=${starts%% *}; tag=$(_fd_unit_tag)
+    if [[ "$starts" == "$(fd_bin)" ]]; then ok "solana.service starts FireBAM ${tag}"; return 0; fi
+    if _fd_tag_upgrades "$(fd_tag)"; then how="To move to that one is an upgrade, which is not in this version of DeePloy. To build ${tag} again, set FIREBAM_TAG=\"${tag}\" and run: ${DEEPLOY_CMD} install --only 4"; fi
+    _fd_gate_bad "solana.service starts ${tag:+FireBAM ${tag} (}${starts:-nothing}${tag:+)}, and the release built here is $(fd_tag). ${how}"
+}
+
 _fd_gate_kernel() {
     local iso hk pages line token missing="" have
     iso=$(state_get fd_iso ""); hk=$(state_get fd_hk ""); pages=$(state_get fd_hugepages "")
@@ -64,8 +75,9 @@ _fd_gate_nic() {
 
 fd_reboot_gate() {
     step "Did the box come up with what FireBAM needs?"
-    if is_dry_run; then info "${C_DIM}[dry-run]${C_NC} would check the kernel command line, the isolated CPUs, the huge pages and the network card"; return 0; fi
+    if is_dry_run; then info "${C_DIM}[dry-run]${C_NC} would check what solana.service starts, the kernel command line, the isolated CPUs, the huge pages and the network card"; return 0; fi
     _FD_GATE_BAD=0
+    _fd_gate_unit
     _fd_gate_kernel
     _fd_gate_nic
     # An unattended run does not repeat a first start that went badly (fd_first_start).
@@ -252,7 +264,7 @@ fd_wait_catchup() {
 _fd_in_use() {
     local line
     line=$(cat "${PROC_ROOT:-/proc}/$(_fdv_show MainPID)/cmdline" 2>/dev/null | tr '\0' ' ' || true)
-    [[ "$line" == *" run --config "* ]] || line=$(sed -n 's/^ExecStart *= *//p' "$(fd_unit_file)" 2>/dev/null | tail -n 1 || true)
+    [[ "$line" == *" run --config "* ]] || line=$(_fd_unit_exec)
     [[ "$line" == *" run --config "* ]] || line="$(fd_bin) run --config $(fd_config)"
     read -r _FD_USED_BIN _ _ _FD_USED_CONFIG _ <<<"$line"
 }

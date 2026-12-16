@@ -51,11 +51,36 @@ _fd_tag_resolve() {
     FIREBAM_TAG="${FIREBAM_TAG:-$DEEPLOY_PIN_FIREBAM_TAG}"
     why="$(deeploy_fd_tag_problem "$FIREBAM_TAG")" \
         || fail "refusing to build FireBAM: ${why}. Set FIREBAM_TAG to ${DEEPLOY_MIN_FIREBAM_TAG} or newer, or leave it out for ${DEEPLOY_PIN_FIREBAM_TAG}."
+    _fd_tag_keep
     note="$(deeploy_fd_tag_note "$FIREBAM_TAG")"
     [[ -z "$note" ]] || warn "${note}. Building it anyway."
     _fd_is_pin || warn "${FIREBAM_TAG}: not the tested pin (${DEEPLOY_PIN_FIREBAM_TAG}); the commit is not checked"
 }
 _fd_is_pin() { [[ "$FIREBAM_TAG" == "$DEEPLOY_PIN_FIREBAM_TAG" ]]; }
+
+# The release installed here (_FD_INSTALLED) is the one the unit starts and, before there is
+# a unit, the one phase 4 recorded. Once a start has gone well (fd_first_start), or while a
+# Firedancer runs, another one is an upgrade. Until then it can be chosen: a release that
+# does not start on this box has to give way to one that does.
+_fd_tag_upgrades() {                              # <release>
+    _FD_INSTALLED=$(_fd_unit_tag); _FD_INSTALLED=${_FD_INSTALLED:-$(state_get firebam_tag "")}
+    [[ -n "$_FD_INSTALLED" && "$_FD_INSTALLED" != "$1" ]] || return 1
+    [[ "$(state_get fd_first_start "")" == ok ]] || fd_runs
+}
+# Phase 4 would build and record the other one, and the unit would go on starting this one.
+_fd_tag_keep() {
+    _fd_tag_upgrades "$FIREBAM_TAG" || return 0
+    fail "Refusing: FireBAM ${_FD_INSTALLED} is installed on this box, and this run would build ${FIREBAM_TAG}. That is an upgrade, and FireBAM upgrades are not in this version of DeePloy. Nothing was changed. To build the installed one again, set FIREBAM_TAG=\"${_FD_INSTALLED}\"."
+}
+
+# 'install' leaves out a phase that is done, so a FIREBAM_TAG changed since phase 4 does
+# nothing: it says so (install_run in deeploy.sh).
+fd_tag_skipped() {
+    local have how="To build ${FIREBAM_TAG:-}: ${DEEPLOY_CMD} install --only 4"; have=$(state_get firebam_tag "")
+    [[ -n "${FIREBAM_TAG:-}" && -n "$have" && "$FIREBAM_TAG" != "$have" ]] || return 0
+    if _fd_tag_upgrades "$FIREBAM_TAG"; then how="${FIREBAM_TAG} would be an upgrade, which is not in this version of DeePloy."; fi
+    warn "FIREBAM_TAG is ${FIREBAM_TAG}, and that does nothing: phase 4 has built FireBAM ${have} and does not run twice. ${how}"
+}
 
 # Phase 3, while the build is still ahead (toolchain_check_tag hands a FireBAM box
 # over): what phase 4 fetches has to be there before a disk is erased. git ls-remote
@@ -255,7 +280,7 @@ _fd_check_binary() {                              # <binary>
 # Copied beside its place and renamed into it: a Firedancer that runs from there
 # keeps its file, and an interrupted copy leaves the old one.
 fd_install_build() {
-    local dir="$FD_ROOT/$FIREBAM_TAG"
+    local dir="$FD_ROOT/$FIREBAM_TAG" at
     run install -d -m 0755 "$FD_ROOT" "$dir" "$dir/bin"
     run install -m 0755 "$_FD_BUILT" "$dir/bin/.firedancer.new"
     run mv -f "$dir/bin/.firedancer.new" "$dir/bin/firedancer"
@@ -263,6 +288,12 @@ fd_install_build() {
         [[ "$(_fd_sha256 "$dir/bin/firedancer")" == "$_FD_BUILT_SHA" ]] \
             || fail "${dir}/bin/firedancer is not the binary that was built (its sha256 is not ${_FD_BUILT_SHA})"
         ok "Installed ${dir}/bin/firedancer, sha256 ${_FD_BUILT_SHA}"
+    fi
+    # Phase 6 has written a unit and a config for one release.
+    at=$(_fd_unit_tag)
+    if [[ "$at" != "$FIREBAM_TAG" ]] && is_phase_done 6; then
+        info "solana.service starts ${at:+FireBAM }${at:-nothing}: the next 'install' runs phase 6 again, for ${FIREBAM_TAG}"
+        clear_phase 6
     fi
     state_set firebam_tag "$FIREBAM_TAG"
     state_set firebam_commit "$_FD_HEAD"

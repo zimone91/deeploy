@@ -209,8 +209,9 @@ a warning: BAM checks a limit of 30 ms at every login.
 | 8 | checks what the reboot brought, makes the first start (below), waits until FireBAM has caught up, verifies |
 
 `FIREBAM_TAG` names the release to build. Without it that is the pin, v26.11.4,
-which has to be at its pinned commit; any other tag is built as it is. Below
-v26.11.1 a tag is refused, and below v26.11.2 it gets a warning: SFDP requires
+which has to be at its pinned commit; any other tag is built as it is. Once a start
+has gone well the tag stays: another one is an upgrade, which is not in this version.
+Below v26.11.1 a tag is refused, and below v26.11.2 it gets a warning: SFDP requires
 Firedancer 26.11.2 or newer from epoch 1113. FireBAM takes its blocks from BAM, so
 `MEV_MODE="relayer"` is refused, in phase 0. `FD_TELEMETRY="true"` turns on the
 diagnostics that Firedancer sends to its developers by default; DeePloy turns them
@@ -226,7 +227,8 @@ before it starts FireBAM. The reboot is called off, and the unit enabled, when X
 is on the card, a connection to one of three public addresses opens, three times in
 a row, and FireBAM still runs after that. Otherwise the armed reboot fires, unless it
 is called off by hand as DeePloy's message says, and after it FireBAM stays down;
-`install --only 8`, at a terminal, tries again.
+`install --only 8`, at a terminal, tries again. To try another release instead, set
+`FIREBAM_TAG` and run `install --only 4`, then `install`: phase 6 runs again for it.
 
 ### What stays on the box
 

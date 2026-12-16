@@ -254,6 +254,8 @@ LEAVES=all LEAVES_V=4.4.2
 
 echo "== phase 4 as a whole =="
 require_root() { :; }
+PROC_ROOT="$WORK/proc"; mkdir -p "$PROC_ROOT"         # no Firedancer runs here
+SOLANA_SERVICE="$WORK/solana.service"
 apt-get() { echo "apt-get $*" >>"$WORK/calls"; }
 macros "$FD_ISA_ZEN4" >"$WORK/macros"; gcc() { echo "gcc" >>"$WORK/calls"; cat "$WORK/macros"; }
 git() { case "$*" in *" fetch "*) echo "git fetch ${*: -1} (prompt=${GIT_TERMINAL_PROMPT:-unset})" >>"$WORK/calls" ;; esac; command git "$@"; }
@@ -300,6 +302,58 @@ check "  that one again -> not built, whatever its commit" "$(phase4 'FIREBAM_TA
 SAYS="26.11.4 ($C1)"
 check "a CPU that lacks an instruction set -> stops before make" "$(cpu AuthenticAMD 25 17 "fpu $(without avx512_bf16 "$FD_ISA_ZEN4")"; fresh; phase4)|$(grep -c '^make' "$WORK/calls")" "1|0"
 cpu AuthenticAMD 25 17 "fpu $FD_ISA_ZEN4"
+
+echo "== another release, when one is there =="
+# there <phases done>...: v26.11.4 has been built and recorded, and these phases are done as well
+there() { fresh; rm -rf "$FD_ROOT" "${PROC_ROOT:?}"/* "$SOLANA_SERVICE"; SAYS="26.11.4 ($C1)"; phase4 >/dev/null; local p; for p in "$@"; do mark_phase_done "$p"; if [[ "$p" == 6 ]]; then unit v26.11.4; fi; done; SAYS="26.12.0 ($C2)"; before=$(recorded); }
+unit() { printf '[Service]\nExecStartPre=%s/%s/bin/firedancer configure init x\nExecStart=%s/%s/bin/firedancer run --config x\n' "$FD_ROOT" "$1" "$FD_ROOT" "$1" >"$SOLANA_SERVICE"; }  # what phase 6 writes
+kept() { printf '%s|%s|%s' "$(steps)" "$([[ "$(recorded)" == "$before" ]] && echo same)" "$(cd "$FD_ROOT" && echo v*)"; }       # what was done | the record | the releases that are there
+six() { printf '%s %s' "$(if is_phase_done 6; then echo yes; else echo no; fi)" "$(grep -c 'runs phase 6 again' "$WORK/out")"; }  # is phase 6 done | is it said that it runs again
+KEEPS='Refusing: FireBAM v26.11.4 is installed on this box, and this run would build v26.12.0. That is an upgrade, and FireBAM upgrades are not in this version of DeePloy. Nothing was changed. To build the installed one again, set FIREBAM_TAG="v26.11.4".'
+there 0 1 2 3 4 5 6 7 8; state_set fd_first_start ok
+check "it has been started: another FIREBAM_TAG -> refused"   "$(phase4 'FIREBAM_TAG=v26.12.0')|$(said "$KEEPS")|$(kept)" "1|1||same|v26.11.4"
+check "  and not a word about building it"                    "$(said 'not the tested pin')|$(said 'Building it anyway')" "0|0"
+check "  with --force as well"                                "$(phase4 'FORCE=1 FIREBAM_TAG=v26.12.0')|$(said "$KEEPS")|$(kept)" "1|1||same|v26.11.4"
+check "  and then before phase 3, with nothing asked of the network" "$(LSR="$C2${TAB}refs/tags/v26.12.0" tag_check v26.12.0)|$(said "$KEEPS")|$(grep -c . "$WORK/net")" "1|1|0"
+check "  no FIREBAM_TAG, and a DeePloy with a newer pin"      "$(phase4 'DEEPLOY_PIN_FIREBAM_TAG=v26.12.0')|$(said "$KEEPS")|$(kept)" "1|1||same|v26.11.4"
+check "  a dry run says so too"                               "$(phase4 'DRY_RUN=1; _state_shadow_init; FIREBAM_TAG=v26.12.0')|$(said "$KEEPS")|$(kept)" "1|1||same|v26.11.4"
+check "  the same tag -> it is there already"                 "$(phase4 'FIREBAM_TAG=v26.11.4')|$(said 'is built and installed already')|$(kept)" "0|1||same|v26.11.4"
+check "  the same tag with --force -> built again, phase 6 stays done" "$(SAYS="26.11.4 ($C1)"; phase4 'FORCE=1')|$(grep -c '^make' "$WORK/calls")|$(recorded)|$(six)" "0|1|$before|yes 0"
+rm "$SOLANA_SERVICE"; check "  its unit is gone: the record tells which it is -> refused" "$(phase4 'FIREBAM_TAG=v26.12.0')|$(said "$KEEPS")|$(kept)" "1|1||same|v26.11.4"
+check "    and the same tag with --force -> phase 6 writes one again" "$(SAYS="26.11.4 ($C1)"; phase4 'FORCE=1')|$(six)|$(said "solana.service starts nothing: the next 'install' runs phase 6 again, for v26.11.4")" "0|no 1|1"
+there 0 1 2 3 4 5 6; mkdir -p "$PROC_ROOT/77"; ln -s "$I3" "$PROC_ROOT/77/exe"
+check "it runs, and nobody has looked how it started -> refused" "$(phase4 'FIREBAM_TAG=v26.12.0')|$(said "$KEEPS")|$(kept)" "1|1||same|v26.11.4"
+NEW="v26.12.0|$C2|$FD_ROOT/v26.12.0/bin/firedancer"
+there 0 1 2 3 4
+check "cut off before phase 6: another one -> built, recorded" "$(phase4 'FIREBAM_TAG=v26.12.0')|$(recorded | cut -d'|' -f1-3)|$(six)" "0|$NEW|no 0"
+there 0 1 2 3 4 5 6 7; state_set fd_first_start armed
+check "the first start did not go well: another one -> built, recorded" "$(phase4 'FIREBAM_TAG=v26.12.0')|$(recorded | cut -d'|' -f1-3)" "0|$NEW"
+check "  and phase 6 is to run again, it alone"               "$(for p in 0 1 2 3 4 5 6 7; do is_phase_done "$p" && printf '%s ' "$p"; done)|$(said "solana.service starts FireBAM v26.11.4: the next 'install' runs phase 6 again, for v26.12.0")" "0 1 2 3 4 5 7 |1"
+check "  that one again -> phase 6, done meanwhile, stays done" "$(mark_phase_done 6; unit v26.12.0; phase4 'FIREBAM_TAG=v26.12.0')|$(said 'is built and installed already')|$(six)" "0|1|yes 0"
+check "  with --force as well"                                "$(phase4 'FORCE=1 FIREBAM_TAG=v26.12.0')|$(grep -c '^make' "$WORK/calls")|$(six)" "0|1|yes 0"
+there 0 1 2 3 4 5 6; check "set up and not started: another one -> built, recorded" "$(phase4 'FIREBAM_TAG=v26.12.0')|$(recorded | cut -d'|' -f1-3)|$(six)" "0|$NEW|no 1"
+# What 0.2.0-rc1 could leave: v26.11.4 has been started and the unit starts it, and v26.12.0 is what is recorded.
+rc1() { there 0 1 2 3 4 5 6 7 8; phase4 'FIREBAM_TAG=v26.12.0' >/dev/null; mark_phase_done 6; state_set fd_first_start ok; before=$(recorded); }
+rc1; check "another one is recorded than the unit starts: that other one -> refused" "$(phase4 'FORCE=1 FIREBAM_TAG=v26.12.0')|$(said "$KEEPS")|$([[ "$(recorded)" == "$before" ]] && echo same)" "1|1|same"
+check "  the one that runs -> built and recorded again, phase 6 stays done" "$(SAYS="26.11.4 ($C1)"; phase4 'FIREBAM_TAG=v26.11.4')|$(recorded | cut -d'|' -f1-3)|$(six)" "0|v26.11.4|$C1|$I3|yes 0"
+
+echo "== another FIREBAM_TAG, and 'install' leaves phase 4 out =="
+# skipped <what comes before it>: a plain 'install' with phases 0-7 done, up to the reboot
+skipped() { strict "${1:-}
+CLIENT=firebam; run_phase() { echo \"RAN \$1\"; }; _install_reboot_boundary() { return 1; }; install_run"; printf '|%s|%s' "$(grep -c 'FIREBAM_TAG is' "$WORK/out")" "$(grep -c '^RAN' "$WORK/out")"; }
+idle_tag() { printf '[WARN] FIREBAM_TAG is %s, and that does nothing: phase 4 has built FireBAM %s and does not run twice. ' "$1" "$2"; }
+there 0 1 2 3 4 5 6 7
+check "not started yet -> a warning, and how to build it"     "$(skipped 'FIREBAM_TAG=v26.12.0')|$(said "$(idle_tag v26.12.0 v26.11.4)To build v26.12.0: $DEEPLOY_CMD install --only 4")" "0|1|0|1"
+state_set fd_first_start ok
+check "started -> a warning, and that it would be an upgrade" "$(skipped 'FIREBAM_TAG=v26.12.0')|$(said "$(idle_tag v26.12.0 v26.11.4)v26.12.0 would be an upgrade, which is not in this version of DeePloy.")" "0|1|0|1"
+check "the one that is there, or none named -> not a word"    "$(skipped 'FIREBAM_TAG=v26.11.4') $(skipped 'unset FIREBAM_TAG')" "0|0|0 0|0|0"
+rc1; check "another one is recorded than the unit starts: the one that runs -> how to build it again" "$(skipped 'FIREBAM_TAG=v26.11.4')|$(said "$(idle_tag v26.11.4 v26.12.0)To build v26.11.4: $DEEPLOY_CMD install --only 4")" "0|1|0|1"
+there 0 1 2 3 4 5 6 7
+clear_phase 4
+check "phase 4 is still to run -> not a word: it looks at the tag itself" "$(skipped 'FIREBAM_TAG=v26.12.0')" "0|0|1"
+mark_phase_done 4; state_set client jito
+check "an Agave box -> not a word"                            "$(skipped 'unset CLIENT; FIREBAM_TAG=v26.12.0; client_is_fd() { return 1; }')" "0|0|0"
+SAYS="26.11.4 ($C1)"; rm -rf "${PROC_ROOT:?}"/* "$SOLANA_SERVICE"
 
 echo "== a dry run changes nothing =="
 fresh; rm -rf "$FD_ROOT" "$SOLANA_INSTALL_DIR"
