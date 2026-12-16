@@ -52,7 +52,8 @@ fd_verify_process() {
 fd_verify_network() {
     local nic want mode before after packets took
     nic=$(fd_nic)
-    case "$(state_get nic_driver "")" in ice|mlx5_core) want=1 ;; bnxt_en) want=2 ;; *) want="" ;; esac
+    # What fdcfg.sh asks for; on any other driver the mode is Firedancer's choice, and either is right.
+    case "$(state_get nic_driver "")" in mlx5_core) want=1 ;; bnxt_en) want=2 ;; *) want="" ;; esac
     mode=$(_fd_xdp_mode "$nic")
     if [[ -z "$mode" ]]; then vf_fail "no XDP program on ${nic}"
     elif [[ -n "$want" && "$mode" != "$want" ]]; then vf_fail "XDP runs on ${nic} in mode ${mode}, not ${want} (1: in the driver, 2: in the kernel)"

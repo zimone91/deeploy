@@ -52,10 +52,6 @@ telemetry = false
     provider = "xdp"
     interface = "enp1s0"
     [net.xdp]
-        xdp_mode = "drv"
-        xdp_zero_copy = "true"
-        native_bond = "false"
-        poll_mode = "softirq"
         rss_queue_mode = "simple"
 
 [tiles.shred]

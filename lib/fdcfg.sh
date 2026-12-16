@@ -106,14 +106,17 @@ _fd_bam_url() {
 
 # [net.xdp], by the driver. "simple" always: "dedicated" queues leave out GRE, which
 # DoubleZero's packets come in. (With it Firedancer does not read listen_gre, which is
-# there for whoever reads the file.) The rest is what each driver has run with under
-# stake; for a driver without that, Firedancer's own choice.
+# there for whoever reads the file.) mlx5_core and bnxt_en get what they have run with
+# under stake. For any other driver the mode is Firedancer's own choice, and that goes for
+# ice too: with zero-copy on it, some kernels let a packet from the network corrupt their
+# memory, so Firedancer does not choose it (firedancer-io/firedancer#11245), and v26.12.0
+# does not start with zero-copy "true" on ice, i40e or bnxt_en.
 _fd_cfg_xdp() {                                   # <driver>
     local mode zero_copy
     case "$1" in
-        ice|mlx5_core) mode=drv zero_copy=true ;;
-        bnxt_en)       mode=skb zero_copy=false ;;
-        *)             mode="" ;;
+        mlx5_core) mode=drv zero_copy=true ;;
+        bnxt_en)   mode=skb zero_copy=false ;;
+        *)         mode="" ;;
     esac
     if [[ -n "$mode" ]]; then
         printf '        xdp_mode = "%s"\n' "$mode"

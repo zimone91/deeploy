@@ -106,7 +106,7 @@ _install_read_isolated() { printf '%s\n' "$ISOLATED"; }
 _vf_isolated()   { printf '%s\n' "$ISOLATED"; }
 _vf_sysctl()     { sed -n "s/^$1 = //p" "$FD_SYSCTL_FILE"; }
 _fd_tcp()        { return 0; }
-_fd_xdp_mode()   { case "$CARD" in bnxt_en) echo 2 ;; *) echo 1 ;; esac; }
+_fd_xdp_mode()   { case "$CARD" in mlx5_core) echo 1 ;; *) echo 2 ;; esac; }   # on ice Firedancer chooses, and it takes the kernel's
 _fdv_exe()       { fd_bin; }
 _fdv_journal()   { echo 'NOTICE  12-11 started'; }
 SYNC=Sync1111111111111111111111111111111111111111 STAKED=Stake111111111111111111111111111111111111111 IDENTITY=$SYNC

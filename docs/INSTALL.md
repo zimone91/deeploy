@@ -165,8 +165,10 @@ differs. Phase 0 records the client, and the box keeps it: DeePloy does not move
 box from one client to the other.
 
 **No box has been installed this way yet.** The settings are those of mainnet
-validators that run FireBAM v26.11.3 under stake and were set up by hand. v26.11.4,
-the release DeePloy builds, has not run on them.
+validators that run FireBAM v26.11.3 under stake and were set up by hand, but for one:
+on an `ice` card DeePloy leaves the mode of XDP to Firedancer, and v26.11.4 runs it in
+the kernel, without zero-copy. v26.11.4, the release DeePloy builds, has not run on
+them.
 
 ### The hardware
 

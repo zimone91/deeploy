@@ -66,8 +66,8 @@ card() { fresh; state_set nic_driver "$1"; rm -rf "$WORK/net"; mkdir -p "$WORK/n
     FIRST="6000000000 500" THEN="6000003000 1500"
     XDP=$2; sleep() { echo $((10 + LOST)) >"$WORK/net/enp1s0/statistics/rx_missed_errors"; echo 1758 >"$WORK/net/enp1s0/statistics/rx_packets"; count "$THEN"; }; }
 net() { count "$FIRST"; run_vf fd_verify_network; printf '|%s' "$(grep -c . "$WORK/out")"; }        # "failures/warnings|lines"
-for c in mlx5_core:1 ice:1 bnxt_en:2 i40e:1 i40e:2; do card "${c%:*}" "${c#*:}"; check "${c%:*}, XDP mode ${c#*:} -> as it should be" "$(net)|$(said 'lost no packet in 5 s (4000 came through)$')" "0/0|2|1"; done
-for c in mlx5_core:2 ice:2 bnxt_en:1; do card "${c%:*}" "${c#*:}"; check "${c%:*}, XDP mode ${c#*:} -> wrong" "$(net)" "1/0|2"; done
+for c in mlx5_core:1 ice:1 ice:2 bnxt_en:2 i40e:1 i40e:2; do card "${c%:*}" "${c#*:}"; check "${c%:*}, XDP mode ${c#*:} -> as it should be" "$(net)|$(said 'lost no packet in 5 s (4000 came through)$')" "0/0|2|1"; done
+for c in mlx5_core:2 bnxt_en:1; do card "${c%:*}" "${c#*:}"; check "${c%:*}, XDP mode ${c#*:} -> wrong" "$(net)" "1/0|2"; done
 card mlx5_core ""; check "no XDP program"                  "$(net)|$(said 'no XDP program')" "1/0|2|1"
 card mlx5_core 1; LOST=7; check "packets lost while it looks" "$(net)|$(said 'lost 7 packets in 5 s (4000 came through)$')" "0/1|2|1"
 card mlx5_core 1; THEN=$FIRST; check "none came through"   "$(net)|$(said '(0 came through)$')" "0/0|2|1"

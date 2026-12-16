@@ -50,6 +50,16 @@ done
 check "the drivers differ where they must: [net.xdp] only" \
     "$(for d in mlx5_core bnxt_en i40e; do diff "$WORK/ice.toml" "$WORK/$d.toml" | grep '^[<>]' | grep -cvE '(xdp_mode|xdp_zero_copy|native_bond|poll_mode) = '; done | tr '\n' ' ')" "0 0 0 "
 
+echo "== the mode of the card =="
+# mode <driver>: the four keys DeePloy writes for it, or nothing where the choice is Firedancer's
+mode() { before6 "$1"; TEXT=$(text); for k in xdp_mode xdp_zero_copy native_bond poll_mode; do printf '%s ' "$(value net.xdp "$k")"; done | sed 's/  *$//'; }
+check "mlx5_core: in the driver, zero-copy"                 "$(mode mlx5_core)" '"drv" "true" "false" "softirq"'
+check "bnxt_en: in the kernel, no zero-copy"                "$(mode bnxt_en)"   '"skb" "false" "false" "softirq"'
+for d in ice i40e ixgbe; do check "$d: none of the four keys, Firedancer chooses" "$(mode "$d")" ""; done
+check "ice: neither drv nor true in [net.xdp]"              "$(before6 ice; text | awk '/^[ \t]*\[/ {s = $1} s == "[net.xdp]"' | grep -cE 'drv|true')" "0"
+# With "true" on one of these three Firedancer v26.12.0 does not start.
+for d in ice i40e bnxt_en; do check "$d: zero-copy is never asked for" "$(before6 "$d"; text | grep -c 'xdp_zero_copy = "true"')" "0"; done
+
 echo "== what the rest of the box relies on =="
 before6 mlx5_core; TEXT=$(text)
 check "no listening port but gossip's and the RPC's"  "$(grep -oE '^ *[a-z_]*port[a-z_]* = .*' <<<"$TEXT" | sed 's/^ *//' | tr '\n' ';')" "port = 8001;rpc_listen_port = 8899;"
