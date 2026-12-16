@@ -257,7 +257,8 @@ is called off by hand as DeePloy's message says, and after it FireBAM stays down
   has its name back, and this gives it back ([KEY-MODEL.md](KEY-MODEL.md)).
 - `deeploy-fd-irqpin.service`, after every start: a CPU for each receive channel of
   the network card.
-- `deeploy-fd-hk.service`, at boot: no C6 idle states on the housekeeping CPUs.
+- `deeploy-fd-hk.service`, at boot: the housekeeping CPUs do not go into an idle state
+  they need more than 10 µs to leave (C6 on Intel, C2 on AMD).
 - `deeploy-fd-nic.service`, at boot, on `ice` and `bnxt_en`: the card's rings. On
   `ice` the module `irdma` is blacklisted too, because Firedancer does not start
   while it is bound to the card. Do not unload it by hand: that can take the

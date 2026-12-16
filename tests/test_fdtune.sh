@@ -163,7 +163,7 @@ FD_HK_SCRIPT="$WORK/sbin/deeploy-fd-hk.sh"; FD_HK_UNIT="$WORK/deeploy-fd-hk.serv
 ( fd_hk_unit ) >"$WORK/out" 2>&1
 check "housekeeping: the script and the unit"      "$?|$(cmp "$ROOT/share/deeploy-fd-hk.sh" "$FD_HK_SCRIPT" && deeploy_path_mode "$FD_HK_SCRIPT")|$(deeploy_path_mode "$FD_HK_UNIT")|$(tr '\n' ';' <"$CMDS")" "0|755|644|systemctl daemon-reload;systemctl enable deeploy-fd-hk.service;"
 check "  it runs for CPUs 0,24, before solana.service and without it: the whole of the unit" "$(cat "$FD_HK_UNIT")" "[Unit]
-Description=Housekeeping CPUs of a FireBAM box: no C6, kswapd and kcompactd on them (DeePloy)
+Description=Housekeeping CPUs of a FireBAM box: no slow idle state, kswapd and kcompactd on them (DeePloy)
 After=systemd-modules-load.service
 Before=solana.service
 
@@ -193,20 +193,30 @@ cat >"$WORK/bin/taskset" <<'STUB'
 printf 'Name:\tx\nCpus_allowed_list:\t%s\n' "$2" >"$DEEPLOY_PROC/$3/status"
 STUB
 chmod 755 "$WORK/bin/pgrep" "$WORK/bin/taskset"
-idle() { mkdir -p "$WORK/cpu/cpu$1/cpuidle/state$2"; echo "$3" >"$WORK/cpu/cpu$1/cpuidle/state$2/name"; echo 0 >"$WORK/cpu/cpu$1/cpuidle/state$2/disable"; }
-hk_box() { rm -rf "$WORK/cpu" "$WORK/proc"; mkdir -p "$WORK/cpu"; local c p; for c in 0 1 24; do idle $c 0 POLL; idle $c 1 C1E; idle $c 2 C6; idle $c 3 C6P; done
+idle() { local d="$WORK/cpu/cpu$1/cpuidle/state$2"; mkdir -p "$d"; echo "$3" >"$d/name"; echo "$4" >"$d/latency"; echo 0 >"$d/disable"; }
+# hk_box [<state>:<us>]...: the idle states of CPUs 0, 1 and 24, by the kernel's tables; none named: those of Ice Lake, and one more
+hk_box() { rm -rf "$WORK/cpu" "$WORK/proc"; mkdir -p "$WORK/cpu"; local c p x n; (( $# )) || set -- POLL:0 C1E:4 C6:170 C6P:210
+    for c in 0 1 24; do n=0; for x in "$@"; do idle $c $n "${x%:*}" "${x#*:}"; n=$((n + 1)); done; done
     for p in 101 102; do mkdir -p "$WORK/proc/$p"; printf 'Name:\tx\nCpus_allowed_list:\t0-47\n' >"$WORK/proc/$p/status"; echo "kswapd0" >"$WORK/proc/$p/comm"; done; }
 hk() { PATH="$WORK/bin:$PATH" THREADS="101 102" STUCK="${STUCK:-}" DEEPLOY_SYS_CPU="$WORK/cpu" DEEPLOY_PROC="$WORK/proc" bash "$HK" "$@" >"$WORK/out" 2>&1; }
 off() { grep -lx 1 "$WORK"/cpu/cpu*/cpuidle/state*/disable 2>/dev/null | sed -E 's#.*/cpu([0-9]+)/cpuidle/state([0-9]+)/.*#\1:\2#' | tr '\n' ' '; }
 lists() { awk '/Cpus_allowed_list/ {print $2}' "$WORK"/proc/*/status | tr '\n' ' '; }
 hk_box; hk 0,24
-check "C6 and C6P off on CPUs 0 and 24 only, both threads moved" "$?|$(off)|$(lists)|$(cat "$WORK/out")" "0|0:2 0:3 24:2 24:3 |0,24 0,24 |deeploy-fd-hk: CPUs 0,24: 4 C6 state(s) off, 2 kernel thread(s) moved here"
+check "C6 and C6P off on CPUs 0 and 24 only, both threads moved" "$?|$(off)|$(lists)|$(cat "$WORK/out")" "0|0:2 0:3 24:2 24:3 |0,24 0,24 |deeploy-fd-hk: CPUs 0,24: 4 slow idle state(s) off (C6 C6P), 2 kernel thread(s) moved here"
 hk 0,24; check "once more -> the same"                  "$?|$(off)" "0|0:2 0:3 24:2 24:3 "
 hk_box; hk 0-1; check "another list of CPUs"            "$?|$(off)|$(lists)" "0|0:2 0:3 1:2 1:3 |0-1 0-1 "
-hk_box; rm -rf "$WORK"/cpu/cpu*/cpuidle; hk 0,24; check "a kernel without cpuidle -> no error" "$?|$(lists)|$(grep -c '0 C6 state' "$WORK/out")" "0|0,24 0,24 |1"
+hk_box; rm -rf "$WORK"/cpu/cpu*/cpuidle; hk 0,24; check "a kernel without cpuidle -> no error" "$?|$(lists)|$(grep -c ': 0 slow idle state(s) off, 2 kernel' "$WORK/out")" "0|0,24 0,24 |1"
+hk_states() { hk_box "$@"; hk 0,24; printf '%s|%s|%s' "$?" "$(off)" "$(sed -n 's/.* state(s) off \(([^)]*)\).*/\1/p' "$WORK/out")"; }
+check "AMD: the kernel calls it C2 -> off, C1 stays"    "$(hk_states POLL:0 C1:1 C2:100)" "0|0:2 24:2 |(C2)"
+check "an Intel CPU the kernel has no table for -> C2_ACPI off" "$(hk_states POLL:0 C1_ACPI:1 C2_ACPI:120)" "0|0:2 24:2 |(C2_ACPI)"
+check "Haswell: C1E takes 10 us and stays, C3 takes 33 and is off" "$(hk_states POLL:0 C1:2 C1E:10 C3:33 C6:133)" "0|0:3 0:4 24:3 24:4 |(C3 C6)"
+check "11 us -> off"                                    "$(hk_states POLL:0 C1E:11)" "0|0:1 24:1 |(C1E)"
+check "by the time, whatever the name: a quick C6 stays" "$(hk_states POLL:0 C6:2)" "0||"
+hk_box; rm "$WORK/cpu/cpu0/cpuidle/state2/latency"; hk 0,24
+check "how long one takes is not there -> named, exit 1, the rest done" "$?|$(off)|$(grep -c 'CPU 0: how long C6 takes to leave could not be read' "$WORK/out")" "1|0:3 24:2 24:3 |1"
 hk_box; STUCK=102 hk 0,24; check "a thread that does not move -> named, exit 1" "$?|$(lists)|$(grep -c 'kswapd0 is on CPUs 0-47' "$WORK/out")" "1|0,24 0-47 |1"
 hk_box; rm "$WORK/cpu/cpu24/cpuidle/state2/disable"; mkdir "$WORK/cpu/cpu24/cpuidle/state2/disable"; hk 0,24
-check "a state that stays on -> named, exit 1, the rest done" "$?|$(off)|$(grep -c 'CPU 24: C6 is still on' "$WORK/out")" "1|0:2 0:3 24:3 |1"
+check "a state that stays on -> named, exit 1, the rest done" "$?|$(off)|$(grep -c 'CPU 24: C6 (170 us) is still on' "$WORK/out")" "1|0:2 0:3 24:3 |1"
 for a in '' 'x' '0;reboot' '0,'; do hk_box; hk "$a"; check "'$a' is not a list of CPUs -> nothing done" "$?|$(off)|$(lists)" "$([[ -z "$a" ]] && echo 1 || echo 2)||0-47 0-47 "; done
 
 echo ""

@@ -180,7 +180,7 @@ fd_governor() {
 fd_hk_unit_text() {                               # <the housekeeping CPUs>
     cat <<EOT
 [Unit]
-Description=Housekeeping CPUs of a FireBAM box: no C6, kswapd and kcompactd on them (DeePloy)
+Description=Housekeeping CPUs of a FireBAM box: no slow idle state, kswapd and kcompactd on them (DeePloy)
 After=systemd-modules-load.service
 Before=solana.service
 
