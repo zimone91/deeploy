@@ -65,6 +65,18 @@ _fd_pf_no_agave() {
     return 0
 }
 
+# --- deeploy.conf ------------------------------------------------------------
+# FireBAM takes its blocks from BAM. Why this MEV_MODE is not for it; nothing when it is.
+# Asked here, before phase 3 erases a disk, and again by phase 6, which writes the config:
+# deeploy.conf can change between the two.
+fd_mev_problem() {
+    [[ "${MEV_MODE:-bam}" == bam ]] || printf '%s' "MEV_MODE=${MEV_MODE} is not for a FireBAM box: FireBAM works with BAM. Set MEV_MODE=\"bam\"."
+}
+_fd_pf_mev() {
+    local why; why=$(fd_mev_problem)
+    if [[ -n "$why" ]]; then pf_bad "$why"; fi
+}
+
 # --- kernel ------------------------------------------------------------------
 _fd_pf_kernel() {
     local k abi=""
@@ -278,6 +290,7 @@ fd_preflight_run() {
     _pf_check_platform
     _pf_check_grub_dropins
     _fd_pf_no_agave
+    _fd_pf_mev
     _fd_pf_kernel
     _fd_pf_cpu
     _fd_pf_memory

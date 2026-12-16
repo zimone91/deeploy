@@ -212,8 +212,9 @@ a warning: BAM checks a limit of 30 ms at every login.
 which has to be at its pinned commit; any other tag is built as it is. Below
 v26.11.1 a tag is refused, and below v26.11.2 it gets a warning: SFDP requires
 Firedancer 26.11.2 or newer from epoch 1113. FireBAM takes its blocks from BAM, so
-`MEV_MODE="relayer"` is refused. `FD_TELEMETRY="true"` turns on the diagnostics that
-Firedancer sends to its developers by default; DeePloy turns them off.
+`MEV_MODE="relayer"` is refused, in phase 0. `FD_TELEMETRY="true"` turns on the
+diagnostics that Firedancer sends to its developers by default; DeePloy turns them
+off.
 
 ### The first start
 

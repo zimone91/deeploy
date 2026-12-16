@@ -10,7 +10,7 @@
 # the sync identity: every start DeePloy makes is on the unstaked key.
 #
 # Requires: common.sh, constants.sh, config.sh (the types), fd.sh and
-# fdpreflight.sh (the memory arithmetic) sourced.
+# fdpreflight.sh (the memory arithmetic, MEV_MODE) sourced.
 # ============================================================================
 
 [[ -n "${_DEEPLOY_FDCFG_SOURCED:-}" ]] && return 0
@@ -27,7 +27,7 @@ FD_WARN_NORMAL_GIB=85             # memory left outside the huge pages: below it
 # From deeploy.conf or the environment, else what an earlier run recorded, else the
 # default. Sets the _FDC_* values and records the choices.
 fd_cfg_resolve() {
-    local default missing=""
+    local default missing="" why
     _FDC_TELEMETRY="${FD_TELEMETRY:-$(state_get fd_telemetry false)}"
     _FDC_DZ="$(state_get dz_enabled false)"       # decided in phase 1
     _FDC_BASE="$(state_get fd_base "")"
@@ -44,7 +44,8 @@ fd_cfg_resolve() {
     _FDC_RPC_PORT="${RPC_PORT:-$(state_get rpc_port 8899)}"
 
     # FireBAM takes its blocks from BAM; the block engine stays for the tips.
-    [[ "${MEV_MODE:-bam}" == bam ]] || fail "MEV_MODE=${MEV_MODE} is not for a FireBAM box: FireBAM works with BAM. Set MEV_MODE=\"bam\"."
+    why=$(fd_mev_problem)
+    [[ -z "$why" ]] || fail "$why"
     _FDC_BAM_URL="${BAM_URL:-$(state_get bam_url "$(state_get suggested_bam_url "")")}"
     _FDC_BLOCK_ENGINE_URL="${BLOCK_ENGINE_URL:-$(state_get block_engine_url "$(state_get suggested_block_engine_url "")")}"
     _FDC_SHRED_RECEIVER="${SHRED_RECEIVER_ADDRESS:-$(state_get shred_receiver "$(state_get suggested_shred_receiver "")")}"
