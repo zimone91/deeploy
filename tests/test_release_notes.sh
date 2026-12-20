@@ -100,6 +100,11 @@ para() { awk 'BEGIN { RS = ""; ORS = "\n" } { gsub(/\n/, " "); print }' "$D/RELE
 check "the workflow builds both files, and SHA256SUMS lists the tarball alone" \
       "$(para | grep -cxF 'Two: `deeploy-v9.9.9-rcX.tar.gz` and `SHA256SUMS`. The release workflow builds both, and `SHA256SUMS` lists the tarball alone.')" "1"
 check "  and the manifest is not said to cover both"  "$(para | grep -c 'what the manifest covers')" "0"
+# shellcheck disable=SC2016  # the backticks are the page's markdown
+check "Install: the checkout goes to root as root or with sudo; if not, the two commands" \
+      "$(para | grep -cF 'This downloads the release, verifies it against `SHA256SUMS` and stops. It hands the checkout to root when it runs as root or can call sudo; if that does not work, it prints the two commands that do it. **It does not deploy anything.**')" "1"
+check "  and not that it always does"                  "$(para | grep -c 'hands the checkout to root and stops')" "0"
+check "the bootstrap's own header says the same"       "$(grep -c 'SHA256SUMS, hands the checkout to root, and stops' "$ROOT/get-deeploy.sh")|$(tr '\n' ' ' <"$ROOT/get-deeploy.sh" | grep -cF 'It hands the checkout to root when it runs as root or # can call sudo; if that does not work, it prints the two commands that do it.')" "0|1"
 
 echo "== neither refusal is swallowed =="
 # exit 1 (anchor gone) and exit 2 (could not measure) are different answers, and

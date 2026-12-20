@@ -1,6 +1,7 @@
 #!/bin/sh
 # DeePloy — bootstrap. Fetches a pinned release, verifies it against its
-# SHA256SUMS, hands the checkout to root, and stops.
+# SHA256SUMS, and stops. It hands the checkout to root when it runs as root or
+# can call sudo; if that does not work, it prints the two commands that do it.
 #
 #   sh -c "$(curl -sSfL https://zim.one/deeploy/v0.2.0-rc1)"   # pinned
 #   sh -c "$(curl -sSfL https://zim.one/deeploy)"              # default version

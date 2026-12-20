@@ -208,10 +208,12 @@ jobs:
           sh -c "$(curl -sSfL https://zim.one/deeploy/__TAG__)"
           ```
 
-          This downloads the release, verifies it against `SHA256SUMS`, hands the
-          checkout to root and stops. **It does not deploy anything.** DeePloy wipes
-          disks and rewrites GRUB; the command that starts that is one you type
-          yourself, after reading what you are about to run as root.
+          This downloads the release, verifies it against `SHA256SUMS` and stops.
+          It hands the checkout to root when it runs as root or can call sudo; if
+          that does not work, it prints the two commands that do it. **It does not
+          deploy anything.** DeePloy wipes disks and rewrites GRUB; the command that
+          starts that is one you type yourself, after reading what you are about to
+          run as root.
 
           ## Verifying this release
 
