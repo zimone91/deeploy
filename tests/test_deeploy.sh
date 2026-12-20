@@ -16,7 +16,7 @@ trap 'rm -rf "$WORK"' EXIT
 export DEEPLOY_STATE_DIR="$WORK/state" DEEPLOY_BACKUP_DIR="$WORK/backups" DEEPLOY_LOG_DIR="$WORK/logs"
 export NONINTERACTIVE=1 DEEPLOY_COLOR=never PROC_ROOT="$WORK/proc"
 export RESUME_SERVICE_FILE="$WORK/deeploy-resume.service"
-export DEEPLOY_CONF="$WORK/none.conf"   # no config to load
+unset DEEPLOY_CONF; export DEEPLOY_DEFAULT_CONF="$WORK/none.conf"   # no config to load: none at the default path
 
 # Sourcing deeploy.sh defines functions (main runs only when executed).
 # shellcheck source-path=SCRIPTDIR source=../deeploy.sh
@@ -177,8 +177,35 @@ check "7d: explicit \$DEEPLOY_CONF malformed -> abort" "$?" "1"
 LDOUT=$( CONFIG_FILE="" DEEPLOY_CONF="" DEEPLOY_DEFAULT_CONF="$WORK/badconf" _load_config 2>&1 ); LDRC=$?
 check "7d: default-path malformed -> continues (rc0)"  "$LDRC" "0"
 check "7d: default-path malformed -> warns 'ignoring'" "$(grep -c 'ignoring malformed config' <<<"$LDOUT")" "1"
-( CONFIG_FILE="" DEEPLOY_CONF="$WORK/absent.conf" _load_config ) >/dev/null 2>&1
-check "7d: absent config -> quiet no-op (rc0)"         "$?" "0"
+( CONFIG_FILE="" DEEPLOY_CONF="" DEEPLOY_DEFAULT_CONF="$WORK/absent.conf" _load_config ) >/dev/null 2>&1
+check "7d: absent default config -> quiet no-op (rc0)" "$?" "0"
+
+echo "== a config named by --config or DEEPLOY_CONF, and not there: refused before anything is made =="
+# cfg <command> <assignments> [args...]: main on a box of its own -> rc | the refusal | what was made | what ran
+cfg() {
+    local c=$1 env=$2; shift 2
+    rm -rf "${WORK:?}/cfg"; : >"$WORK/cfg-ran"
+    ( export DEEPLOY_STATE_DIR="$WORK/cfg/state" DEEPLOY_BACKUP_DIR="$WORK/cfg/backups" DEEPLOY_LOG_DIR="$WORK/cfg/logs"
+      for f in install_run upgrade_cmd verify_cmd import_cmd dz_connect_cmd fd_render_open fd_render_run; do eval "$f() { echo $f >>'$WORK/cfg-ran'; }"; done
+      eval "$env"; main "$c" "$@" ) >"$WORK/cfg-out" 2>&1
+    printf '%s|%s|%s|%s' "$?" "$(grep -c "\[FAIL\] config $WORK/nope.conf does not exist$" "$WORK/cfg-out")" "$(made)" "$(tr '\n' ' ' <"$WORK/cfg-ran")"
+}
+made() { [[ -d "$WORK/cfg" ]] || return 0; (cd "$WORK/cfg" && printf '%s ' *); }   # what the run made: state, backups, logs
+check "install --config <not there> -> refused: no state, no log, no phase" "$(cfg install '' --config "$WORK/nope.conf")" "1|1||"
+check "  and no Resume line under it"                                       "$(grep -c 'Resume:' "$WORK/cfg-out")" "0"
+check "verify --config <not there> -> refused, before verify"               "$(cfg verify '' --config "$WORK/nope.conf")" "1|1||"
+check "DEEPLOY_CONF=<not there>: install -> refused the same way"           "$(cfg install "DEEPLOY_CONF='$WORK/nope.conf'")" "1|1||"
+check "DEEPLOY_CONF=<not there>: verify -> refused the same way"            "$(cfg verify "DEEPLOY_CONF='$WORK/nope.conf'")" "1|1||"
+for c in upgrade import render dz-connect dz-finalize; do
+    check "$c --config <not there> -> refused too" "$(cfg "$c" '' --config "$WORK/nope.conf")" "1|1||"
+done
+mkdir -p "$WORK/adir"
+check "--config <a directory> -> refused: not a file" "$(cfg install '' --config "$WORK/adir" | cut -d'|' -f1,3,4)|$(grep -c "\[FAIL\] config $WORK/adir is not a file$" "$WORK/cfg-out")" "1|||1"
+printf 'SSH_PORT="22"\n' >"$WORK/ok.conf"
+check "control: --config <there> -> runs"                                   "$(cfg install '' --config "$WORK/ok.conf" | cut -d'|' -f1,2,4)" "0|0|install_run "
+check "control: nothing named, none at the default path -> runs, as before" "$(cfg verify '' | cut -d'|' -f1,2,4)" "0|0|verify_cmd "
+check "export --config <not there yet> -> writes it"                        "$(cfg export '' --config "$WORK/new.conf" | cut -d'|' -f1,2)|$(grep -c '^# DeePloy config' "$WORK/new.conf" 2>/dev/null)" "0|0|1"
+check "export, DEEPLOY_CONF=<not there yet> -> writes it"                   "$(cfg export "DEEPLOY_CONF='$WORK/new2.conf'" | cut -d'|' -f1,2)|$(grep -c '^# DeePloy config' "$WORK/new2.conf" 2>/dev/null)" "0|0|1"
 
 echo "== DZ Phase 7 dispatch: runs doublezero_run (pointer) iff state dz_enabled=true =="
 # The enable DECISION is made EARLY in Phase 1 (base -> dz_should_enable), which

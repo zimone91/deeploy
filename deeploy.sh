@@ -317,6 +317,18 @@ _deeploy_acquire_lock() {
 }
 
 # --- config + args -----------------------------------------------------------
+# A config named by --config or DEEPLOY_CONF has to be there: a mistyped path was passed
+# over without a word, and the command ran with no config at all. Looked at first, before
+# anything is made or written. export is not asked: its path names the file it writes
+# (config_export). Without either, the default path is read when it is there (_load_config).
+_config_named_check() {
+    local cfg="${CONFIG_FILE:-${DEEPLOY_CONF:-}}"
+    case "$SUBCMD" in install|upgrade|verify|import|render|dz-connect|dz-finalize) ;; *) return 0 ;; esac
+    [[ -z "$cfg" || -f "$cfg" ]] && return 0
+    [[ -e "$cfg" ]] && fail "config ${cfg} is not a file"
+    fail "config ${cfg} does not exist"
+}
+
 _load_config() {
     # DEEPLOY_DEFAULT_CONF is a TEST SEAM only (lets the suite exercise the
     # default-path warn branch in a sandbox); the production default is fixed.
@@ -413,6 +425,7 @@ main() {
     set -Eeuo pipefail
     parse_args "$@"
     case "$SUBCMD" in --version|-V|version) print_version; exit 0 ;; esac
+    _config_named_check
     if [[ "$SUBCMD" == render ]]; then fd_render_open; fi
     common_init
     debug "flags: dry_run=${DRY_RUN:-0} net_test=${NET_TEST:-0} force=${FORCE:-0} post_reboot=${POST_REBOOT:-0}"
