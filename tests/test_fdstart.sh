@@ -263,19 +263,23 @@ swap() { node8; case "${UNIT:-}" in "") ;; none) rm "$SOLANA_SERVICE" ;; *) prin
 OUT=$(swap /root/solana/mainnet-validator-keypair.json)
 BIN=/opt/firebam/v26.11.4/bin/firedancer CFG=/opt/firebam/v26.11.4/config.toml
 check "with the vote history, the binary and the config of the running unit" "$(grep -c "^ *$BIN set-identity /root/solana/mainnet-validator-keypair.json --vote-history-file /root/vote_history-staked.bin --config $CFG\$" <<<"$OUT")" "1"
-check "every command of FireBAM has its full path and its config" "$(grep -E '(^|[ /])firedancer ' <<<"$OUT" | grep -vE '<its firedancer>|runs Firedancer' | grep -cvE "$BIN .* --config $CFG")" "0"
+# FireBAM's data folder, named in prose after the key move ("look in <folder> and ..."), is not a command.
+check "every command of FireBAM has its full path and its config" "$(grep -E '(^|[ /])firedancer ' <<<"$OUT" | grep -vE '<its firedancer>|runs Firedancer|look in /mnt/ledger/firedancer and ' | grep -cvE "$BIN .* --config $CFG")" "0"
 check "the old validator first"                                   "$(grep -n 'set-identity' <<<"$OUT" | head -1 | grep -c 'old-unstaked-keypair')" "1"
 OFF=$(swap)
 check "offbox: the key is read from standard input, and no command carries it" "$(grep -c "set-identity - --vote-history-file" <<<"$OFF")|$(grep -cE '< *[a-z]*\.json|mainnet-validator-keypair' <<<"$OFF")" "1|0"
 check "the vote history is never left out"                        "$(grep -c 'do-not-require' <<<"$OUT$OFF")" "0"
-# After a restart in the middle of a set-identity the guard may have moved the staked key's .bin.swp, which can be
-# newer than this box's .bin (share/deeploy-fd-guard.sh, 2): the journal first, then the record with the highest slot.
+# After a stop in the middle of a set-identity the newest record of the staked key's votes can be a .bin.swp, in
+# FireBAM's folder or, if the guard moved it, in an archive next to it (share/deeploy-fd-guard.sh, 2). The guard moves it
+# only when it is newer than every .bin and .bin.bak of the key here, and says nothing when it is not: so the text
+# names the journal and both places, and claims nothing more of the guard than that.
 said_all() { sed -E 's/^ +//' <<<"$1" | tr '\n' ' ' | grep -c -F -- "$2"; }
 check "before step c again: the guard's journal, on a line of its own, either way" "$(grep -c '^ *journalctl -u deeploy-fd-guard\.service$' <<<"$OUT$OFF")" "2"
-check "  the archive it may have moved the staked key's .bin.swp to, by its path" "$(said_all "$OUT" "the guard may have moved the staked key's vote_history-<staked-pubkey>.bin.swp to /mnt/ledger/firedancer-vh-archive-<UTC>. Its line names the slots")" "1"
-check "    FireBAM's data elsewhere -> that archive" "$(said_all "$(node8; state_set fd_base /srv/fd; fd_print_swap_steps /k.json)" " to /srv/fd-vh-archive-<UTC>. ")" "1"
-check "  the record with the highest slot, whichever it is" "$(said_all "$OUT" "Pass a copy of the staked key's record with the highest slot: this box's vote_history-<staked-pubkey>.bin or its .bin.bak, the .bin.swp in the archive, or another node's, if that node has voted since.")" "1"
+check "  where to look: FireBAM's folder and the guard's archives next to it, by their paths" "$(said_all "$OUT" "and look in /mnt/ledger/firedancer and /mnt/ledger/firedancer-vh-archive-*: after a stop in the middle of a set-identity, the newest record of the staked key's votes can be a .bin.swp there.")" "1"
+check "    FireBAM's data elsewhere -> that archive" "$(said_all "$(node8; state_set fd_base /srv/fd; fd_print_swap_steps /k.json)" "and look in /srv/fd and /srv/fd-vh-archive-*: ")" "1"
+check "  the record with the highest slot, and where to read how to choose it" "$(said_all "$OUT" "Pass a copy of the record with the highest slot; docs/KEY-MODEL.md says how to choose.")" "1"
 check "  and not that this box's .bin is the newest" "$(said_all "$OUT" "history is this box's own vote_history-<staked-pubkey>.bin")" "0"
+check "  and no more of the guard than it does: not that it moved the file, not that it always names the slots" "$(said_all "$OUT" "the guard may have moved")|$(said_all "$OUT" "Its line names the slots")" "0|0"
 mkdir -p "$PROC_ROOT/42"; printf '/opt/firebam/v1.0.0/bin/firedancer\0run\0--config\0/opt/firebam/v1.0.0/config.toml\0' >"$PROC_ROOT/42/cmdline"
 UNIT=$'[Service]\nExecStart=/opt/firebam/v2.0.0/bin/firedancer run --config /opt/firebam/v2.0.0/config.toml\nRestart=always\n'
 used() { swap | grep -oE '/opt/firebam/v[0-9.]+/(bin/firedancer|config.toml)' | sort -u | tr '\n' ' '; }

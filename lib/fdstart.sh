@@ -302,13 +302,12 @@ fd_print_swap_steps() {                           # [<the staked keypair's path>
     info "     Any restart of FireBAM (a crash, a reboot) brings this box back on the sync identity, and it"
     info "     does not vote until you repeat step c. deeploy-fd-guard.service sees to it that such a start"
     info "     succeeds: Firedancer refuses to start while the sync identity's vote history is set aside, as it"
-    info "     is after a key move, and the guard puts it back. Before you repeat step c, read what it did:"
+    info "     is after a key move, and the guard puts it back. Before you repeat step c, read"
     info "          journalctl -u deeploy-fd-guard.service"
-    info "     If FireBAM stopped in the middle of a set-identity, the guard may have moved the staked key's"
-    info "     vote_history-<staked-pubkey>.bin.swp to ${base}-vh-archive-<UTC>. Its line names the slots,"
-    info "     and that file can be newer than this box's .bin. Pass a copy of the staked key's record with the"
-    info "     highest slot: this box's vote_history-<staked-pubkey>.bin or its .bin.bak, the .bin.swp in the"
-    info "     archive, or another node's, if that node has voted since."
+    info "     and look in ${base} and ${base}-vh-archive-*:"
+    info "     after a stop in the middle of a set-identity, the newest record of the staked key's votes can"
+    info "     be a .bin.swp there. Pass a copy of the record with the highest slot; docs/KEY-MODEL.md says"
+    info "     how to choose."
 }
 
 fd_print_key_move() {                             # phase 5, and the summary
