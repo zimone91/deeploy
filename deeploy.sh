@@ -165,6 +165,9 @@ _install_disable_resume_service() {
     run systemctl disable "$RESUME_SERVICE_NAME" 2>/dev/null || true
     state_clear reboot_pending
 }
+# Is there a resume unit to switch off: its file, or the mark of the reboot it was armed
+# for. The run after the reboot is that unit itself.
+_install_resume_armed() { [[ "$POST_REBOOT" == 1 || -f "$RESUME_SERVICE_FILE" ]] || state_has reboot_pending; }
 
 # Post-reboot completion, shared by the auto-resume service AND a manual --resume
 # that detects the reboot already happened. Verify CPU isolation is actually live
@@ -280,7 +283,11 @@ install_run() {
         fi
         run_phase "$p"
     done
-    [[ "$POST_REBOOT" == "1" ]] && _install_disable_resume_service
+    # The resume unit has done its part once phase 8 is done, whichever run did it: the unit
+    # after the reboot, or an install --resume by hand. A run that stopped at the reboot has
+    # returned above, and one that left phase 8 undone (--only 6 before the reboot) leaves the
+    # unit as it is.
+    if is_phase_done 8 && _install_resume_armed; then _install_disable_resume_service; fi
     ok "DeePloy install complete"
 }
 

@@ -432,6 +432,28 @@ check "I5: reboot_done now latched"              "$(state_has reboot_done && ech
 check "I5: NO second reboot issued"              "$(grep -c 'systemctl reboot' "$CALLS")" "0"
 check_false "I5: did NOT (re)write a resume service" "[[ -f \"$RESUME_SERVICE_FILE\" ]]"
 
+echo "== the resume unit is switched off once phase 8 is done, whichever run did it =="
+# armed: what the run before the reboot leaves, the unit's file and the reboot it was armed for
+armed() { reset_state; mark_07_done; state_set reboot_required 1; state_set isolated_set "1-2,25-26"; state_set reboot_pending "earlier-ts"
+          printf '[Unit]\n' >"$RESUME_SERVICE_FILE"; : >"$RAN"; : >"$CALLS"; }
+off() { printf '%s|%s|%s' "$(grep -c '^start_run$' "$RAN")" "$(grep -c '^systemctl disable deeploy-resume.service$' "$CALLS")" "$(state_has reboot_pending && echo pending || echo cleared)"; }
+_install_read_isolated() { echo "1-2,25-26"; }
+live()   { _install_read_cmdline() { echo "isolcpus=domain,managed_irq,1-2,25-26 nohz_full=1-2,25-26"; }; }   # the box has rebooted
+before() { _install_read_cmdline() { echo "ro quiet"; }; }                                                  # it has not
+live;   armed; POST_REBOOT=0 install_run >/dev/null 2>&1
+check "(a) install --resume by hand after the reboot, phase 8 passes -> switched off" "$(off)" "1|1|cleared"
+before; armed; POST_REBOOT=0 install_run >/dev/null 2>&1
+check "(b) a run that stops at the reboot -> left as it is"                           "$(off)|$(grep -c '^systemctl enable deeploy-resume.service$' "$CALLS")" "0|0|pending|1"
+before; armed; ONLY_PHASE=6 install_run >/dev/null 2>&1; ONLY_PHASE=""
+check "(c) --only 6 before the reboot, phase 8 not done -> left as it is"             "$(off)|$(grep -c '^validatorcfg_run$' "$RAN")" "0|0|pending|1"
+live;   armed; POST_REBOOT=1 install_run >/dev/null 2>&1; POST_REBOOT=0
+check "(d) the unit itself, after the reboot -> switched off, as before"              "$(off)" "1|1|cleared"
+before; armed; mark_phase_done 8; ONLY_PHASE=6 install_run >/dev/null 2>&1; ONLY_PHASE=""
+check "a finished box, the unit's file still there: --only 6 -> switched off"         "$(off)" "0|1|cleared"
+reset_state; : >"$RAN"; : >"$CALLS"; install_run >/dev/null 2>&1
+check "  no reboot was needed, so there is no unit -> nothing to switch off"          "$(off)" "1|0|cleared"
+live
+
 echo "== R1: the GRUB parameters of a box with nothing isolated (_install_grub_params_live) =="
 _install_read_cmdline() { echo "ro quiet isolcpus=domain,managed_irq,1-2,25-26 nohz_full=1-2,25-26"; }
 check_true  "a set: its isolcpus value is on the command line"     '_install_grub_params_live 1-2,25-26'
