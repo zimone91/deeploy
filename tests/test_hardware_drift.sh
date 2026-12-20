@@ -35,7 +35,7 @@ check "  and says 'files changed'"         "$(grep -c 'files changed' <<<"$OUT")
 # matched in the source file; expanding it here would search for its value.
 ANCHOR=$(cd "$ROOT" && sed -n 's/^HW_ANCHOR="\${HW_ANCHOR:-\([0-9a-f]*\)}"$/\1/p' hardware-drift.sh)
 check "the anchor is readable from one place" "$(printf '%s' "$ANCHOR" | grep -cE '^[0-9a-f]{7,40}$')" "1"
-WANT=$(cd "$ROOT" && git diff --shortstat "$ANCHOR" HEAD -- deeploy.sh lib/ | sed 's/^ *//')
+WANT=$(cd "$ROOT" && git diff --shortstat "$ANCHOR" HEAD -- deeploy.sh lib/ share/ | sed 's/^ *//')
 check "  and the printed numbers are that measurement" "$(grep -c -- "$WANT" <<<"$OUT")" "1"
 # Control on the control: the recomputation is not vacuous.
 check "  control: the recomputation found something" "$(grep -c 'files changed' <<<"$WANT")" "1"
@@ -46,14 +46,31 @@ SUBJ=$(cd "$ROOT" && git log -1 --format=%s "$ANCHOR")
 DATE=$(cd "$ROOT" && git log -1 --format=%ad --date=short "$ANCHOR")
 check "it names the anchor's subject"      "$(grep -cF "$SUBJ" <<<"$OUT")" "1"
 check "it names the anchor's date"         "$(grep -cF "$DATE" <<<"$OUT")" "1"
-# What the figure is, and no word on which way it errs: some of it has run on hardware since,
-# and code that did not run at the anchor and is unchanged is not in it at all.
+# What the figure is, and no word on which way it errs: some of it has run on hardware since, and code that did not run
+# at the anchor and is unchanged is not in it at all. The line is true on its own, leaning on no text around it, and the
+# anchor's install skipped phase 7: from scratch, not "full".
 SHORT=$(cd "$ROOT" && git rev-parse --short "$ANCHOR")
-check "it says what the figure is: the net change in deeploy.sh and lib/ since the last full jito-solana install" \
-      "$(grep -cF "Net changes in deeploy.sh and lib/ since $SHORT (\"$SUBJ\", $DATE), the last full install of jito-solana on hardware: $WANT." <<<"$OUT")" "1"
-check "  that some of it has run on hardware since, and where the code that never ran is named" \
-      "$(grep -cF 'Some of them have run on hardware since. Code that did not run in that install and has not changed since is not counted; the release text names it.' <<<"$OUT")" "1"
-check "  and not that it can only overstate"  "$(grep -c 'overstate' <<<"$OUT")" "0"
+check "it says what the figure is: the net change in deeploy.sh, lib/ and share/ since the last install from scratch" \
+      "$(grep -cF "Net changes in deeploy.sh, lib/ and share/ since $SHORT (\"$SUBJ\", $DATE), the last install of jito-solana from scratch on hardware: $WANT." <<<"$OUT")" "1"
+check "  that some of it has run on hardware since, and what is not counted" \
+      "$(grep -cF 'Some of them have run on hardware since. Code that did not run in that install and has not changed since is not counted.' <<<"$OUT")" "1"
+check "  and not that it can only overstate, not a full install, no lead to other text" \
+      "$(grep -c 'overstate' <<<"$OUT")|$(grep -c 'full install' <<<"$OUT")|$(grep -c 'release text' <<<"$OUT")" "0|0|0"
+
+echo "== share/ is in the figure: the guard and the other scripts there run on the box =="
+# A history of its own, so the answer does not depend on which commit the suite runs at.
+FX="$WORK/fx"; mkdir -p "$FX/lib" "$FX/share"
+( cd "$FX" && git init -q && git config user.email t@example.invalid && git config user.name t \
+    && printf 'a\n' >deeploy.sh && printf 'b\n' >lib/l.sh && printf 'c\n' >share/s.sh && git add -A && git commit -qm anchor \
+    && printf 'c\nd\n' >share/s.sh && git commit -qam share-only ) >/dev/null 2>&1
+check "control: the fixture is the anchor and one commit on it" "$(git -C "$FX" rev-list --count HEAD 2>/dev/null)" "2"
+FA=$(git -C "$FX" rev-parse --short HEAD~1 2>/dev/null)
+FXOUT=$(cd "$FX" && HW_ANCHOR="$FA" "$DRIFT" 2>&1); FRC=$?
+check "a change in share/ alone is counted" \
+      "$FRC|$(grep -c 'Net changes in deeploy.sh, lib/ and share/ since .*: 1 file changed, 1 insertion(+)\. ' <<<"$FXOUT")" "0|1"
+( cd "$FX" && printf 'e\n' >other.txt && git add other.txt && git commit -qm outside ) >/dev/null 2>&1
+FXOUT=$(cd "$FX" && HW_ANCHOR="$FA" "$DRIFT" 2>&1)
+check "  control: a change outside the three paths is not" "$(grep -c ': 1 file changed, 1 insertion(+)\. ' <<<"$FXOUT")" "1"
 
 echo "== a ref can be asked for explicitly =="
 # The anchor's own commit, so the answer is known: no drift. A commit older than

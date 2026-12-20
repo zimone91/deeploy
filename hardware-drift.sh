@@ -62,14 +62,17 @@ git rev-parse --verify --quiet "${ref}^{commit}" >/dev/null || die "cannot resol
 subject=$(git log -1 --format=%s "$HW_ANCHOR")
 date=$(git log -1 --format=%ad --date=short "$HW_ANCHOR")
 short=$(git rev-parse --short "$HW_ANCHOR")
-stat=$(git diff --shortstat "$HW_ANCHOR" "$ref" -- deeploy.sh lib/)
+# share/ too: the guard, the housekeeping and the IRQ pinning in it run on the
+# box as root, as deeploy.sh and lib/ do.
+stat=$(git diff --shortstat "$HW_ANCHOR" "$ref" -- deeploy.sh lib/ share/)
 [[ -n "$stat" ]] || stat="no changes"
 
 # The figure is the net change of two trees, the anchor's and this one, in
-# deeploy.sh and lib/. Some of what it counts has run on hardware since the
-# anchor (a later tree can run on a box before anyone edits the anchor, and
+# deeploy.sh, lib/ and share/. Some of what it counts has run on hardware since
+# the anchor (a later tree can run on a box before anyone edits the anchor, and
 # this line goes onto every release page); code that did not run at the anchor
-# and has not changed since is not in it, and the release text names that.
-# So the line says what the figure is, and does not say which way it errs.
-printf 'Net changes in deeploy.sh and lib/ since %s ("%s", %s), the last full install of jito-solana on hardware: %s. Some of them have run on hardware since. Code that did not run in that install and has not changed since is not counted; the release text names it.\n' \
+# and has not changed since is not in it. The line says so, and it names the
+# anchor's install as it was: from scratch, phase 7 skipped (above), not full.
+# It has to be true on its own, without the text around it on the page.
+printf 'Net changes in deeploy.sh, lib/ and share/ since %s ("%s", %s), the last install of jito-solana from scratch on hardware: %s. Some of them have run on hardware since. Code that did not run in that install and has not changed since is not counted.\n' \
     "$short" "$subject" "$date" "$(printf '%s' "$stat" | sed 's/^ *//')"
