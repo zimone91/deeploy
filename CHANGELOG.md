@@ -5,32 +5,92 @@ All notable changes to DeePloy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and DeePloy adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0-rc1] - 2026-12-15
+## [0.2.0-rc1] - 2026-12-20
 
 A release candidate: DeePloy can install FireBAM, Jito's build of Firedancer with
 BAM. The stable release is 0.1.2.
 
-No box has been installed with `CLIENT="firebam"` yet. FireBAM v26.11.3 itself runs
-under stake on mainnet validators that were set up by hand; v26.11.4, the release
-this version builds, has not run there. Phase 4 has been run with it in a container
-with a clean Ubuntu 24.04, and the binary it built reads the configs phase 6 writes.
-`render` has run on those validators, on 2026-12-11 at f04c224, and changed nothing
-there. Nothing else in this section has run on hardware.
+On 2026-12-19 FireBAM v26.11.4 was installed on one server (AMD EPYC 9354P: 32 cores
+and 64 threads, 503 GiB RAM, an X710 card with `i40e`, two 1.92 TB data NVMe), on a
+key without stake, and on 2026-12-20 it was tested there. The install ran d412c893,
+the revision before the resolv.conf under Added. Four steps were taken by hand, in this
+order. Before the first attempt, the bond of two ports that the server's Ubuntu 24.04
+came with, which phase 0 refuses, was replaced by one of the ports. Phase 0 then
+stopped on the modes of the checkout, and they were set as get-deeploy.sh sets them.
+GRUB drop-ins that set the kernel's command line outright, which phase 0 warns of,
+were changed, and the install was resumed; phase 4 took 22 seconds. In phase 8 the
+first start of FireBAM ended on DNS, and systemd started it again; the reboot DeePloy
+had armed for that start was called off by hand, as DeePloy's message says to, and
+phase 8 was resumed. The node had caught up about 23 minutes after the first FireBAM
+start attempt, a snapshot download included.
+
+On d412c893 FireBAM was started in five tests: the first start, and the starts after
+a reboot, a plain kill, a kill on another key and a restart. DNS ended the first
+attempt at four of them; only the start after the plain kill went through, and after
+each failure systemd's retry started FireBAM. In a separate series, DNS ended 5 of 10
+requested restarts. On the same revision `upgrade` and `import` refused. In a test
+with another unstaked key the start guard gave the vote history of the sync identity
+its name back, and FireBAM came back on that identity after a retry on DNS. In two
+60 s samples FireBAM counted 1,235,555 incoming packets, and the receive-drop counters
+watched showed none.
+
+At 109d9372, which added the resolv.conf, phase 6 and the first start of phase 8 ran
+again on the same server, then 20 restarts, with systemd's count of starts reset
+before each, and 3 reboots. FireBAM did not end on DNS in these tests. After each
+reboot it came back by itself, and after the third its slot matched the cluster's
+within 203 seconds of the boot. `verify` then ended with no failure and two warnings:
+the node ran on its sync identity, and its vote account does not exist. `render` found
+18 of its 19 files the same as on the server, as it compares them, and every value in
+`config.toml` the same. A repeat `install` ran no phase, and the checksums of the 1,190
+files under /etc, /usr/local, /opt/firebam and /opt/deeploy were the same before and
+after it, its logs, backups, lock and FireBAM's source aside. Last came a kill -9: a
+new FireBAM ran 32 s after it (`RestartSec=30`).
+
+Not everything ran in these tests. The server had no stake, so the key move as DeePloy
+prints it for FireBAM did not run, and the node had no leader slot. BAM refused this
+unstaked node's scheduler stream; the cut-off error points to a leader-schedule check.
+DoubleZero was off. Of what phase 6 sets up for a network card only the part for
+`i40e` ran, and that part leaves the card's rings as they are. The server's
+`/etc/resolv.conf` had the standalone line `nameserver 127.0.0.53`, systemd-resolved's
+stub; a box without that line gets no resolv.conf of its own, and none ran in these
+tests. Of the changes listed under Changed and Fixed, only
+chrony ran: it took the place of systemd-timesyncd, and DeePloy reported the clock
+synchronised within 14 seconds.
+
+FireBAM v26.11.3 runs under stake on mainnet validators that were set up by hand;
+v26.11.4 does not run on them yet. `render` has run on those validators, on 2026-12-11
+at f04c224, and changed nothing there.
 
 ### Added
-- **`CLIENT="firebam"` installs FireBAM v26.11.4 instead of jito-solana**
+- **`CLIENT="firebam"` installs FireBAM instead of jito-solana**
   ([docs/INSTALL.md](docs/INSTALL.md)). `jito` stays the default, and a box
   keeps the client it was installed with. Phase 0 sorts the hardware into what
   FireBAM has run on under stake, what Firedancer supports, and what is refused.
-  Phase 4 builds the release on the box, at its pinned commit. Phase 6 has that
-  binary read its config before the file is written, and reserves the 1 GiB huge
-  pages the binary asks for. The first start has a reboot armed, which is called off
-  once the network is seen to work. `verify` reads Firedancer's metrics, journal and
-  RPC. `upgrade` and `import` refuse on a FireBAM box in this version, and whatever
-  changes a box refuses beside a Firedancer that DeePloy has not installed.
-- **`deeploy.sh render --out <dir>`** writes the files an install of FireBAM would
-  write, and a comparison with a box that runs it already. It changes nothing outside
-  that directory.
+  Phase 4 builds FireBAM v26.11.4 on the box from its pinned commit, unless
+  `FIREBAM_TAG` names another release. Phase 6 has that binary read its config before
+  the file is written, and reserves the 1 GiB huge pages the binary asks for. The
+  first start has a reboot armed, which is called off once the network is seen to work
+  and FireBAM still runs. `verify` reads Firedancer's metrics, journal and RPC.
+  `upgrade` and `import` refuse on a FireBAM box in this version. `install`,
+  `upgrade`, `import` and `dz-connect` (and its old name `dz-finalize`) refuse while
+  DeePloy finds a running Firedancer by its binary's name and has no FireBAM binary of
+  its own recorded.
+- **Where `/etc/resolv.conf` has the standalone line `nameserver 127.0.0.53`,
+  systemd-resolved's stub, phase 6 gives FireBAM a resolv.conf of its own** beside
+  `config.toml`, and `solana.service` binds it over `/etc/resolv.conf` for FireBAM
+  alone. Its `configure` runs through `/usr/bin/nsenter` in PID 1's mount namespace, so
+  that the huge-page mounts it makes stay on the box. For a name, the file gives FireBAM
+  15 s over 3 attempts, where FireBAM's default is 5 s over 2. On an X710 (`i40e`) with
+  FireBAM v26.11.4, pings to the gateway went unanswered for 0.6 to 1.1 s at each start
+  and stop that was measured. With the box's own file, DNS ended the first attempt at 4
+  of 5 starts in five tests, and 5 of 10 requested restarts in a separate series; after
+  the last of those restarts systemd's own retry failed too, and then the start limit
+  kept FireBAM down.
+- **`deeploy.sh render --out <dir>`** writes most of the files an install of FireBAM
+  would write, not GRUB's, the resume unit or the keys
+  ([docs/INSTALL.md](docs/INSTALL.md) names them), and a comparison with a box that
+  runs FireBAM already. Choose a new output directory: render creates it and any
+  missing parents, then writes the files and the comparison there.
 
 ### Changed
 - **chrony keeps the clock, in place of ntp.** Phase 1 installed `ntp`, which on
@@ -43,25 +103,49 @@ there. Nothing else in this section has run on hardware.
   steps a clock that is more than a second off when it starts.
 - **Only root and the group `doublezero` reach doublezerod's socket.** The package
   opens it to every user of the box, and the daemon behind it may change the network.
-  A systemd drop-in closes the directory (0750). Phase 1 no longer restarts
-  doublezerod while a tunnel is up: that dropped it.
-- **bnxt_en: rings of 2048/512 in place of 512/512.** At 512 one card dropped 5-8 %
-  of the packets that reached it (2026-10-25); at 2048/512 the same card dropped 0.28
-  a second (November 2026). The offloads go off first, because with hardware GRO on
-  the driver takes 2047 at most. What the card refuses now fails
-  `nic-tuning.service`, which hid it before. The validator starts all the same. Phase
-  2 counts the XDP huge pages for these rings (40 for two XDP cores, 32 before). On a
-  box installed by 0.1.x, `install --only 2` and `install --only 6`, then a planned
-  reboot, bring both.
-- **Phase 6 leaves a bnxt_en card alone while the validator runs.** A change of the
-  rings resets the card. It comes with the next boot.
+  A systemd drop-in closes the directory (0750) from doublezerod's next start. Phase 1
+  no longer restarts doublezerod while a tunnel is up: that dropped it.
+- **jito-solana on bnxt_en: rings of 2048/512 in place of 512/512.** At 512 one card
+  dropped 5-8 % of the packets that reached it (2026-10-25); at 2048/512 the same card
+  dropped 0.28 a second (November 2026). The tuning service lowers that request to fit
+  the maximums the card reports, and tries 512/512 once if the request fails. The
+  offloads go off first, because with hardware GRO on the driver takes 2047 at most.
+  What the card refuses now fails `nic-tuning.service`, which hid it before. The
+  validator starts all the same. Phase 2 sizes the XDP huge pages for the 2048/512
+  target, 40 for two XDP cores; 0.1.2 counted the rings it found, 16 pages at 511/511
+  or 512/512. On a box installed by 0.1.x, `install --only 2` and `install --only 6`,
+  then a planned reboot, bring both.
+- **With jito-solana, phase 6 defers ring and offload changes on a bnxt_en card until
+  boot while the validator runs.** A change of the rings resets the card. Phase 6's
+  XDP check still runs.
 
 ### Fixed
-- **Phase 8, `verify` and `upgrade` ask the RPC port `validator.sh` has.** With an
-  `RPC_PORT` of its own in `deeploy.conf`, `install --config` served RPC there, and
-  the probes asked 8899, where nothing answers: phase 8 waited its hour and reported
-  a node that is not synced (backlog DEEPLOY-F1). Phase 6 records the port now, and a
-  later run that names none keeps it.
+- **Phase 8, `verify` and `upgrade` ask the RPC port DeePloy stored (8899 if none).**
+  With an `RPC_PORT` of its own in `deeploy.conf`, `install --config` served RPC there,
+  and the probes asked 8899, where nothing answers: phase 8 waited its hour and
+  reported a node that is not synced (backlog DEEPLOY-F1). Phase 6 records the port
+  when it writes `validator.sh`, and a later run that names none keeps it; an `import`
+  can change the stored port before phase 6 runs again.
+
+### Known issues
+Those of 0.1.2 stand, but one: on bnxt_en phase 2 now sizes the XDP huge pages for the
+2048/512 target (Changed, above), not for the rings it finds.
+
+The BAM address DeePloy picks for both clients is one of BAM's regional DNS names, as
+in 0.1.2. Jito retires those names on the date its post gives as 02/01/2027
+(bam.dev/blog/bam-node-registry). Neither pinned client can use Jito's new node
+registry: jito-solana uses it by default from v4.5.1-jito, and FireBAM has the code
+for it from 26.12.0.
+
+With FireBAM:
+- `upgrade` and `import` refuse on a FireBAM box, and no box moves from one client to
+  the other without a reinstall of the OS.
+- On an `ice` card FireBAM v26.11.4 runs XDP in the kernel, without zero-copy: DeePloy
+  leaves that choice to Firedancer. Under stake FireBAM has run on `ice` with zero-copy
+  only.
+- Two builds of one commit gave two different binaries (v26.11.3), so there is no sha256
+  to compare yours with. Phase 4 holds the pinned release to its commit, and checks that
+  the binary names the release and the commit it was built from.
 
 ## [0.1.2] - 2026-12-11
 

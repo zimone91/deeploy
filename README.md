@@ -15,16 +15,17 @@
 
 DeePloy takes a fresh Ubuntu 24.04 server to a synced Agave + Jito-BAM
 mainnet-beta validator at `catchup 0`. It builds the client from source, tunes
-the box for it, and leaves the staked-key swap to you. With `CLIENT="firebam"` it
-installs FireBAM, Jito's build of Firedancer, instead ([docs/INSTALL.md](docs/INSTALL.md));
-no box has been installed that way yet.
+the box for it, and leaves the staked-key swap to you. It can also install FireBAM,
+Jito's build of Firedancer, in place of jito-solana (see below). One server has been
+installed that way, without stake.
 
 ### What you need
 
 ```
 Ubuntu 24.04 x86-64 · root · two data NVMe + a system disk
-one reboot · a disk wipe you confirm by typing yes · ~11-12 min build
-every run so far: 48 threads, 377 GiB RAM, 2× 1.92 TB data NVMe — the build time too
+one reboot · a disk wipe you confirm by typing yes · ~11-12 min build of jito-solana
+every run with jito-solana: 48 threads, 377 GiB RAM, 2× 1.92 TB data NVMe — the build time too
+the run with FireBAM: 64 threads, 503 GiB RAM, 2× 1.92 TB data NVMe — phase 4 took 22 s
 ```
 
 ## ⚠️ Your staked key
@@ -90,6 +91,69 @@ The `chmod` is not tidiness either. Under some umasks — `002` is the common on
 — a fresh clone or an unpacked tarball comes out group-writable, and the same
 two commands above remove it.
 
+## FireBAM in place of jito-solana
+
+FireBAM is Jito's build of Firedancer, with BAM. With `CLIENT="firebam"` DeePloy
+installs FireBAM and no jito-solana. It builds FireBAM 26.11.4 on the box, from
+source, from its pinned commit, unless `FIREBAM_TAG` names another release. The
+phases, the typed `yes` before a disk is erased, the single reboot and the key model
+are the same. In the checkout:
+
+```bash
+# The install asks for some of what is missing. Not for the MEV endpoints: where
+# phase 0's region scan finds none, phase 6 stops, and they go in this file.
+echo 'CLIENT="firebam"' > ~/firebam.conf
+sudo ./deeploy.sh install --config ~/firebam.conf --dry-run
+sudo ./deeploy.sh install --config ~/firebam.conf
+```
+
+Phase 0 checks the hardware before the install goes on. Hardware that FireBAM has run
+on under stake passes. If Firedancer supports it but FireBAM has not run on it under stake, you type
+`yes` once to go on. Phase 0 refuses the rest, for example a box with fewer than 24
+physical cores, with more than one NUMA node or with no data disks apart from the
+system's, or one whose default route goes through a bond, a port of a bond, or a
+network card whose driver is not `ice`, `mlx5_core`, `bnxt_en`, `i40e` or `ixgbe`.
+
+Firedancer changes the channels of the network card when it starts. If that cut
+the network on a box without a console, nobody could log in and undo it. So right
+before the first start DeePloy sets a reboot for 10 minutes later, and calls it off
+once it has seen the network work and FireBAM still running. If the reboot fires, the
+box comes back with FireBAM down.
+
+### What has run
+
+On 2026-12-19 DeePloy installed FireBAM on one server (AMD EPYC 9354P: 32 cores and
+64 threads, 503 GiB RAM, an X710 card with `i40e`), from Ubuntu 24.04 until the node
+had caught up, on a key without stake, and on 2026-12-20 it was tested there. The
+[CHANGELOG](CHANGELOG.md) lists the hand steps and the revisions tested. A repeat
+`install` ran no phase. FireBAM came back by itself after each of 3 reboots and after
+a kill -9. Killed while it ran on another key, it came back on the sync identity.
+FireBAM 26.11.3 runs under stake on mainnet validators that were set up by hand;
+26.11.4 does not run on them yet.
+
+### What has not run
+
+In these tests FireBAM ran on a key without stake, so the key move as DeePloy prints
+it did not run, and the node had no leader slot. BAM refused this unstaked node's
+scheduler stream; the cut-off error points to a leader-schedule check. DoubleZero was
+off. Of what DeePloy sets up for a network card, only the part for `i40e` ran. The
+server's `/etc/resolv.conf` had the standalone line `nameserver 127.0.0.53`,
+systemd-resolved's stub: no box without that line ran FireBAM in these tests. The
+mode of XDP on `ice` has not run under
+stake either: DeePloy leaves it to Firedancer, and 26.11.4 runs XDP in the kernel,
+without zero-copy. Under stake FireBAM has run on `ice` with zero-copy.
+
+### What this version cannot do
+
+`upgrade` and `import` refuse on a FireBAM box. Moving a box from one client to the
+other takes a reinstall of the OS. FireBAM works with BAM, so `MEV_MODE="relayer"` is
+refused. The refusal comes in phase 6: by then a fresh install has built FireBAM, and
+may already have erased the data disks. `--dry-run` says it first. DeePloy does not
+install Firedancer's own releases, the ones without BAM.
+
+[docs/INSTALL.md](docs/INSTALL.md) has the hardware table, what each phase does and
+what stays on the box; [docs/KEY-MODEL.md](docs/KEY-MODEL.md) has the key move.
+
 ## Verify what you downloaded
 
 Release tarballs ship a `SHA256SUMS` next to them, produced by the tagged
@@ -150,12 +214,10 @@ Running the tests and the gate: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Status & known limitations
 
-DeePloy 0.2.0-rc1 is a release candidate. It adds the install of FireBAM
-([docs/INSTALL.md](docs/INSTALL.md)), and no box has been installed that way
-yet. FireBAM 26.11.3 itself runs under stake on mainnet validators that were set
-up by hand; 26.11.4, the release this version builds, has not run there. The
-stable release is 0.1.2; `https://zim.one/deeploy`, with no version in the path,
-serves the stable one.
+DeePloy 0.2.0-rc1 is a release candidate. The stable release is 0.1.2; for this one,
+use `https://zim.one/deeploy/v0.2.0-rc1`, with the version in the path.
+FireBAM has its own section above, with what has run and what has not. The rest of
+this one is about jito-solana, or about both clients where it says so.
 
 The jito-solana pin is 4.5.0-jito: SFDP requires Agave 4.5.0 from epoch 1113.
 The full cycle of an install with jito-solana, through `catchup 0` to the key
@@ -174,16 +236,17 @@ with the reboot between 7 and 8, `catchup 0` on the throwaway identity, and
 `verify` with the vote account's BLS key and VAT balance read from the chain.
 That box did not vote then. On 2026-10-24 and 2026-10-25 phases 1, 2 and 6 were
 run on it again at later revisions, then a reboot and phase 8. Nothing after
-those revisions has been executed on hardware, the revision you are reading
-included, except `render`, which changes nothing on a box: it ran at f04c224 on
-2026-12-11, on mainnet nodes that run FireBAM. Not executed: the stored
-commission as the default of a phase 6 re-run, the DoubleZero multicast flag as
-DeePloy renders it (the same form, written by hand, has run on a mainnet node),
-`jq` in phase 4, the Anza CLI release phase 4 installs, the pin, `verify`'s
-reading of its BAM log lines, the refusal of `upgrade --rollback` to a release
-with no `agave-validator`, chrony in phase 1, the closed socket of
-`doublezerod`, the rings of a bnxt_en card as phase 6 sets them now, the RPC
-port the probes ask, and the rest of the FireBAM path. Of the changes before
+those revisions has run with jito-solana on hardware, the revision you are reading
+included. The FireBAM install has run two changes that both clients share: chrony
+in phase 1, which took the place of systemd-timesyncd and reported the clock
+synchronised within 14 seconds, and the Anza CLI release phase 4 installs, 4.4.2.
+Not executed: the
+stored commission as the default of a phase 6 re-run, the DoubleZero multicast flag
+as DeePloy renders it (the same form, written by hand, has run on a mainnet node),
+`jq` in phase 4, the pin, `verify`'s reading of its BAM log lines, the refusal of
+`upgrade --rollback` to a release with no `agave-validator`, the closed socket of
+`doublezerod`, the rings of a bnxt_en card as phase 6 sets them now, and a custom
+RPC port on jito-solana. Of the changes before
 them, the needrestart deferral itself (the file was written on the box, no
 package was upgraded there), the preflight's online-CPU count and the warning
 for a leftover `POH_CORE` did not run there either. The pinned jito-solana
@@ -213,8 +276,6 @@ the tag; nobody has built it with DeePloy.
 - `upgrade` has run on hardware only on a node that was not voting as the
   staked identity (above). On one that is, it asks for a typed `yes` first;
   that path has not run on hardware.
-- FireBAM is install-only: on a FireBAM box `upgrade` and `import` refuse, and no box
-  moves from one client to the other.
 - `dz-connect` hands your keypair path to `doublezero-solana`, which comes from
   an apt repository and is not pinned here.
 - The build downloads rustup-init, the anza installer, jito-solana and a clone

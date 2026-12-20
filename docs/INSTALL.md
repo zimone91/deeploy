@@ -1,6 +1,6 @@
 ## Hardware & the disk trade-off
 
-Target: a fresh Ubuntu 24.04 x86-64 box (every run so far: 48 threads,
+Target: a fresh Ubuntu 24.04 x86-64 box (every run with jito-solana: 48 threads,
 377 GiB RAM, 2× ~1.92 TB data NVMe + a separate system disk).
 
 **Client:** the shipped `deeploy.conf.example` pins `JITO_TAG="v4.5.0-jito"`,
@@ -120,15 +120,20 @@ BAM is the default (`--bam-url`, commission-bps 0). The closest region is scored
 by latency in preflight (BAM URL, block-engine URL, and shred receiver are chosen
 independently).
 
-`deeploy.sh verify` reads BAM's connection events from the last 10 minutes of
-`solana.log` (from the validator's start or the log's first line, if later).
-The last event decides: an established connection is ok; a loss, a failed
-connect or an attempt that never became healthy is a WARN. The line also counts
-the attempts and gives the server's reasons: `Challenge expired` (by the time
-the server checked the signed proof, more than its `max allowed` had passed
-since it created the challenge; the elapsed p50 is shown) and `not on the
-leader schedule`. The proof is signed by the running identity, so on the sync
-identity, before the swap, the second one is expected.
+On a jito-solana box, when the recorded MEV mode is BAM or unset,
+`deeploy.sh verify` reads BAM's timestamped connection events from up to ten minutes
+ending at the last timestamp in `solana.log` (from the validator's start or the
+log's first line, if later), and skips the check if the last 1,000 lines have no
+timestamp. DeePloy ignores fractional seconds and includes both ends of the window.
+The last event decides: an established connection is ok; a loss, a failed connect or
+an attempt that never became healthy is a WARN. The line also counts the attempts
+and gives the server's reasons: `Challenge expired` (by the time the server checked
+the signed proof, more than its `max allowed` had passed since it created the
+challenge; the elapsed p50 is shown) and `not on the leader schedule`. The proof is
+signed by the running identity, so on the sync identity, before the swap, the second
+one is expected. On a FireBAM box `verify` reads no such events: it gives the round
+trip to BAM from Firedancer's metrics, a WARN at 28 ms and more, and until the round
+trip has been measured it says only that.
 
 > **The BAM / block-engine / shred-receiver tables are point-in-time.** Jito
 > rotates the shred-receiver IPs periodically (unlike the genesis hash, which is
@@ -164,24 +169,26 @@ erased, the one reboot and the key model are the same; this section is about wha
 differs. Phase 0 records the client, and the box keeps it: DeePloy does not move a
 box from one client to the other.
 
-**No box has been installed this way yet.** The settings are those of mainnet
-validators that run FireBAM v26.11.3 under stake and were set up by hand, but for one:
+**One server has been installed this way, without stake** (2026-12-19 and 2026-12-20:
+an AMD EPYC 9354P with 32 cores, an X710 card with `i40e`). What ran there and what
+did not is in the [CHANGELOG](../CHANGELOG.md). The settings are those of mainnet
+validators that run FireBAM v26.11.3 under stake and were set up by hand, but for two:
 on an `ice` card DeePloy leaves the mode of XDP to Firedancer, and v26.11.4 runs it in
-the kernel, without zero-copy. v26.11.4, the release DeePloy builds, has not run on
-them.
+the kernel, without zero-copy; and FireBAM's own resolv.conf (below) is new in this
+version. FireBAM v26.11.4, the release DeePloy builds, does not run on them yet.
 
 ### The hardware
 
 Phase 0 puts each item into one of three tiers. Tier 1 is what FireBAM has run on
-under stake. Tier 2 is what Firedancer supports and has not been run there: phase
-0 warns, and asks for one typed `yes`. The rest is refused.
+under stake. Tier 2 is what Firedancer supports and FireBAM has not run on under
+stake: phase 0 warns, and asks for one typed `yes`. The rest is refused.
 
 | | Tier 1 | Tier 2 | Refused |
 |---|---|---|---|
 | CPU | AMD Zen 4; Intel with Ice Lake server's AVX-512 | AMD Zen 2, 3 and 5; other Intel with AVX2 | anything else |
 | Cores | 24 with SMT, thread *n* beside *n*+24 | 24 and more | fewer than 24; more than one NUMA node |
 | RAM | 251 GiB and more | less, with 64 GiB left beside the huge pages | less than that |
-| Network card (driver) | `ice`, `mlx5_core`, `bnxt_en` | `i40e`, `ixgbe` | any other; a bond |
+| Network card of the default route (driver) | `ice`, `mlx5_core`, `bnxt_en` | `i40e`, `ixgbe` | any other; a bond, or a port of one |
 | Data disks | two NVMe, or a data RAID array; 700 GB for the accounts | | the system volume: FireBAM's user cannot enter `/root` |
 
 The network card needs a public IPv4 address. A BAM node 28 ms away or farther gets
@@ -197,8 +204,8 @@ a warning: BAM checks a limit of 30 ms at every login.
 | 3 | also: the data directories, `/mnt/ledger/firedancer` and `/mnt/accounts/firedancer`, or `/mnt/data/firedancer` |
 | 4 | builds FireBAM from source into `/opt/firebam/<tag>/bin/firedancer`; `solana` and `solana-keygen` come from the Anza CLI release |
 | 5 | the same; it prints FireBAM's key move |
-| 6 | `config.toml`, which FireBAM's own binary reads before it is written; `solana.service`; the start guard; the network card; GRUB: the isolated CPUs, and as many 1 GiB huge pages as the binary asks for, with a few to spare for the next release |
-| 7 | the same |
+| 6 | `config.toml`, which FireBAM's own binary reads before it is written; `solana.service`; where `/etc/resolv.conf` has the standalone line `nameserver 127.0.0.53` (systemd-resolved's stub), FireBAM's own resolv.conf (below); the start guard; the network card; GRUB: the isolated CPUs, and as many 1 GiB huge pages as the binary asks for, with a few to spare for the next release |
+| 7 | where DoubleZero is on, the steps for after the key move; phase 1 has prepared DoubleZero |
 | 8 | checks what the reboot brought, makes the first start (below), waits until FireBAM has caught up, verifies |
 
 `FIREBAM_TAG` names the release to build. Without it that is the pin, v26.11.4,
@@ -211,15 +218,37 @@ Firedancer sends to its developers by default; DeePloy turns them off.
 ### The first start
 
 Firedancer changes the channels of the network card when it starts. Should that
-cut the network, nobody can log in and undo it. So until one start has gone well,
+cut the network on a box without a console, nobody can log in and undo it. So until
+one start has gone well,
 `solana.service` does not start at boot, and phase 8 arms a reboot in 10 minutes
 before it starts FireBAM. The reboot is called off, and the unit enabled, when XDP
-is on the card and a connection to one of three public addresses opens, three times
-in a row. Otherwise the box reboots and FireBAM stays down; `install --only 8`, at
-a terminal, tries again.
+is on the card, a connection to one of three public addresses opens, three times in
+a row, and FireBAM still runs after that. Otherwise the armed reboot fires, unless it
+is called off by hand as DeePloy's message says, and after it FireBAM stays down;
+`install --only 8`, at a terminal, tries again.
 
 ### What stays on the box
 
+- `solana.service`: after a crash systemd waits 30 seconds, then starts FireBAM again.
+  A fourth start within an hour is refused, and FireBAM stays down: `systemctl
+  reset-failed solana` clears the count, and `systemctl start solana` starts it.
+- `/opt/firebam/<tag>/resolv.conf`, where `/etc/resolv.conf` has the standalone line
+  `nameserver 127.0.0.53` (systemd-resolved's stub) when phase 6 runs: the `nameserver`
+  lines of `/etc/resolv.conf`, and one `options` line, its options with
+  `timeout:15 attempts:3` in place of theirs; no `search` line. For a name, that gives
+  FireBAM 15 s over 3 attempts, where its default is 5 s over 2. On an X710, pings to
+  the gateway went unanswered for 0.6 to 1.1 s at each start and stop of FireBAM that
+  was measured, and 4 of 292 test queries to systemd-resolved, all begun in such a gap,
+  took 5.1 to 5.3 s. `solana.service` binds the file over `/etc/resolv.conf` for
+  FireBAM alone. It runs FireBAM's `configure` through `/usr/bin/nsenter`, in the mount
+  namespace of PID 1, so that its huge-page mounts stay on the box: with the bind and
+  without `nsenter`, FireBAM did not start after a reboot. Where `/usr/bin/nsenter` is
+  not a file that can be run, phase 6 refuses before it records a setting of FireBAM's
+  or writes a file of its own, and says how to go on: where phase 6 is not marked done,
+  run the `Resume:` line printed under the refusal; where it is, run
+  `install --only 6`; either way, add `--config` and `--dry-run` if the run that
+  refused had them. `render` does not check for `nsenter`. Without that line in
+  `/etc/resolv.conf` the unit binds nothing, and FireBAM reads the host's file.
 - `deeploy-fd-guard.service`, before every start: after a crash on the staked
   identity Firedancer does not start until the vote history of the sync identity
   has its name back, and this gives it back ([KEY-MODEL.md](KEY-MODEL.md)).
@@ -240,9 +269,25 @@ neither protects nor blocks its ports. Its RPC listens on 127.0.0.1 only.
 
 ### `render`
 
-`deeploy.sh render --out <dir>` is for a box that runs FireBAM already, one set up
-by hand for example; `install` refuses on it. It writes every file an install would
-write, GRUB's aside, under `<dir>/files`, and the comparison with what the box has into
-`<dir>/compare.txt`. It changes nothing outside `<dir>`, and it needs a
-`deeploy.conf` with `CLIENT`, `VOTE_ACCOUNT_PUBKEY`, `BAM_URL`, `BLOCK_ENGINE_URL`
-and `SHRED_RECEIVER_ADDRESS`.
+`deeploy.sh render --out <dir>` is for a box that runs FireBAM already, one set up by
+hand for example. On such a box `install` refuses if DeePloy finds a running
+Firedancer by its binary's name and has no FireBAM binary recorded. Under
+`<dir>/files` render writes what phases 1, 2, 3 and 6 put on a FireBAM box: the
+settings of apt, needrestart, chrony, fail2ban, sysctl, XFS and the governor, the one
+that turns off core dumps, `config.toml`, `solana.service` and the rotation of its
+log, FireBAM's own resolv.conf where `/etc/resolv.conf` has the standalone line
+`nameserver 127.0.0.53`, and the units and scripts of the start guard, the
+housekeeping CPUs and the interrupts. On `ice` and `bnxt_en` it adds the unit of the
+network card, and on `ice` the blacklist of `irdma`; where DoubleZero is on, both of
+its drop-ins, the one for its environment and the one for its socket's directory.
+GRUB's file, the resume unit and the keys are not among them. `<dir>/compare.txt`
+holds the comparison with what the box has, and for GRUB what DeePloy would change on
+the kernel's command line. Choose a new output directory: render creates it and any
+missing parents, then writes the files and the comparison there. On a box DeePloy did
+not install, it needs these settings, in a `deeploy.conf` for example: `CLIENT`,
+`VOTE_ACCOUNT_PUBKEY`, `BAM_URL`, `BLOCK_ENGINE_URL` and `SHRED_RECEIVER_ADDRESS`. It
+needs the data mounted where it can tell the layout, on `/mnt/ledger` and
+`/mnt/accounts` or on `/mnt/data`, and the public key of the sync identity, which it
+reads from the keypair with the `solana-keygen` in the Solana CLI directory DeePloy
+uses. The keypair is `unstaked-identity.json` under `SOLANA_HOME` (normally
+`/root/solana`); `UNSTAKED_KEYPAIR` overrides it.

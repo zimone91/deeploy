@@ -105,7 +105,8 @@ slots. Read the source.
 The model is the same: FireBAM syncs on the throwaway identity, DeePloy reads the
 staked key in the places listed above and in no other, and you move it in by hand.
 The commands are Firedancer's. Phase 5 prints them with the paths of your box, and
-so does the end of the install. No box has run them yet as DeePloy prints them.
+so does the end of the install. In DeePloy's tests nobody ran the printed staked-key
+move.
 
 1. **The old validator stops voting first**, as above, whichever client it runs.
 2. **Its vote history comes here, to a path of its own.** On an Agave validator the
