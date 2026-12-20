@@ -32,7 +32,7 @@ fd_logrotate_file() { printf '%s' "${LOGROTATE_FILE:-/etc/logrotate.d/solana}"; 
 # (src/waltz/resolv/fd_adns.c:112-122 of FireBAM v26.11.4). The gaps measured were
 # 0.6-1.1 s long (the unit says where), so that second send comes after them. That is
 # the one box measured, not every host.
-FD_RESOLV_OPTIONS="timeout:15 attempts:3"        # 3 sends, 5 s apart
+FD_RESOLV_OPTIONS="timeout:15 attempts:3"        # 3 attempts, 5 s apart
 fd_resolv_file()  { printf '%s' "${FD_RESOLV_FILE:-$(fd_dir)/resolv.conf}"; }
 fd_host_resolv()  { printf '%s' "${HOST_RESOLV_CONF:-/etc/resolv.conf}"; }
 _fd_resolv_stub() { grep -qE '^[[:space:]]*nameserver[[:space:]]+127\.0\.0\.53[[:space:]]*$' "$(fd_host_resolv)" 2>/dev/null; }
@@ -67,7 +67,7 @@ _fd_resolv_unit_lines() {
     cat <<EOT
 # FireBAM takes its resolver's nameservers and options from /etc/resolv.conf alone
 # (src/waltz/resolv/fd_netdb_open_fds.c:18, FireBAM v26.11.4): a name gets
-# timeout/attempts from there, 5 s in 2 sends by default
+# timeout/attempts from there, 5 s over 2 attempts by default
 # (src/waltz/resolv/fd_adns.c:112-122), and one that fails ends the tile, though
 # its own deadline is 90 s (src/disco/topo/fd_dns_resolve.c:14,161). It reads
 # /etc/hosts too, for local names (fd_netdb_open_fds.c:24, fd_adns.c:197-205),
@@ -75,11 +75,12 @@ _fd_resolv_unit_lines() {
 # Measured 2026-12-20 on an EPYC 9354P with an X710 (i40e), FireBAM v26.11.4, on a
 # host that resolves through systemd-resolved's stub as this one does: pings to the
 # gateway every 0.1 s went unanswered for 0.6-1.1 s at each attach and detach of XDP;
-# of queries to systemd-resolved every 0.5 s, the 4 begun in such a gap took
-# 5.08-5.29 s; FireBAM stopped on a name it could not resolve at 4 of its starts
-# there. Here it reads a file of its own: this host's nameserver lines, and one
-# options line with its options and timeout:15 attempts:3 (no search line), so a name
-# gets 15 s, 5 s for each of 3 sends.
+# of 292 queries to systemd-resolved, one every 0.5 s, 4 took 5.08-5.29 s, and all
+# four began in a gap. With this host's own file, DNS ended the first attempt at 4 of
+# 5 starts of FireBAM there on 2026-12-19 and -20. Here it reads a file of its own:
+# this host's nameserver lines, and one options line with its options and
+# timeout:15 attempts:3 (no search line), so a name gets 15 s, 5 s for each of 3
+# attempts.
 # The bind gives each command of the unit a mount namespace of its own, and what
 # ExecStartPre mounts in its own is gone when it exits (systemd.exec(5),
 # PrivateMounts=). FireBAM's configure mounts hugetlbfs
@@ -92,8 +93,8 @@ _fd_resolv_unit_lines() {
 # file. With the + alone on configure, FireBAM did not start after a reboot: run
 # refused 3 times ("Huge pages are not configured"), then systemd's start limit
 # stopped it. So configure runs through nsenter, in the namespace it ran in before
-# the bind, and the + keeps its full privileges should the unit be hardened. Only a
-# reboot shows a failure here: until then the mounts of an earlier start are there.
+# the bind, and the + keeps its full privileges should the unit be hardened. Mounts
+# left by an earlier start can hide this until a reboot.
 BindReadOnlyPaths=$(fd_resolv_file):/etc/resolv.conf
 EOT
 }
