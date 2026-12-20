@@ -123,7 +123,7 @@ say ""
 if [ "$owned" = "1" ]; then
     say "  owner    root:root, group and world write removed"
 else
-    say "  NOT yet root-owned — no sudo here. Run these two first:"
+    say "  NOT yet root-owned. Run these two first:"
     say "      sudo chown -R root:root ${DEST}"
     say "      sudo chmod -R go-w ${DEST}"
 fi

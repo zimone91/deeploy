@@ -225,6 +225,29 @@ for badshell in sh bash; do
     done
 done
 
+echo "== the hand-over to root: said as it was done, with no reason the script did not measure =="
+# With sudo it asks sudo for both steps; when that does not work, or there is no sudo, it prints the two commands.
+# Why it did not work it cannot tell (a refused password, a sudo that is not allowed, a failing chown), so it says none.
+serve_sum "$GOOD_SUM"
+SUDOFAIL="$WORK/bin-sudofail"; mkbin "$SUDOFAIL" sh cp mktemp awk cut rm tar gzip shasum sha256sum
+cat > "$SUDOFAIL/sudo" <<EOS
+#!/bin/sh
+printf 'sudo %s\n' "\$*" >> "$CALLS"
+exit 1
+EOS
+NOSUDO="$WORK/bin-nosudo"; mkbin "$NOSUDO" sh cp mktemp awk cut rm tar gzip shasum sha256sum; rm -f "$NOSUDO/sudo"
+asked=$(grep -c '^sudo chown -R root:root deeploy-' "$CALLS")
+for s in "sudo-fails:$SUDOFAIL" "no-sudo:$NOSUDO"; do
+    run "${s%%:*}" "${s#*:}"
+    check "${s%%:*}: unpacked, not root's yet, and the two commands" \
+          "$RUN_RC|$(grep -c -x '  NOT yet root-owned. Run these two first:' <<<"$RUN_OUT")|$(grep -c -x -e "      sudo chown -R root:root deeploy-$TAG" -e "      sudo chmod -R go-w deeploy-$TAG" <<<"$RUN_OUT")" "0|1|2"
+    check "  ${s%%:*}: and no reason for it"  "$(grep -c -i 'no sudo' <<<"$RUN_OUT")" "0"
+done
+check "  control: sudo was asked once (the first), and was not there in the second" \
+      "$(( $(grep -c '^sudo chown -R root:root deeploy-' "$CALLS") - asked ))|$([[ -e "$NOSUDO/sudo" ]] && echo there || echo absent)" "1|absent"
+run sudo-works "$FULL"
+check "  control: with a sudo that works -> root's, and no such line" "$(grep -c 'owner    root:root' <<<"$RUN_OUT")|$(grep -c 'NOT yet root-owned' <<<"$RUN_OUT")" "1|0"
+
 echo "== THE BOUNDARY: deeploy.sh was never executed, in any scenario above =="
 check "fixture deployer never ran"  "$(grep -c 'FIXTURE-DEPLOY-RAN' "$CALLS")" "0"
 check "no deeploy.sh found on PATH ran" "$(grep -c 'PATH-DEPLOY-RAN' "$CALLS")" "0"
