@@ -48,12 +48,20 @@ fd_resolv_text() {
 }
 # What the unit gets on such a host. The nsenter on ExecStartPre comes with it
 # (fd_unit_text), and the comment says why. nsenter is util-linux's: Essential on
-# Ubuntu 24.04. Phase 6 asks fd_nsenter_gate first, before it writes anything
-# (fd_validatorcfg_run); render, which writes under --out only, does not ask.
+# Ubuntu 24.04. Phase 6 asks fd_nsenter_gate first, before it records a choice or
+# writes a file of its own (fd_validatorcfg_run); the run has recorded its version and
+# the current phase by then. The way back it names goes by phase 6's mark. On a first
+# pass --resume runs phase 6, where --only 6 would run it alone and then say the
+# install is complete (deeploy.sh:283). In a re-run phase 6 stays marked done after a
+# refusal, and --resume would skip it (deeploy.sh:268): --only 6 runs it again.
+# render, which writes under --out only, does not ask.
 FD_NSENTER="${FD_NSENTER:-/usr/bin/nsenter}"
 fd_nsenter_gate() {
     _fd_resolv_stub || return 0
-    [[ -x "$FD_NSENTER" ]] || fail "Refusing: this host resolves through systemd-resolved's stub, so FireBAM's unit runs its configure through ${FD_NSENTER}, and that cannot be run here (it comes with util-linux). Nothing was written."
+    [[ -f "$FD_NSENTER" && -x "$FD_NSENTER" ]] && return 0
+    local back="install --resume"
+    is_phase_done 6 && back="install --only 6 again (--resume would skip phase 6)"
+    fail "Refusing: this host resolves through systemd-resolved's stub, so FireBAM's unit runs its configure through ${FD_NSENTER}, and that is not a file that can be run here (/usr/bin/nsenter comes with util-linux). No file of phase 6 was changed. Once nsenter is there, run ${DEEPLOY_CMD} ${back}."
 }
 _fd_resolv_unit_lines() {
     cat <<EOT
