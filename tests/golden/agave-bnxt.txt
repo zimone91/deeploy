@@ -129,7 +129,8 @@ for f in generic-receive-offload large-receive-offload generic-segmentation-offl
     grep -q "^$f: off" <<<"$now" || refused "$f off"
 done
 
-# The rings. A card whose maximum is lower gets the largest power of two it takes.
+# The rings. Where the card reports a lower maximum, the request is halved to the power of
+# two up to it; if the card refuses what is asked, 512/512 is tried once.
 max() { ethtool -g "$NIC" 2>/dev/null | awk -v ring="$1:" '/^Pre-set maximums/ {m = 1} /^Current/ {exit} m && $1 == ring {print $2; exit}'; }
 fit() { local n=$1; if [[ $2 =~ ^[1-9][0-9]*$ ]]; then while (( n > $2 )); do n=$((n / 2)); done; fi; echo "$n"; }
 RX=$(fit "$RX" "$(max RX)") TX=$(fit "$TX" "$(max TX)")

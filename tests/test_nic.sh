@@ -156,7 +156,7 @@ check "  again: the same"                                           "$(tune)" "0
 ( BNXT_RX_RING=4096 BNXT_TX_RING=1024; card 8191 2047; tune ) >"$CARD/other"
 check "the numbers are BNXT_RX_RING and BNXT_TX_RING"               "$(cat "$CARD/other")" "0|off off off off|4096/1024"
 card 2048 512;  check "a maximum of exactly 2048/512"               "$(tune)" "0|off off off off|2048/512"
-card 2047 511;  check "a lower maximum -> the largest power of two it takes" "$(tune)|$(logged 'rings 1024/256)')" "0|off off off off|1024/256|1"
+card 2047 511;  check "a lower maximum -> the request halved to the power of two up to it" "$(tune)|$(logged 'rings 1024/256)')" "0|off off off off|1024/256|1"
 card 100 60;    check "a much lower one"                            "$(tune)" "0|off off off off|64/32"
 card n/a n/a;   check "no maximum to read -> 2048/512 is asked for" "$(tune)" "0|off off off off|2048/512"
 # what the card refuses: exit 1, and the log names it; the rest is done
@@ -170,6 +170,7 @@ card 8191 2047; TAKES=256;  check "512/512 refused too -> exit 1, rings as they 
 card 8191 2047; check "no default route -> exit 1, nothing is asked of any card" "$(tune "")|$(grep -c . "$CARD/calls")|$(logged 'no default-route NIC')" "1|on on on on|511/511|0|1"
 card 8191 2047; check "a NIC that is not there -> exit 1"           "$(tune enp9s9)" "1|on on on on|511/511"
 check "nothing in the script hides a refusal"                       "$(_nic_render_bnxt_script | grep -cE '\|\| *(true|:|logger|echo)')" "0"
+check "the script says what it asks of a lower maximum and after a refusal; no largest power of two it takes" "$(_nic_render_bnxt_script | grep -cxF -e '# The rings. Where the card reports a lower maximum, the request is halved to the power of' -e '# two up to it; if the card refuses what is asked, 512/512 is tried once.')|$(_nic_render_bnxt_script | grep -c 'largest power of two')" "2|0"
 
 echo "== bnxt service =="
 BS=$(_nic_render_bnxt_service)
