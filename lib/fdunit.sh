@@ -52,11 +52,13 @@ fd_resolv_text() {
 FD_NSENTER="${FD_NSENTER:-/usr/bin/nsenter}"
 _fd_resolv_unit_lines() {
     cat <<EOT
-# FireBAM reads /etc/resolv.conf and no other file for the names it resolves
-# (src/waltz/resolv/fd_netdb_open_fds.c:18, FireBAM v26.11.4). A name gets
-# timeout/attempts from it, 5 s in 2 sends by default
+# FireBAM takes its resolver's nameservers and options from /etc/resolv.conf alone
+# (src/waltz/resolv/fd_netdb_open_fds.c:18, FireBAM v26.11.4): a name gets
+# timeout/attempts from there, 5 s in 2 sends by default
 # (src/waltz/resolv/fd_adns.c:112-122), and one that fails ends the tile, though
-# its own deadline is 90 s (src/disco/topo/fd_dns_resolve.c:14,161).
+# its own deadline is 90 s (src/disco/topo/fd_dns_resolve.c:14,161). It reads
+# /etc/hosts too, for local names (fd_netdb_open_fds.c:24, fd_adns.c:197-205),
+# and the bind below leaves that file as it is.
 # Measured 2026-12-20 on an EPYC 9354P with an X710 (i40e), FireBAM v26.11.4, on a
 # host that resolves through systemd-resolved's stub as this one does: pings to the
 # gateway every 0.1 s went unanswered for 0.6-1.1 s at each attach and detach of XDP;
