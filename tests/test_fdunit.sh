@@ -62,11 +62,17 @@ Restart=on-failure
 RestartSec=30
 TimeoutStartSec=600
 TimeoutStopSec=120
-# No core files: the validator's memory holds its identity key.
+# No core files: the validator's memory holds its identity key. FireBAM's sandbox sets the
+# core limit to 0 and clears the dumpable bit by itself; LimitCORE=0 covers what runs before
+# that, and configure, which runs outside it. Phase 1 points core_pattern at a file and sets
+# fs.suid_dumpable=0 (fd_no_core_dumps). Should a pipe come back there (apport), the kernel
+# hands it the core whatever the limit: CoredumpFilter=elf-headers keeps the memory out.
 LimitCORE=0
+CoredumpFilter=elf-headers
 
 [Install]
 WantedBy=multi-user.target"
+check "no core: LimitCORE=0, then CoredumpFilter=elf-headers" "$(grep -A1 '^LimitCORE=0$' "$SOLANA_SERVICE" | tr '\n' ' ')" "LimitCORE=0 CoredumpFilter=elf-headers "
 check "no User=: Firedancer drops its privileges itself" "$(grep -c '^User=' "$SOLANA_SERVICE")" "0"
 box; state_set firebam_tag v26.11.3; state_set disk_layout raid-volume; state_set fd_base /mnt/data/firedancer; MOUNTS="/ /mnt/data"; install
 check "another release, one data array -> its binary, config and mount" "$?|$(grep -c 'v26.11.3/bin/firedancer' "$SOLANA_SERVICE")|$(grep -c 'v26.11.4' "$SOLANA_SERVICE")|$(grep '^RequiresMountsFor' "$SOLANA_SERVICE")" "0|2|0|RequiresMountsFor=/mnt/data"
@@ -119,6 +125,7 @@ RestartSec=30
 TimeoutStartSec=600
 TimeoutStopSec=120
 LimitCORE=0
+CoredumpFilter=elf-headers
 BindReadOnlyPaths=$FD_RESOLV_FILE:/etc/resolv.conf
 
 [Install]

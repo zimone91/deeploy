@@ -52,6 +52,16 @@ running; JOURNAL+='\033[31mERR\033[0m     12-11 01:00:02.1 0 net.c(3): broken\n'
 running; JOURNAL+='NOTICE  12-11 ERR is only a word here\n'; check "the word ERR inside a line is none" "$(run_vf fd_verify_process)" "0/0"
 running; JOURNAL="";      check "no line of this start in the journal -> not known, a warning" "$(run_vf fd_verify_process)|$(said 'is not known')" "0/1|1"
 
+echo "== no core dumps: the process read as Agave's is (verify_core) =="
+_vf_proc_limits() { [[ "$1" == 4242 ]] && printf 'Max core file size        %s           %s           bytes\nMax open files            1024                 1024                 files\n' "${CORE% *}" "${CORE#* }"; }
+_vf_coredump_filter() { [[ "$1" == 4242 ]] && echo "$FILTER"; }
+nocore() { running; CORE="0 0" FILTER=00000010; }
+nocore; check "core limit 0/0, a core would hold the ELF headers alone -> no warning" "$(run_vf fd_verify_core)|$(said 'core dump limit (soft/hard) = 0/0$')|$(said 'coredump_filter = 00000010$')" "0/0|1|1"
+nocore; CORE="unlimited unlimited"; check "a core limit -> a warning that names it" "$(run_vf fd_verify_core)|$(said 'core dump limit (soft/hard) = unlimited/unlimited (expected 0/0)')" "0/1|1"
+nocore; CORE="0 unlimited";         check "  the hard limit alone -> a warning too"  "$(run_vf fd_verify_core)" "0/1"
+nocore; FILTER=00000033;            check "the kernel's default filter -> a warning" "$(run_vf fd_verify_core)|$(said 'coredump_filter = 00000033 (expected 00000010)')" "0/1|1"
+nocore; check "it does not run -> nothing read here: fd_verify_process says so" "$(_fdv_show() { echo 0; }; run_vf fd_verify_core)|$(grep -c . "$WORK/out")" "0/0|0"
+
 echo "== the network =="
 NET_SYSFS_ROOT="$WORK/net"; FD_VERIFY_SECONDS=5
 _fd_xdp_mode() { [[ "$1" == enp1s0 ]] && echo "$XDP"; }
@@ -119,7 +129,7 @@ M=(1239208970 0 1 8123456);           check "a capacity of 0 -> not known"  "$(r
 _fdv_metrics() { :; };                check "no metrics -> not known"       "$(run_vf fd_verify_numbers)|$(said 'could not be read')|$(said 'has not been measured')" "0/1|1|1"
 
 echo "== verify as a whole =="
-CHECKS="fd_verify_process verify_isolation fd_verify_network fd_verify_sysctl fd_verify_units fd_verify_catchup fd_verify_identity fd_verify_numbers verify_vote_account verify_needrestart"
+CHECKS="fd_verify_process fd_verify_core verify_isolation fd_verify_network fd_verify_sysctl fd_verify_units fd_verify_catchup fd_verify_identity fd_verify_numbers verify_vote_account verify_needrestart"
 whole() { fresh; ( CLIENT=firebam; for f in $CHECKS; do eval "$f() { echo CALLED $f; }"; done; eval "$1"; verify_run ) >"$WORK/out" 2>&1; printf '%s' "$?"; }
 check "every check, in order, and it passes"       "$(whole :)|$(grep '^CALLED' "$WORK/out" | sed 's/CALLED //' | tr '\n' ' ')" "0|$CHECKS "
 check "a warning -> it passes"                     "$(whole 'fd_verify_sysctl() { vf_warn x; }')|$(said '1 warning(s), 0 failure(s)')" "0|1"

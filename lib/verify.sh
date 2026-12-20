@@ -133,16 +133,22 @@ verify_process() {
 
 verify_limits() {
     [[ -n "${VF_PID:-}" ]] || return 0
-    local lim nofile core
+    local lim nofile
     lim=$(_vf_proc_limits "$VF_PID")
     nofile=$(awk '/Max open files/{print $4}' <<<"$lim")
     _vf_expect "open files limit" "$nofile" "2000000"
     if grep -qE 'Max locked memory[[:space:]]+(unlimited|[0-9])' <<<"$lim"; then vf_ok "locked memory limit set"
     else vf_warn "locked memory limit not set"; fi
-    # No core dumps: the validator's memory holds its identity key (R10-10).
-    core=$(awk '/^Max core file size/{print $5 "/" $6}' <<<"$lim")
+    verify_core "$VF_PID"
+}
+# No core dumps: the validator's memory holds its identity key (R10-10). For both clients:
+# the process's core limit, soft and hard, and what a core would hold (coredump_filter
+# 00000010: the ELF headers alone, as CoredumpFilter=elf-headers in the unit sets it).
+verify_core() {                                   # <pid>
+    local core
+    core=$(awk '/^Max core file size/{print $5 "/" $6}' <<<"$(_vf_proc_limits "$1")")
     _vf_expect "core dump limit (soft/hard)" "$core" "0/0"
-    _vf_expect "coredump_filter" "$(_vf_coredump_filter "$VF_PID")" "00000010"
+    _vf_expect "coredump_filter" "$(_vf_coredump_filter "$1")" "00000010"
 }
 
 verify_priority() {

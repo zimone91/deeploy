@@ -154,8 +154,13 @@ Restart=on-failure
 RestartSec=30
 TimeoutStartSec=600
 TimeoutStopSec=120
-# No core files: the validator's memory holds its identity key.
+# No core files: the validator's memory holds its identity key. FireBAM's sandbox sets the
+# core limit to 0 and clears the dumpable bit by itself; LimitCORE=0 covers what runs before
+# that, and configure, which runs outside it. Phase 1 points core_pattern at a file and sets
+# fs.suid_dumpable=0 (fd_no_core_dumps). Should a pipe come back there (apport), the kernel
+# hands it the core whatever the limit: CoredumpFilter=elf-headers keeps the memory out.
 LimitCORE=0
+CoredumpFilter=elf-headers
 ${resolv}
 [Install]
 WantedBy=multi-user.target

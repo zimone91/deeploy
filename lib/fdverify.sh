@@ -47,6 +47,13 @@ fd_verify_process() {
     else vf_ok "no error in its log since it was started"; fi
 }
 
+# No core dumps: the process systemd started, read as Agave's is (verify_core in verify.sh).
+fd_verify_core() {
+    local pid; pid=$(_fdv_show MainPID)
+    [[ -n "$pid" && "$pid" != 0 ]] || return 0   # it does not run: fd_verify_process has said so
+    verify_core "$pid"
+}
+
 # The XDP program, and packets lost on the card. Some are lost as it starts, so what
 # counts is how many more there are a few seconds later.
 fd_verify_network() {
@@ -152,6 +159,7 @@ fd_verify_run() {
     SOLANA_BIN="$(deeploy_solana_bin)"
     _VF_WARN=0; _VF_FAIL=0
     fd_verify_process
+    fd_verify_core
     verify_isolation
     fd_verify_network
     fd_verify_sysctl
