@@ -21,11 +21,11 @@ fd_logrotate_file() { printf '%s' "${LOGROTATE_FILE:-/etc/logrotate.d/solana}"; 
 
 # --- FireBAM's own resolv.conf -----------------------------------------------
 # On a host whose /etc/resolv.conf sends it to systemd-resolved's stub, FireBAM gets a
-# copy of its own that waits longer: the host's nameserver lines, and one options line,
-# the host's options and FD_RESOLV_OPTIONS. Its unit binds the copy over
-# /etc/resolv.conf for FireBAM alone, and says why (_fd_resolv_unit_lines); the
-# system's resolver stays as it is.
-# The copy is beside FireBAM's config, in the release's directory, which phase 4 makes
+# file of its own that waits longer: the host's nameserver lines, and one options line,
+# the host's options with FD_RESOLV_OPTIONS in place of their timeout and attempts; no
+# search line. Its unit binds that file over /etc/resolv.conf for FireBAM alone, and
+# says why (_fd_resolv_unit_lines); the system's resolver stays as it is.
+# The file is beside FireBAM's config, in the release's directory, which phase 4 makes
 # root's and 0755 (lib/fdbuild.sh:259): FireBAM's own user cannot change it.
 # Without the stub nothing is written, and the unit is as it was: FireBAM then sends to
 # the nameservers itself, and again after timeout/attempts, 2.5 s by default
@@ -69,7 +69,9 @@ _fd_resolv_unit_lines() {
 # gateway every 0.1 s went unanswered for 0.6-1.1 s at each attach and detach of XDP;
 # of queries to systemd-resolved every 0.5 s, the 4 begun in such a gap took
 # 5.08-5.29 s; FireBAM stopped on a name it could not resolve at 4 of its starts
-# there. Here it reads a copy that waits 15 s, 5 s for each of 3 sends.
+# there. Here it reads a file of its own: this host's nameserver lines, and one
+# options line with its options and timeout:15 attempts:3 (no search line), so a name
+# gets 15 s, 5 s for each of 3 sends.
 # The bind gives each command of the unit a mount namespace of its own, and what
 # ExecStartPre mounts in its own is gone when it exits (systemd.exec(5),
 # PrivateMounts=). FireBAM's configure mounts hugetlbfs
@@ -79,7 +81,7 @@ _fd_resolv_unit_lines() {
 # ExecStartPre mounted was seen neither by ExecStart nor by the host, with a + or
 # without; without the bind both saw it; mounted through nsenter into PID 1's mount
 # namespace, both saw it, with a + or without, and ExecStart still read the bound
-# copy. With the + alone on configure, FireBAM did not start after a reboot: run
+# file. With the + alone on configure, FireBAM did not start after a reboot: run
 # refused 3 times ("Huge pages are not configured"), then systemd's start limit
 # stopped it. So configure runs through nsenter, in the namespace it ran in before
 # the bind, and the + keeps its full privileges should the unit be hardened. Only a
