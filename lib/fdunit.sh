@@ -48,8 +48,13 @@ fd_resolv_text() {
 }
 # What the unit gets on such a host. The nsenter on ExecStartPre comes with it
 # (fd_unit_text), and the comment says why. nsenter is util-linux's: Essential on
-# Ubuntu 24.04, and phase 6 refuses before it writes anything if it cannot be run.
+# Ubuntu 24.04. Phase 6 asks fd_nsenter_gate first, before it writes anything
+# (fd_validatorcfg_run); render, which writes under --out only, does not ask.
 FD_NSENTER="${FD_NSENTER:-/usr/bin/nsenter}"
+fd_nsenter_gate() {
+    _fd_resolv_stub || return 0
+    [[ -x "$FD_NSENTER" ]] || fail "Refusing: this host resolves through systemd-resolved's stub, so FireBAM's unit runs its configure through ${FD_NSENTER}, and that cannot be run here (it comes with util-linux). Nothing was written."
+}
 _fd_resolv_unit_lines() {
     cat <<EOT
 # FireBAM takes its resolver's nameservers and options from /etc/resolv.conf alone
@@ -160,7 +165,6 @@ fd_unit_install() {
     step "solana.service: FireBAM"
     [[ -n "$(fd_mounts)" && -n "$(state_get fd_base "")" ]] || fail "FireBAM's data directories are not recorded (run phase 3 first)"
     if _fd_resolv_stub; then
-        [[ -x "$FD_NSENTER" ]] || fail "Refusing: this host resolves through systemd-resolved's stub, so FireBAM's unit runs its configure through ${FD_NSENTER}, and that cannot be run here (it comes with util-linux). Nothing was written."
         write_file "$(fd_resolv_file)" "$(fd_resolv_text)"$'\n' 0644
         info "the host resolves through systemd-resolved: FireBAM gets $(fd_resolv_file), which waits ${FD_RESOLV_OPTIONS}"
     fi

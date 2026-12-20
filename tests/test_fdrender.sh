@@ -238,6 +238,7 @@ check "  one file more"                   "$(files)" "$(more /opt/firebam/v26.11
 check "  FireBAM's copy"                  "$(sed 1d "$OUT/files$R")" "$(printf '%s\n' 'nameserver 127.0.0.53' 'options edns0 trust-ad timeout:15 attempts:3')"
 check "  the unit binds it, and configure runs through nsenter" "$(grep -cxF "BindReadOnlyPaths=$R:/etc/resolv.conf" "$OUT/files$U")|$(grep -c "^ExecStartPre=+/usr/bin/nsenter --mount=/proc/1/ns/mnt -- $FD_ROOT/v26.11.4/bin/firedancer configure init " "$OUT/files$U")" "1|1"
 check "  a box without it: not here"      "$(cmp_line "NOT HERE  $R")" "1"
+box mlx5_core; stub; check "  no nsenter here: the unit is rendered all the same, naming it (only phase 6 asks)" "$(export FD_NSENTER="$WORK/none"; render --out "$OUT")|$(grep -c 'not rendered: solana.service' "$WORK/said")|$(grep -c "^ExecStartPre=+$WORK/none --mount=/proc/1/ns/mnt -- " "$OUT/files$U")" "0|0|1"
 box mlx5_core; render --out "$OUT" >/dev/null; cp "$OUT/files$U" "$U"; rm -rf "$OUT"; stub; render --out "$OUT" >/dev/null
 check "  the unit of an install before it: it differs, and how" "$(cmp_line "DIFFERS   $U, here $U")|$(grep -cE '^  -ExecStartPre=\+/usr/bin/nsenter --mount=/proc/1/ns/mnt -- .*/firedancer configure init ' "$OUT/compare.txt")|$(grep -cE '^  \+ExecStartPre=[^+].*/firedancer configure init ' "$OUT/compare.txt")|$(cmp_line "  -BindReadOnlyPaths=$R:/etc/resolv.conf")" "1|1|1|1"
 box mlx5_core; stub; mkdir -p "$(dirname "$R")"; printf '%s\n' '# by hand' 'nameserver 127.0.0.53' 'options edns0 trust-ad' >"$R"; render --out "$OUT" >/dev/null

@@ -292,6 +292,7 @@ fd_mem_gate() {
 # --- phase 6 -----------------------------------------------------------------
 fd_validatorcfg_run() {
     require_root
+    fd_nsenter_gate                               # before anything is written or recorded
     fd_cfg_resolve
     fd_cfg_install
     fd_mem_gate

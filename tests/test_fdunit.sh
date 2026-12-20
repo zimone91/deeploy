@@ -136,14 +136,15 @@ for host in 'nameserver 203.0.113.53' '#nameserver 127.0.0.53' 'nameserver 127.0
 done
 check "the copy's place: beside the release's config" "$(unset FD_RESOLV_FILE; fd_resolv_file)|$(unset FD_RESOLV_FILE; state_set firebam_tag v26.11.3; fd_resolv_file)" "/opt/firebam/v26.11.4/resolv.conf|/opt/firebam/v26.11.3/resolv.conf"
 : >"$WORK/nsenter-0644"; chmod 644 "$WORK/nsenter-0644"; printf '#!/bin/sh\n' >"$WORK/nsenter-0755"; chmod 755 "$WORK/nsenter-0755"
-for ns in no-nsenter nsenter-0644; do
-    box; stub; ( FD_NSENTER="$WORK/$ns"; fd_unit_install ) >"$WORK/out" 2>&1
-    check "the stub, and $ns -> refused before anything is written" "$?|$(said "Refusing: this host resolves through systemd-resolved's stub, so FireBAM's unit runs its configure through $WORK/$ns")|$(ls "$FD_RESOLV_FILE" "$SOLANA_SERVICE" "$LOGROTATE_FILE" 2>/dev/null)|$(cat "$CMDS")" "1|1||"
-done
+# Phase 6 asks for nsenter first (tests/test_fdcfg.sh); the unit's install does not ask: render runs it too.
+gate() { ( FD_NSENTER="$WORK/$1"; fd_nsenter_gate ) >"$WORK/out" 2>&1; printf '%s|%s' "$?" "$(said "Refusing: this host resolves through systemd-resolved's stub, so FireBAM's unit runs its configure through $WORK/$1, and that cannot be run here (it comes with util-linux). Nothing was written.")"; }
+for ns in no-nsenter nsenter-0644; do box; stub; check "the stub, and $ns -> nsenter's check refuses" "$(gate "$ns")" "1|1"; done
+box; stub; check "  an nsenter elsewhere that can be run -> it does not" "$(gate nsenter-0755)" "0|0"
+box; check "  not the stub: nsenter is neither needed nor looked for" "$(gate no-nsenter)" "0|0"
 box; stub; ( FD_NSENTER="$WORK/nsenter-0755"; fd_unit_install ) >"$WORK/out" 2>&1
-check "  an nsenter elsewhere that can be run -> the unit names that one" "$?|$(grep -c "^ExecStartPre=+$WORK/nsenter-0755 --mount=/proc/1/ns/mnt -- $BIN configure init " "$SOLANA_SERVICE")" "0|1"
+check "  and the unit names the one that can be run" "$?|$(grep -c "^ExecStartPre=+$WORK/nsenter-0755 --mount=/proc/1/ns/mnt -- $BIN configure init " "$SOLANA_SERVICE")" "0|1"
 box; ( FD_NSENTER="$WORK/no-nsenter"; fd_unit_install ) >"$WORK/out" 2>&1
-check "  not the stub: nsenter is neither needed nor looked for" "$?|$(grep -c nsenter "$SOLANA_SERVICE")" "0|0"
+check "  not the stub: no nsenter in the unit" "$?|$(grep -c nsenter "$SOLANA_SERVICE")" "0|0"
 
 echo ""
 echo "==================================="

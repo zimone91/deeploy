@@ -192,8 +192,28 @@ check "a larger need counts: 377 GiB, 320 pages"    "$(gate 377 320 3532)" "1|0|
 check "no MemTotal -> refused, as not known"        "$(before6 ice; ( PROC_MEMINFO="$WORK/none" fd_mem_gate ) >"$WORK/out" 2>&1; printf '%s|%s' "$?" "$(said 'FAIL.*is not known')")" "1|1"
 
 echo "== phase 6 of a FireBAM box =="
-steps6() { ( for f in fd_cfg_resolve fd_cfg_install fd_mem_gate fd_unit_install fd_guard_install fd_grub; do eval "$f() { echo $f; }"; done; validatorcfg_run ) 2>&1 | tr '\n' ' '; }
-before6 ice; check "the config, its check, the memory, the unit, its guard, then the kernel command line" "$(steps6)" "fd_cfg_resolve fd_cfg_install fd_mem_gate fd_unit_install fd_guard_install fd_grub "
+steps6() { ( for f in fd_nsenter_gate fd_cfg_resolve fd_cfg_install fd_mem_gate fd_unit_install fd_guard_install fd_grub; do eval "$f() { echo $f; }"; done; validatorcfg_run ) 2>&1 | tr '\n' ' '; }
+before6 ice; check "nsenter's check, the config, its check, the memory, the unit, its guard, then the kernel command line" "$(steps6)" "fd_nsenter_gate fd_cfg_resolve fd_cfg_install fd_mem_gate fd_unit_install fd_guard_install fd_grub "
+# Phase 6 as it runs, from the state before it, up to the unit: what comes after the unit is not
+# this check's, and systemd is a stand-in. Every file of the state is compared, before and after.
+SOLANA_SERVICE="$WORK/solana.service" LOGROTATE_FILE="$WORK/logrotate" HOST_RESOLV_CONF="$WORK/host-resolv.conf" FD_RESOLV_FILE="$WORK/fd-resolv.conf"
+printf '#!/bin/sh\n' >"$WORK/nsenter"; chmod 755 "$WORK/nsenter"
+states() { ( cd "$DEEPLOY_STATE_DIR" && find . -type f -exec cksum {} + | sort ); }
+phase6() {                                        # <the host's nameserver line> <nsenter> -> rc|refused|what was written|the state
+    local f written=""
+    before6 ice; state_set disk_layout two-nvme; printf '%s\n' "$1" 'options edns0 trust-ad' >"$HOST_RESOLV_CONF"
+    rm -f "$CONFIG" "$SOLANA_SERVICE" "$LOGROTATE_FILE" "$FD_RESOLV_FILE"; states >"$WORK/states"
+    ( FD_NSENTER=$2
+      run() { :; }; systemctl() { return 1; }; _fd_unit_show() { if [[ "$1" == LoadState ]]; then echo loaded; else fd_mounts; fi; }
+      fd_mem_gate() { :; }; fd_guard_install() { :; }; fd_grub() { :; }
+      FD_OUT="$WORK/mem.txt" validatorcfg_run ) >"$WORK/out" 2>&1
+    printf '%s|%s|' "$?" "$(said "\[FAIL\] Refusing: this host resolves through systemd-resolved's stub")"
+    for f in "$CONFIG" "$SOLANA_SERVICE" "$LOGROTATE_FILE" "$FD_RESOLV_FILE"; do [[ -e "$f" ]] && written+="${f##*/} "; done
+    printf '%s|' "$written"; if states | cmp -s - "$WORK/states"; then echo "as it was"; else echo "recorded"; fi
+}
+check "the stub, and an nsenter that can be run: the config, the unit, its log's rotation, the resolv.conf, and the state" "$(phase6 'nameserver 127.0.0.53' "$WORK/nsenter")" "0|0|config.toml solana.service logrotate fd-resolv.conf |recorded"
+check "  no nsenter: refused first, nothing written and nothing recorded" "$(phase6 'nameserver 127.0.0.53' "$WORK/none")" "1|1||as it was"
+check "  not the stub, and no nsenter: it goes on" "$(phase6 'nameserver 203.0.113.53' "$WORK/none")" "0|0|config.toml solana.service logrotate |recorded"
 
 echo "== phase 5 of a FireBAM box =="
 before6 ice
