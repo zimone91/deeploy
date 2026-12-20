@@ -35,7 +35,7 @@ export FD_ROOT="$B/opt/firebam" FD_UNIT_DIR="$B/etc/systemd/system" FD_SBIN="$B/
 export FD_SYSCTL_FILE="$B/etc/sysctl.d/90-deeploy-firebam.conf" FD_CORE_SYSCTL="$B/etc/sysctl.d/91-deeploy-no-core-dumps.conf" FD_APT_FILE="$B/etc/apt/99deeploy-firebam" FD_IRDMA_CONF="$B/etc/modprobe.d/91-deeploy-no-irdma.conf"
 export XFS_SYSCTL_FILE="$B/etc/sysctl.d/22-agave-xfs.conf" XFS_MODLOAD_FILE="$B/etc/modules-load.d/deeploy-xfs.conf" CHRONY_SOURCES="$B/etc/chrony/sources.d/deeploy.sources" CHRONY_CONF="$B/etc/chrony/chrony.conf"
 export FAIL2BAN_JAIL_DROPIN="$B/etc/fail2ban/jail.d/deeploy-sshd.local" DZ_OVERRIDE_CONF="$B/etc/systemd/system/doublezerod.service.d/override.conf"
-export SOLANA_BIN="$BIN" NONINTERACTIVE=1 DEEPLOY_COLOR=never DEEPLOY_CMD=deeploy.sh
+export SOLANA_BIN="$BIN" NONINTERACTIVE=1 DEEPLOY_COLOR=never DEEPLOY_CMD=deeploy.sh HOST_RESOLV_CONF="$B/etc/resolv.conf"
 
 answer() { mkdir -p "$B/answers"; printf '%s\n' "$2" >"$B/answers/$1"; }
 state() { mkdir -p "$DEEPLOY_STATE_DIR/state.d"; printf '%s' "$2" >"$DEEPLOY_STATE_DIR/state.d/$1"; }
@@ -54,6 +54,7 @@ box() {                                           # <driver>
     printf 'ID=ubuntu\nVERSION_ID="24.04"\n' >"$OS_RELEASE_FILE"
     printf 'GRUB_DEFAULT=0\nGRUB_CMDLINE_LINUX_DEFAULT="quiet token=SECRET"\n' >"$GRUB_FILE"
     printf 'Port 22\n' >"$SSHD_CONFIG"
+    printf 'nameserver 203.0.113.53\noptions edns0 trust-ad\n' >"$HOST_RESOLV_CONF"   # not systemd-resolved's stub: stub() makes it that
     printf '8388608\n' >"$PROC_SYS/net/core/rmem_max"; printf '4096\t131072\t33554432\n' >"$PROC_SYS/net/ipv4/tcp_rmem"; printf '45056\n' >"$PROC_SYS/vm/min_free_kbytes"; printf 'core\n' >"$PROC_SYS/kernel/core_pattern"
     answer uname 'case "$1" in -m) echo x86_64 ;; -r) echo 6.8.0-155-generic ;; *) echo Linux ;; esac'
     answer ip 'case "$*" in *route*) echo "default via 203.0.113.1 dev enp1s0 proto static" ;; *addr*) echo "2: enp1s0    inet 198.18.0.5/24 scope global enp1s0" ;; esac'
@@ -63,6 +64,7 @@ box() {                                           # <driver>
     answer ethtool 'case "$1" in -g) printf "Pre-set maximums:\nRX:\t\t8160\nTX:\t\t8160\nCurrent hardware settings:\nRX:\t\t2048\nTX:\t\t256\n" ;; -k) printf "rx-gro-hw: off\nlarge-receive-offload: off\n" ;; esac'
     conf 'CLIENT="firebam"' 'VOTE_ACCOUNT_PUBKEY="Vote111111111111111111111111111111111111111"' 'BAM_URL="http://example.bam.invalid"' 'BLOCK_ENGINE_URL="https://example.block-engine.invalid"' 'SHRED_RECEIVER_ADDRESS="203.0.113.7:1002"'
 }
+stub() { printf 'nameserver 127.0.0.53\noptions edns0 trust-ad\nsearch .\n' >"$HOST_RESOLV_CONF"; }
 # shellcheck source-path=SCRIPTDIR source=../deeploy.sh
 ISA=$(source "$ROOT/deeploy.sh"; printf '%s' "$FD_ISA_ZEN4")
 
@@ -101,14 +103,14 @@ box mlx5_core; state client firebam; state disk_layout emergency
 check "a layout with no place for the data" "$(render --out "$OUT")|$(said 'FAIL.*the disk layout emergency has no place')|$([[ -e "$OUT" ]] && echo left)" "1|1|"
 
 echo "== the box stays as it is =="
-for d in mlx5_core ice bnxt_en i40e "mlx5_core DoubleZero"; do
-    box "${d% *}"; if [[ "$d" == *DoubleZero ]]; then conf 'DZ_ENABLED=true'; fi; snapshot >"$WORK/before"
+for d in mlx5_core ice bnxt_en i40e "mlx5_core DoubleZero" "i40e systemd-resolved"; do
+    box "${d% *}"; if [[ "$d" == *DoubleZero ]]; then conf 'DZ_ENABLED=true'; fi; if [[ "$d" == *resolved ]]; then stub; fi; snapshot >"$WORK/before"
     check "$d: rc, and no error is printed" "$(render --out "$OUT")|$(grep -E 'FAIL|[Nn]o such file' "$WORK/said")" "0|"
     snapshot >"$WORK/after"
     check "$d: not a byte, a mode or a time of it is another" "$(diff "$WORK/before" "$WORK/after")" ""
     check "$d: nothing was run that changes anything" \
         "$(grep -vxE 'uname -[mr]|ip route show default|ip -4 -o addr show dev enp1s0|ip link show doublezero[01]|findmnt -no TARGET [a-z/]+|solana-keygen pubkey /root/solana/unstaked-identity.json|sshd -T|ethtool -[gik] enp1s0|systemctl cat apport.service|systemd-detect-virt *|journalctl -k -b --no-pager -q|grub-editenv list' "$CALLS")" ""
-    if [[ "$d" != *DoubleZero ]]; then check "$d: the config is the one an install writes" "$(diff "$HERE/golden/firebam-$d.toml" "$OUT/files$FD_ROOT/v26.11.4/config.toml")" ""; fi
+    if [[ "$d" != *DoubleZero ]]; then check "$d: the config is the one an install writes" "$(diff "$HERE/golden/firebam-${d% *}.toml" "$OUT/files$FD_ROOT/v26.11.4/config.toml")" ""; fi
     check "$d: no temporary file is left" "$(find "$OUT" -name '.*' -mindepth 1)" ""
     check "$d: only root reads it"        "$(stat -c %a "$OUT")" "700"
 done
@@ -228,6 +230,22 @@ printf '[Service]\nExecStart=\nExecStart=/opt/fd2/firedancer run --config %s\n' 
 check "the config the service runs with, its last drop-in's" "$(cmp_line "CONFIG    $FD_ROOT/v26.11.4/config.toml, here $B/opt/fd2/c.toml")" "1"
 box mlx5_core; mkdir -p "$FD_ROOT/v26.11.4"; echo 'x = 1' >"$FD_ROOT/v26.11.4/config.toml"; render --out "$OUT" >/dev/null
 check "no service that runs it: the config of that name" "$(cmp_line "CONFIG    $FD_ROOT/v26.11.4/config.toml, here $FD_ROOT/v26.11.4/config.toml")" "1"
+
+echo "== FireBAM's own resolv.conf =="
+R="$FD_ROOT/v26.11.4/resolv.conf"; U="$FD_UNIT_DIR/solana.service"
+box mlx5_core; stub; check "systemd-resolved's stub: rc" "$(render --out "$OUT")" "0"
+check "  one file more"                   "$(files)" "$(more /opt/firebam/v26.11.4/resolv.conf)"
+check "  FireBAM's copy"                  "$(sed 1d "$OUT/files$R")" "$(printf '%s\n' 'nameserver 127.0.0.53' 'options edns0 trust-ad timeout:15 attempts:3')"
+check "  the unit binds it, and configure runs through nsenter" "$(grep -cxF "BindReadOnlyPaths=$R:/etc/resolv.conf" "$OUT/files$U")|$(grep -c "^ExecStartPre=+/usr/bin/nsenter --mount=/proc/1/ns/mnt -- $FD_ROOT/v26.11.4/bin/firedancer configure init " "$OUT/files$U")" "1|1"
+check "  a box without it: not here"      "$(cmp_line "NOT HERE  $R")" "1"
+box mlx5_core; render --out "$OUT" >/dev/null; cp "$OUT/files$U" "$U"; rm -rf "$OUT"; stub; render --out "$OUT" >/dev/null
+check "  the unit of an install before it: it differs, and how" "$(cmp_line "DIFFERS   $U, here $U")|$(grep -cE '^  -ExecStartPre=\+/usr/bin/nsenter --mount=/proc/1/ns/mnt -- .*/firedancer configure init ' "$OUT/compare.txt")|$(grep -cE '^  \+ExecStartPre=[^+].*/firedancer configure init ' "$OUT/compare.txt")|$(cmp_line "  -BindReadOnlyPaths=$R:/etc/resolv.conf")" "1|1|1|1"
+box mlx5_core; stub; mkdir -p "$(dirname "$R")"; printf '%s\n' '# by hand' 'nameserver 127.0.0.53' 'options edns0 trust-ad' >"$R"; render --out "$OUT" >/dev/null
+check "  one of the box's own: it differs, and how" "$(cmp_line "DIFFERS   $R, here $R")|$(cmp_line '  -options edns0 trust-ad timeout:15 attempts:3')|$(cmp_line '  +options edns0 trust-ad')" "1|1|1"
+cp "$OUT/files$R" "$R"; rm -rf "$OUT"; render --out "$OUT" >/dev/null
+check "  the copy it would write: the same" "$(cmp_line "SAME      $R, here $R")" "1"
+box mlx5_core; mkdir -p "$(dirname "$R")"; printf 'nameserver 127.0.0.53\n' >"$R"; render --out "$OUT" >/dev/null
+check "no stub: neither rendered nor compared" "$(grep -c 'resolv' "$OUT/compare.txt")|$(find "$OUT/files" -name resolv.conf | wc -l | tr -d ' ')" "0|0"
 
 echo ""
 echo "==================================="

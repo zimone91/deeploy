@@ -45,6 +45,7 @@ export FD_APT_FILE="$E/apt/99deeploy-firebam" FD_IRDMA_CONF="$E/modprobe.d/91-de
 export FD_ROOT="$WORK/opt/firebam" FD_SBIN="$WORK/usr/local/sbin" SOLANA_BIN="$WORK/bin" SOLANA_LINK="$WORK/root/solana" SWAPFILE="$WORK/swapfile" LEDGER_MOUNT="$WORK/mnt/ledger" ACCOUNTS_MOUNT="$WORK/mnt/accounts" DATA_MOUNT="$WORK/mnt/data"
 export PROC_ROOT="$WORK/proc" PROC_CPUINFO="$WORK/proc/cpuinfo" PROC_MEMINFO="$WORK/proc/meminfo" PROC_MDSTAT="$WORK/proc/mdstat" HUGEPAGES_1G="$WORK/sys/nr_hugepages" FD_CGROUP="$WORK/sys/cgroup"
 export CPU_SYSFS_ROOT="$WORK/sys/cpu" NODE_SYSFS_ROOT="$WORK/sys/node" NET_SYSFS_ROOT="$WORK/sys/net" AUX_SYSFS_ROOT="$WORK/sys/aux" MODULE_SYSFS_ROOT="$WORK/sys/module"
+export HOST_RESOLV_CONF="$E/resolv.conf"
 # shellcheck source-path=SCRIPTDIR source=../deeploy.sh
 source "$ROOT/deeploy.sh"
 
@@ -63,6 +64,7 @@ printf 'MemTotal:       395264000 kB\n' >"$PROC_MEMINFO"
 printf 'ID=ubuntu\nVERSION_ID="24.04"\n' >"$OS_RELEASE_FILE"
 printf '#Port 22\nPermitRootLogin yes\n' >"$SSHD_CONFIG"
 printf 'GRUB_DEFAULT=0\nGRUB_CMDLINE_LINUX_DEFAULT="quiet console=tty0"\n' >"$GRUB_FILE"
+printf 'nameserver 127.0.0.53\noptions edns0 trust-ad\nsearch .\n' >"$HOST_RESOLV_CONF"   # systemd-resolved's stub, as on Ubuntu 24.04
 printf 'sourcedir /etc/chrony/sources.d\n' >"$CHRONY_CONF"; : >"$FSTAB_FILE"
 BOOTED="quiet console=tty0" ISOLATED="" RINGS="1024 1024" GRO=on
 case "$CARD" in ice) MAXIMA="8160 8160" ;; bnxt_en) MAXIMA="2047 2047" ;; *) MAXIMA="8192 8192" ;; esac
@@ -184,6 +186,7 @@ check "4 -> 6: the binary that was built"        "$(sget fd_bin)|$(grep -c "^Exe
 check "5 -> 6: the sync identity, in the config and the guard" "$(grep -c "^    identity_key = \"$(sget sync_identity)\"$" "$FD_ROOT/v26.11.4/config.toml")|$(grep -c "^ExecStart=.*/deeploy-fd-guard.sh $SYNC " "$FD_UNIT_DIR/deeploy-fd-guard.service")" "1|1"
 check "6: the pages its binary asked for, and 5 more"   "$(sget fd_hugepages)|$(grep -c '^GRUB_CMDLINE_LINUX_DEFAULT="quiet console=tty0 isolcpus=domain,managed_irq,1-23,25-47 .* hugepagesz=1G hugepages=156 ' "$GRUB_FILE")" "156|1"
 check "6: the housekeeping CPUs, in the interrupts' unit" "$(grep -c "^ExecStart=.*/deeploy-fd-irqpin.sh enp1s0 $CARD 0,24$" "$FD_UNIT_DIR/deeploy-fd-irqpin.service")" "1"
+check "6: systemd-resolved's stub -> FireBAM's own resolv.conf, bound in its unit, configure through nsenter" "$(tail -n 1 "$FD_ROOT/v26.11.4/resolv.conf")|$(grep -cxF "BindReadOnlyPaths=$FD_ROOT/v26.11.4/resolv.conf:/etc/resolv.conf" "$SOLANA_SERVICE")|$(grep -c "^ExecStartPre=+/usr/bin/nsenter --mount=/proc/1/ns/mnt -- $FD_ROOT/v26.11.4/bin/firedancer configure init " "$SOLANA_SERVICE")" "options edns0 trust-ad timeout:15 attempts:3|1|1"
 case "$CARD" in ice) want="4096 2048|1" ;; bnxt_en) want="8191 2047|0" ;; *) want="<unset>|0" ;; esac
 check "6: the card's rings, and irdma"           "$(sget fd_rings)|$([[ -e "$FD_IRDMA_CONF" ]] && echo 1 || echo 0)" "$want"
 check "the Agave path's own files are not there" "$(find "$WORK" -name 'validator.sh' -o -name '21-agave-validator.conf' -o -name 'performance-tweaks*' | wc -l | tr -d ' ')" "0"

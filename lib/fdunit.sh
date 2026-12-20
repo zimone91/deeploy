@@ -19,6 +19,68 @@ FD_CONFIGURE_STAGES="hugetlbfs sysctl ethtool-channels ethtool-offloads ethtool-
 fd_unit_file()      { printf '%s' "${SOLANA_SERVICE:-$FD_UNIT_DIR/solana.service}"; }
 fd_logrotate_file() { printf '%s' "${LOGROTATE_FILE:-/etc/logrotate.d/solana}"; }
 
+# --- FireBAM's own resolv.conf -----------------------------------------------
+# On a host whose /etc/resolv.conf sends it to systemd-resolved's stub, FireBAM gets a
+# copy of its own that waits longer: the host's nameserver lines, and one options line,
+# the host's options and FD_RESOLV_OPTIONS. Its unit binds the copy over
+# /etc/resolv.conf for FireBAM alone, and says why (_fd_resolv_unit_lines); the
+# system's resolver stays as it is.
+# The copy is beside FireBAM's config, in the release's directory, which phase 4 makes
+# root's and 0755 (lib/fdbuild.sh:259): FireBAM's own user cannot change it.
+# Without the stub nothing is written, and the unit is as it was: FireBAM then sends to
+# the nameservers itself, and again after timeout/attempts, 2.5 s by default
+# (src/waltz/resolv/fd_adns.c:112-122 of FireBAM v26.11.4). The gaps measured were
+# 0.6-1.1 s long (the unit says where), so that second send comes after them. That is
+# the one box measured, not every host.
+FD_RESOLV_OPTIONS="timeout:15 attempts:3"        # 3 sends, 5 s apart
+fd_resolv_file()  { printf '%s' "${FD_RESOLV_FILE:-$(fd_dir)/resolv.conf}"; }
+fd_host_resolv()  { printf '%s' "${HOST_RESOLV_CONF:-/etc/resolv.conf}"; }
+_fd_resolv_stub() { grep -qE '^[[:space:]]*nameserver[[:space:]]+127\.0\.0\.53[[:space:]]*$' "$(fd_host_resolv)" 2>/dev/null; }
+# The host's own timeout and attempts are left out of the options: FireBAM takes the
+# first of each on the line (src/waltz/resolv/fd_resolvconf.c:53-63).
+fd_resolv_text() {
+    local host opts
+    host=$(fd_host_resolv)
+    echo "# FireBAM's own, written by DeePloy from ${host}; solana.service says why"
+    sed -nE 's/^[[:space:]]*(nameserver[[:space:]].*[^[:space:]])[[:space:]]*$/\1/p' "$host"
+    opts=$(sed -nE 's/^[[:space:]]*options[[:space:]]+//p' "$host" | tr -s '[:blank:]' '\n' | grep -vE '^(timeout|attempts):' | grep . | awk '!seen[$0]++' | tr '\n' ' ' || true)
+    echo "options ${opts}${FD_RESOLV_OPTIONS}"
+}
+# What the unit gets on such a host. The nsenter on ExecStartPre comes with it
+# (fd_unit_text), and the comment says why. nsenter is util-linux's: Essential on
+# Ubuntu 24.04, and phase 6 refuses before it writes anything if it cannot be run.
+FD_NSENTER="${FD_NSENTER:-/usr/bin/nsenter}"
+_fd_resolv_unit_lines() {
+    cat <<EOT
+# FireBAM reads /etc/resolv.conf and no other file for the names it resolves
+# (src/waltz/resolv/fd_netdb_open_fds.c:18, FireBAM v26.11.4). A name gets
+# timeout/attempts from it, 5 s in 2 sends by default
+# (src/waltz/resolv/fd_adns.c:112-122), and one that fails ends the tile, though
+# its own deadline is 90 s (src/disco/topo/fd_dns_resolve.c:14,161).
+# Measured 2026-12-20 on an EPYC 9354P with an X710 (i40e), FireBAM v26.11.4, on a
+# host that resolves through systemd-resolved's stub as this one does: pings to the
+# gateway every 0.1 s went unanswered for 0.6-1.1 s at each attach and detach of XDP;
+# of queries to systemd-resolved every 0.5 s, the 4 begun in such a gap took
+# 5.08-5.29 s; FireBAM stopped on a name it could not resolve at 4 of its starts
+# there. Here it reads a copy that waits 15 s, 5 s for each of 3 sends.
+# The bind gives each command of the unit a mount namespace of its own, and what
+# ExecStartPre mounts in its own is gone when it exits (systemd.exec(5),
+# PrivateMounts=). FireBAM's configure mounts hugetlbfs
+# (src/app/shared/commands/configure/hugetlbfs.c:174), and run refuses to start
+# without it (src/app/shared/commands/run/run.c:1024).
+# Measured 2026-12-20 on that box, systemd 255.4, with this bind: a tmpfs that
+# ExecStartPre mounted was seen neither by ExecStart nor by the host, with a + or
+# without; without the bind both saw it; mounted through nsenter into PID 1's mount
+# namespace, both saw it, with a + or without, and ExecStart still read the bound
+# copy. With the + alone on configure, FireBAM did not start after a reboot: run
+# refused 3 times ("Huge pages are not configured"), then systemd's start limit
+# stopped it. So configure runs through nsenter, in the namespace it ran in before
+# the bind, and the + keeps its full privileges should the unit be hardened. Only a
+# reboot shows a failure here: until then the mounts of an earlier start are there.
+BindReadOnlyPaths=$(fd_resolv_file):/etc/resolv.conf
+EOT
+}
+
 # The mounts FireBAM's data is on.
 fd_mounts() {
     case "$(state_get disk_layout "")" in
@@ -32,8 +94,12 @@ fd_mounts() {
 # snapshot for minutes, so a failed one is not repeated at once, and after three in
 # an hour a person has to look.
 fd_unit_text() {
-    local FIREDANCER config
+    local FIREDANCER config pre="" resolv=""
     FIREDANCER=$(fd_bin); config=$(fd_config)
+    if _fd_resolv_stub; then
+        pre="+${FD_NSENTER} --mount=/proc/1/ns/mnt -- "
+        resolv="$(_fd_resolv_unit_lines)"$'\n'
+    fi
     cat <<EOT
 [Unit]
 Description=FireBAM $(fd_tag), Solana mainnet validator (DeePloy)
@@ -46,7 +112,7 @@ StartLimitBurst=3
 [Service]
 Type=simple
 WorkingDirectory=/
-ExecStartPre=${FIREDANCER} configure init ${FD_CONFIGURE_STAGES} --config ${config}
+ExecStartPre=${pre}${FIREDANCER} configure init ${FD_CONFIGURE_STAGES} --config ${config}
 ExecStart=${FIREDANCER} run --config ${config}
 Restart=on-failure
 RestartSec=30
@@ -54,7 +120,7 @@ TimeoutStartSec=600
 TimeoutStopSec=120
 # No core files: the validator's memory holds its identity key.
 LimitCORE=0
-
+${resolv}
 [Install]
 WantedBy=multi-user.target
 EOT
@@ -91,6 +157,11 @@ fd_unit_install() {
     local unit; unit=$(fd_unit_file)
     step "solana.service: FireBAM"
     [[ -n "$(fd_mounts)" && -n "$(state_get fd_base "")" ]] || fail "FireBAM's data directories are not recorded (run phase 3 first)"
+    if _fd_resolv_stub; then
+        [[ -x "$FD_NSENTER" ]] || fail "Refusing: this host resolves through systemd-resolved's stub, so FireBAM's unit runs its configure through ${FD_NSENTER}, and that cannot be run here (it comes with util-linux). Nothing was written."
+        write_file "$(fd_resolv_file)" "$(fd_resolv_text)"$'\n' 0644
+        info "the host resolves through systemd-resolved: FireBAM gets $(fd_resolv_file), which waits ${FD_RESOLV_OPTIONS}"
+    fi
     write_file "$unit" "$(fd_unit_text)"$'\n' 0644
     write_file "$(fd_logrotate_file)" "$(fd_logrotate_text)"$'\n' 0644
     run systemctl daemon-reload
