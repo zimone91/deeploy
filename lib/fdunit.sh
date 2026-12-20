@@ -22,17 +22,18 @@ fd_logrotate_file() { printf '%s' "${LOGROTATE_FILE:-/etc/logrotate.d/solana}"; 
 # --- FireBAM's own resolv.conf -----------------------------------------------
 # Where /etc/resolv.conf has the standalone line `nameserver 127.0.0.53`
 # (systemd-resolved's stub; _fd_resolv_stub), FireBAM gets a file of its own that waits
-# longer: the host's nameserver lines, and one options line, the host's options with
-# FD_RESOLV_OPTIONS in place of their timeout and attempts; no search line. Its unit
-# binds that file over /etc/resolv.conf for FireBAM alone, and says why
-# (_fd_resolv_unit_lines); the system's resolver stays as it is.
+# longer than FireBAM's default of 5 s: the host's nameserver lines, and one options
+# line, the host's options with FD_RESOLV_OPTIONS in place of their timeout and
+# attempts; no search line. Its unit binds that file over /etc/resolv.conf for FireBAM
+# alone, and says why (_fd_resolv_unit_lines); the system's resolver stays as it is.
 # The file is beside FireBAM's config, in the release's directory, which phase 4 makes
 # root's and 0755 (lib/fdbuild.sh:259): FireBAM's own user cannot change it.
-# Without that line nothing is written, and the unit is as it was: FireBAM then sends to
-# the nameservers itself, and again after timeout/attempts, 2.5 s by default
-# (src/waltz/resolv/fd_adns.c:112-122 of FireBAM v26.11.4). The gaps measured were
-# 0.6-1.1 s long (the unit says where), so that second send comes after them. That is
-# the one box measured, not every host.
+# Without that line phase 6 writes FireBAM no file of its own, and writes the unit
+# without the bind and without nsenter; a file an earlier run wrote stays where it is,
+# and nothing binds it. FireBAM then sends to the nameservers itself, and again after
+# timeout/attempts, 2.5 s by default (src/waltz/resolv/fd_adns.c:112-122 of FireBAM
+# v26.11.4). The gaps measured were 0.6-1.1 s long (the unit says where), so that
+# second send comes after them. That is the one box measured, not every host.
 FD_RESOLV_OPTIONS="timeout:15 attempts:3"        # 3 attempts, 5 s apart
 fd_resolv_file()  { printf '%s' "${FD_RESOLV_FILE:-$(fd_dir)/resolv.conf}"; }
 fd_host_resolv()  { printf '%s' "${HOST_RESOLV_CONF:-/etc/resolv.conf}"; }
@@ -73,8 +74,8 @@ _fd_resolv_unit_lines() {
 # FireBAM takes its resolver's nameservers and options from /etc/resolv.conf alone
 # (src/waltz/resolv/fd_netdb_open_fds.c:18, FireBAM v26.11.4): a name gets
 # timeout/attempts from there, 5 s over 2 attempts by default
-# (src/waltz/resolv/fd_adns.c:112-122), and one that fails ends the tile, though
-# its own deadline is 90 s (src/disco/topo/fd_dns_resolve.c:14,161). It reads
+# (src/waltz/resolv/fd_adns.c:112-122), and a failed peer lookup can end the tile
+# before its 90 s deadline (src/disco/topo/fd_dns_resolve.c:14,161). It reads
 # /etc/hosts too, for local names (fd_netdb_open_fds.c:24, fd_adns.c:197-205),
 # and the bind below leaves that file as it is.
 # Measured 2026-12-20 on an EPYC 9354P with an X710 (i40e), FireBAM v26.11.4, on a
