@@ -120,6 +120,19 @@ check "  the first line is read, the digest does not cover it" \
 check "  and the digest is that of the bootstrap"     "$(grep -c -x "$(printf 'boot script\n' | sha256sum | cut -d' ' -f1)" "$D/RELEASE_NOTES.md")" "1"
 check "  no check of a second download"               "$(grep -c 'deeploy/v9.9.9-rcX | tail -n +2' "$D/RELEASE_NOTES.md")|$(para | grep -c 'the one-liner and the file you read are the same file')" "0|0"
 
+# The bootstrap's own header shows the same check, with the version it pins.
+# shellcheck disable=SC2016  # the literal ${DEEPLOY_VERSION:-...} IS what is matched in lib/common.sh
+V=$(sed -n 's/^DEEPLOY_VERSION="\${DEEPLOY_VERSION:-\([^}]*\)}"$/\1/p' "$ROOT/lib/common.sh")
+check "the bootstrap's own header: save, read the first line, compare the rest, run the saved copy" \
+      "$(grep -n -x -F -e "#   curl -sSfL https://zim.one/deeploy/v$V -o get-deeploy.sh" \
+            -e "#   head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v$V'" \
+            -e '#   tail -n +2 get-deeploy.sh | sha256sum   # must print the digest in the release notes' \
+            -e '#   sh get-deeploy.sh' "$ROOT/get-deeploy.sh" | cut -d: -f1 | tr '\n' ' ' | awk '{ print NF, ($2 == $1 + 1 && $3 == $2 + 1 && $4 == $3 + 1) ? "in a row" : "apart" }')" "4 in a row"
+check "  the first line is read, the digest does not cover it, the saved copy is run" \
+      "$(sed -n 's/^# \{0,1\}//p' "$ROOT/get-deeploy.sh" | tr '\n' ' ' | grep -cF 'The first line is the one the endpoint prepends to pin the version, and the digest does not cover it: read it. The one-liners above fetch the script again, so the bytes you checked are the ones in the saved copy, and sh get-deeploy.sh runs those.')" "1"
+check "  and no check of a second download in it"     "$(grep -c 'deeploy/v[^ ]* | tail -n +2' "$ROOT/get-deeploy.sh")" "0"
+check "  control: the version read is the one the bootstrap pins" "$(grep -c "^TAG=\"\${DEEPLOY_INSTALL_TAG:-v$V}\"\$" "$ROOT/get-deeploy.sh")" "1"
+
 echo "== neither refusal is swallowed =="
 # exit 1 (anchor gone) and exit 2 (could not measure) are different answers, and
 # CONTRIBUTING keeps them apart — but for a release they mean the same thing:

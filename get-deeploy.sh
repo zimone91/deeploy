@@ -15,12 +15,18 @@
 # the same channel, so they catch a corrupted or tampered download — not a
 # compromise of the repository itself. This bootstrap travels a different one:
 # it is served from zim.one, and its own SHA256 is published in the GitHub
-# release notes, so that one you can cross-check against a second source:
+# release notes, so that one you can cross-check against a second source.
+# Save it, check it, and run the copy you checked:
 #
-#   curl -sSfL https://zim.one/deeploy/v0.2.0-rc2 | tail -n +2 | sha256sum
+#   curl -sSfL https://zim.one/deeploy/v0.2.0-rc2 -o get-deeploy.sh
+#   head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v0.2.0-rc2'
+#   tail -n +2 get-deeploy.sh | sha256sum   # must print the digest in the release notes
+#   sh get-deeploy.sh
 #
-# tail -n +2 drops the one line the endpoint prepends to pin the version;
-# without it the digest will not match, and the mismatch would mean nothing.
+# The first line is the one the endpoint prepends to pin the version, and the
+# digest does not cover it: read it. The one-liners above fetch the script
+# again, so the bytes you checked are the ones in the saved copy, and
+# sh get-deeploy.sh runs those.
 # Verification failure aborts; there is no continue-without-verifying path.
 #
 # https://github.com/zimone91/deeploy
