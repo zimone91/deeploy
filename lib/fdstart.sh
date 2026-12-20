@@ -274,8 +274,8 @@ _fd_in_use() {
 # command of another build, or with another config, does not find the running one's
 # memory.
 fd_print_swap_steps() {                           # [<the staked keypair's path>; none: it never is on this box]
-    local bin config cli key=${1:-} vh=/root/vote_history-staked.bin
-    _fd_in_use; bin=$_FD_USED_BIN config=$_FD_USED_CONFIG; cli=$(deeploy_solana_bin)
+    local bin config cli key=${1:-} vh=/root/vote_history-staked.bin base
+    _fd_in_use; bin=$_FD_USED_BIN config=$_FD_USED_CONFIG; cli=$(deeploy_solana_bin); base=$(state_get fd_base /mnt/ledger/firedancer)
     info "     a) The OLD validator first: it stops voting as staked, by an identity without stake."
     info "          runs Agave:       agave-validator --ledger <old-ledger> set-identity <old-unstaked-keypair.json>"
     info "          runs Firedancer:  <its firedancer> set-identity <old-unstaked-keypair.json> --config <its config>"
@@ -302,9 +302,13 @@ fd_print_swap_steps() {                           # [<the staked keypair's path>
     info "     Any restart of FireBAM (a crash, a reboot) brings this box back on the sync identity, and it"
     info "     does not vote until you repeat step c. deeploy-fd-guard.service sees to it that such a start"
     info "     succeeds: Firedancer refuses to start while the sync identity's vote history is set aside, as it"
-    info "     is after a key move, and the guard puts it back. For step c after a crash, the newest vote"
-    info "     history is this box's own vote_history-<staked-pubkey>.bin, unless another node has voted since:"
-    info "     pass a copy of the newest one, always."
+    info "     is after a key move, and the guard puts it back. Before you repeat step c, read what it did:"
+    info "          journalctl -u deeploy-fd-guard.service"
+    info "     If FireBAM stopped in the middle of a set-identity, the guard may have moved the staked key's"
+    info "     vote_history-<staked-pubkey>.bin.swp to ${base}-vh-archive-<UTC>. Its line names the slots,"
+    info "     and that file can be newer than this box's .bin. Pass a copy of the staked key's record with the"
+    info "     highest slot: this box's vote_history-<staked-pubkey>.bin or its .bin.bak, the .bin.swp in the"
+    info "     archive, or another node's, if that node has voted since."
 }
 
 fd_print_key_move() {                             # phase 5, and the summary
