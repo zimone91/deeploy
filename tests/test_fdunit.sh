@@ -141,14 +141,14 @@ done
 check "the copy's place: beside the release's config" "$(unset FD_RESOLV_FILE; fd_resolv_file)|$(unset FD_RESOLV_FILE; state_set firebam_tag v26.11.3; fd_resolv_file)" "/opt/firebam/v26.11.4/resolv.conf|/opt/firebam/v26.11.3/resolv.conf"
 : >"$WORK/nsenter-0644"; chmod 644 "$WORK/nsenter-0644"; printf '#!/bin/sh\n' >"$WORK/nsenter-0755"; chmod 755 "$WORK/nsenter-0755"; mkdir -m 755 "$WORK/nsenter-dir"
 # Phase 6 asks for nsenter first (tests/test_fdcfg.sh); the unit's install does not ask: render runs it too.
-# The way back goes by phase 6's mark: --resume on a first pass, where --only 6 would
-# run it alone and say the install is complete; --only 6 in a re-run, where --resume
-# would skip it.
-back_first="run $DEEPLOY_CMD install --resume."
-back_rerun="run $DEEPLOY_CMD install --only 6 again (--resume would skip phase 6)."
+# The way back goes by phase 6's mark: on a first pass the Resume line the exit handler
+# prints below, with the run's own options; in a re-run, where that line would skip
+# phase 6, --only 6. The whole screen, through the exit handler: tests/test_fdcfg.sh.
+back_first="run the install again with the same options and --resume, as the line below says."
+back_rerun="run phase 6 alone with the same options: $DEEPLOY_CMD install --only 6. The Resume line below would skip phase 6."
 gate() { ( FD_NSENTER="$WORK/$1"; fd_nsenter_gate ) >"$WORK/out" 2>&1; printf '%s|%s' "$?" "$(grep -cF "[FAIL] Refusing: $HOST_RESOLV_CONF has the standalone line 'nameserver 127.0.0.53' (systemd-resolved's stub), so FireBAM's unit runs its configure through $WORK/$1, and that is not a file that can be run here (/usr/bin/nsenter comes with util-linux). No file of phase 6 was changed. Once nsenter is there, ${2:-$back_first}" "$WORK/out")"; }
-for ns in no-nsenter nsenter-0644 nsenter-dir; do box; stub; check "the stub, and $ns -> nsenter's check refuses; on a first pass it names --resume" "$(gate "$ns")|$(said '--only 6')" "1|1|0"; done
-box; stub; mark_phase_done 6; check "  phase 6 done before, a re-run: it names --only 6, as --resume would skip it" "$(gate no-nsenter "$back_rerun")|$(said 'install --resume\.')" "1|1|0"
+for ns in no-nsenter nsenter-0644 nsenter-dir; do box; stub; check "the stub, and $ns -> nsenter's check refuses; on a first pass it points to the Resume line" "$(gate "$ns")|$(said '--only 6')|$(grep -c "$DEEPLOY_CMD install" "$WORK/out")" "1|1|0|0"; done
+box; stub; mark_phase_done 6; check "  phase 6 done before, a re-run: it names --only 6, as the Resume line would skip it" "$(gate no-nsenter "$back_rerun")|$(said 'install --resume')|$(said again)" "1|1|0|0"
 box; stub; check "  an nsenter elsewhere that can be run -> it does not" "$(gate nsenter-0755)" "0|0"
 box; check "  not the stub: nsenter is neither needed nor looked for" "$(gate no-nsenter)" "0|0"
 box; stub; ( FD_NSENTER="$WORK/nsenter-0755"; fd_unit_install ) >"$WORK/out" 2>&1

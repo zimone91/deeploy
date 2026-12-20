@@ -214,6 +214,24 @@ phase6() {                                        # <the host's nameserver line>
 check "the stub, and an nsenter that can be run: the config, the unit, its log's rotation, the resolv.conf, and the state" "$(phase6 'nameserver 127.0.0.53' "$WORK/nsenter")" "0|0|config.toml solana.service logrotate fd-resolv.conf |recorded"
 check "  no nsenter: refused first, nothing written and nothing recorded" "$(phase6 'nameserver 127.0.0.53' "$WORK/none")" "1|1||as it was"
 check "  not the stub, and no nsenter: it goes on" "$(phase6 'nameserver 203.0.113.53' "$WORK/none")" "0|0|config.toml solana.service logrotate |recorded"
+# The refusal as the operator reads it: install through the dispatcher and DeePloy's exit
+# handler, phase 6 on a stub host without nsenter; all of stderr.
+refusal6() {                                      # <phases marked done> <install's arguments>... -> its status; stderr in $WORK/err
+    local p
+    before6 ice; state_set disk_layout two-nvme; printf '%s\n' 'nameserver 127.0.0.53' 'options edns0 trust-ad' >"$HOST_RESOLV_CONF"
+    for p in $1; do mark_phase_done "$p"; done; shift
+    ( FD_NSENTER="$WORK/none"; set -Eeuo pipefail; deeploy_init_traps; parse_args install "$@"; install_run ) >/dev/null 2>"$WORK/err"
+    echo "$?"
+}
+NONS="  [FAIL] Refusing: $HOST_RESOLV_CONF has the standalone line 'nameserver 127.0.0.53' (systemd-resolved's stub), so FireBAM's unit runs its configure through $WORK/none, and that is not a file that can be run here (/usr/bin/nsenter comes with util-linux). No file of phase 6 was changed."
+cmds()  { grep -o "$DEEPLOY_CMD install[^.]*" "$@" | tr '\n' ';'; }     # the commands on the screen, as they would be copied
+below() { [[ $(grep -n -F 'Refusing:' "$WORK/err" | cut -d: -f1) -lt $(grep -n -F 'Resume:' "$WORK/err" | cut -d: -f1) ]] && echo below; }
+check "a first pass through phase 6: the refusal points to the Resume line below it, the one command on the screen" \
+    "$(refusal6 "0 1 2 3 4 5")|$(grep -cxF "$NONS Once nsenter is there, run the install again with the same options and --resume, as the line below says." "$WORK/err")|$(grep -cxF "  Resume:   $DEEPLOY_CMD install --resume" "$WORK/err")|$(below)|$(cmds "$WORK/err")" \
+    "1|1|1|below|$DEEPLOY_CMD install --resume;"
+check "  a re-run, phase 6 marked done: the refusal's line has one command, --only 6, and says the Resume line below would skip it" \
+    "$(refusal6 "0 1 2 3 4 5 6 7 8" --only 6)|$(grep -cxF "$NONS Once nsenter is there, run phase 6 alone with the same options: $DEEPLOY_CMD install --only 6. The Resume line below would skip phase 6." "$WORK/err")|$(grep -F 'Refusing:' "$WORK/err" | cmds)|$(below)|$(grep -c again "$WORK/err")" \
+    "1|1|$DEEPLOY_CMD install --only 6;|below|0"
 
 echo "== phase 5 of a FireBAM box =="
 before6 ice

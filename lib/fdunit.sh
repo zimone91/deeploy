@@ -51,19 +51,22 @@ fd_resolv_text() {
 # (fd_unit_text), and the comment says why. nsenter is util-linux's: Essential on
 # Ubuntu 24.04. Phase 6 asks fd_nsenter_gate first, before it records a choice or
 # writes a file of its own (fd_validatorcfg_run); the run has recorded its version and
-# the current phase by then. The way back it names goes by phase 6's mark. On a first
-# pass --resume runs phase 6, where --only 6 would run it alone and then say the
-# install is complete (deeploy.sh:283). In a re-run phase 6 stays marked done after a
-# refusal, and --resume would skip it (deeploy.sh:268): --only 6 runs it again.
+# the current phase by then. Below the refusal DeePloy's exit handler prints its Resume
+# line, install --resume with no options (_deeploy_on_exit), and the way back goes by
+# phase 6's mark. On a first pass --resume runs phase 6, so the refusal points to that
+# line; --only 6 would run phase 6 alone and then say the install is complete
+# (deeploy.sh:283). In a re-run phase 6 stays marked done after a refusal and --resume
+# would skip it (deeploy.sh:268), so the refusal names --only 6 and says so. Either way
+# with the run's own options (--config, --dry-run), and no word after the command.
 # render does not ask: it makes its --out <dir>, and any parents of it that are
 # missing, and writes only under it.
 FD_NSENTER="${FD_NSENTER:-/usr/bin/nsenter}"
 fd_nsenter_gate() {
     _fd_resolv_stub || return 0
     [[ -f "$FD_NSENTER" && -x "$FD_NSENTER" ]] && return 0
-    local back="install --resume"
-    is_phase_done 6 && back="install --only 6 again (--resume would skip phase 6)"
-    fail "Refusing: $(fd_host_resolv) has the standalone line 'nameserver 127.0.0.53' (systemd-resolved's stub), so FireBAM's unit runs its configure through ${FD_NSENTER}, and that is not a file that can be run here (/usr/bin/nsenter comes with util-linux). No file of phase 6 was changed. Once nsenter is there, run ${DEEPLOY_CMD} ${back}."
+    local back="run the install again with the same options and --resume, as the line below says."
+    is_phase_done 6 && back="run phase 6 alone with the same options: ${DEEPLOY_CMD} install --only 6. The Resume line below would skip phase 6."
+    fail "Refusing: $(fd_host_resolv) has the standalone line 'nameserver 127.0.0.53' (systemd-resolved's stub), so FireBAM's unit runs its configure through ${FD_NSENTER}, and that is not a file that can be run here (/usr/bin/nsenter comes with util-linux). No file of phase 6 was changed. Once nsenter is there, ${back}"
 }
 _fd_resolv_unit_lines() {
     cat <<EOT
