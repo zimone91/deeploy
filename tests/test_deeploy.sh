@@ -59,6 +59,7 @@ check "R10-6: --dz-signature sets DZ_SIGNATURE" "$( DZ_SIGNATURE=""; parse_args 
 ( parse_args dz-connect --dz-signature ) >/dev/null 2>&1
 check "R10-6: --dz-signature without a value -> fail" "$?" "1"
 check "R10-6: usage lists --dz-signature" "$(usage | grep -c -- '--dz-signature <sig>')" "1"
+check "usage: render makes <dir> and its missing parents, and writes only under it" "$(usage | grep -cF -- 'and compare; it makes <dir> and any missing parents, and writes only under it')|$(usage | grep -c 'changes nothing else')" "1|0"
 
 echo "== N11: run lock — a second mutating run fails fast; read-only/dry-run bypass =="
 # flock mocked (absent on macOS; have() resolves functions): $WORK/lockheld

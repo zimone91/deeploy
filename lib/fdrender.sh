@@ -2,8 +2,9 @@
 # ============================================================================
 # DeePloy — lib/fdrender.sh   (CLIENT=firebam: deeploy.sh render --out <dir>)
 # What DeePloy would put on this box, in a directory of its own, beside what is on it
-# now. For a box that runs FireBAM already, one set up by hand say. Nothing outside
-# that directory is written, and nothing is started, stopped or set.
+# now. For a box that runs FireBAM already, one set up by hand say. It makes that
+# directory, and any of its parents that are missing, and writes only under it;
+# nothing is started, stopped or set.
 #
 # It is a dry run of the phases' own functions, so it cannot come to differ from them.
 # Two of the functions they all use have a stand-in here: a file that would be written

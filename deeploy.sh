@@ -347,7 +347,7 @@ Commands:
   upgrade        Rebuild to a new jito-solana tag (keeps previous for rollback)
   verify         Run the post-install verification block
   export|import  Write/read deeploy.conf (paths/pubkeys only)
-  render         (CLIENT=firebam) Write what install would put on this box into --out <dir>, and compare; changes nothing else
+  render         (CLIENT=firebam) Write what install would put on this box into --out <dir>, and compare; it makes <dir> and any missing parents, and writes only under it
   dz-connect     DoubleZero connect: passport + ibrl + multicast (run AFTER the manual staked-key swap)
 
 Flags:

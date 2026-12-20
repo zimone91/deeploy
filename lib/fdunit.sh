@@ -54,7 +54,8 @@ fd_resolv_text() {
 # pass --resume runs phase 6, where --only 6 would run it alone and then say the
 # install is complete (deeploy.sh:283). In a re-run phase 6 stays marked done after a
 # refusal, and --resume would skip it (deeploy.sh:268): --only 6 runs it again.
-# render, which writes under --out only, does not ask.
+# render does not ask: it makes its --out <dir>, and any parents of it that are
+# missing, and writes only under it.
 FD_NSENTER="${FD_NSENTER:-/usr/bin/nsenter}"
 fd_nsenter_gate() {
     _fd_resolv_stub || return 0

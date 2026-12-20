@@ -155,6 +155,8 @@ check "  its group is in the config"      "$(grep -c '"233.84.178.1:7733"' "$OUT
 check "  its rules are in the firewall"   "$(grep -c 'doublezero0' "$OUT/ufw.txt")" "4"
 box mlx5_core; ( cd "$WORK" && rm -rf rel ); render --out rel/ated >/dev/null
 check "--out from here"                   "$(find "$WORK/rel/ated" -mindepth 1 -maxdepth 1 | sed 's|.*/||' | sort | tr '\n' ' ')" "commands.txt compare.txt files log.txt preflight.txt ufw.txt "
+check "  it made rel, the parent that was missing, and put nothing else in it" "$(find "$WORK/rel" -mindepth 1 -maxdepth 1 | sed 's|.*/||' | tr '\n' ' ')" "ated "
+check "  and its comments say so; none says that nothing outside --out is written" "$(grep -cxF -e '# now. For a box that runs FireBAM already, one set up by hand say. It makes that' -e '# directory, and any of its parents that are missing, and writes only under it;' "$ROOT/lib/fdrender.sh")|$(grep -cxF -e '# render does not ask: it makes its --out <dir>, and any parents of it that are' -e '# missing, and writes only under it.' "$ROOT/lib/fdunit.sh")|$(cat "$ROOT/lib/fdrender.sh" "$ROOT/lib/fdunit.sh" | grep -c -e 'Nothing outside' -e 'writes under --out only')" "2|2|0"
 
 echo "== what DeePloy recorded comes first =="
 box mlx5_core; state client firebam; state disk_layout raid-volume; state fd_nic enp9s9; state nic_driver i40e; state vote_account_pubkey Vote222222222222222222222222222222222222222
