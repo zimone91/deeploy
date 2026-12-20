@@ -450,6 +450,8 @@ live;   armed; POST_REBOOT=1 install_run >/dev/null 2>&1; POST_REBOOT=0
 check "(d) the unit itself, after the reboot -> switched off, as before"              "$(off)" "1|1|cleared"
 before; armed; mark_phase_done 8; ONLY_PHASE=6 install_run >/dev/null 2>&1; ONLY_PHASE=""
 check "a finished box, the unit's file still there: --only 6 -> switched off"         "$(off)" "0|1|cleared"
+before; armed; state_clear reboot_pending; mark_phase_done 8; ONLY_PHASE=6 install_run >/dev/null 2>&1; ONLY_PHASE=""
+check "  the unit's file there, the mark of its reboot gone -> switched off all the same" "$(off)" "0|1|cleared"
 reset_state; : >"$RAN"; : >"$CALLS"; install_run >/dev/null 2>&1
 check "  no reboot was needed, so there is no unit -> nothing to switch off"          "$(off)" "1|0|cleared"
 live
