@@ -65,10 +65,11 @@ short=$(git rev-parse --short "$HW_ANCHOR")
 stat=$(git diff --shortstat "$HW_ANCHOR" "$ref" -- deeploy.sh lib/)
 [[ -n "$stat" ]] || stat="no changes"
 
-# The line says "no earlier than", not "the last commit run on hardware": a
-# later tree can run on the box before anyone edits the anchor, and this line
-# goes onto every release page. Worded so, it stays true, and the figure can
-# only overstate. It counts changes since the anchor; what did not run on
-# metal even at the anchor is listed above, not counted here.
-printf 'Changes in the deployment path since %s ("%s", %s): %s. The last commit run on hardware is no earlier than %s, so these figures can only overstate what has not run on hardware.\n' \
-    "$short" "$subject" "$date" "$(printf '%s' "$stat" | sed 's/^ *//')" "$short"
+# The figure is the net change of two trees, the anchor's and this one, in
+# deeploy.sh and lib/. Some of what it counts has run on hardware since the
+# anchor (a later tree can run on a box before anyone edits the anchor, and
+# this line goes onto every release page); code that did not run at the anchor
+# and has not changed since is not in it, and the release text names that.
+# So the line says what the figure is, and does not say which way it errs.
+printf 'Net changes in deeploy.sh and lib/ since %s ("%s", %s), the last full install of jito-solana on hardware: %s. Some of them have run on hardware since. Code that did not run in that install and has not changed since is not counted; the release text names it.\n' \
+    "$short" "$subject" "$date" "$(printf '%s' "$stat" | sed 's/^ *//')"

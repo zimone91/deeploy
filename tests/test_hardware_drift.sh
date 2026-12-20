@@ -46,6 +46,14 @@ SUBJ=$(cd "$ROOT" && git log -1 --format=%s "$ANCHOR")
 DATE=$(cd "$ROOT" && git log -1 --format=%ad --date=short "$ANCHOR")
 check "it names the anchor's subject"      "$(grep -cF "$SUBJ" <<<"$OUT")" "1"
 check "it names the anchor's date"         "$(grep -cF "$DATE" <<<"$OUT")" "1"
+# What the figure is, and no word on which way it errs: some of it has run on hardware since,
+# and code that did not run at the anchor and is unchanged is not in it at all.
+SHORT=$(cd "$ROOT" && git rev-parse --short "$ANCHOR")
+check "it says what the figure is: the net change in deeploy.sh and lib/ since the last full jito-solana install" \
+      "$(grep -cF "Net changes in deeploy.sh and lib/ since $SHORT (\"$SUBJ\", $DATE), the last full install of jito-solana on hardware: $WANT." <<<"$OUT")" "1"
+check "  that some of it has run on hardware since, and where the code that never ran is named" \
+      "$(grep -cF 'Some of them have run on hardware since. Code that did not run in that install and has not changed since is not counted; the release text names it.' <<<"$OUT")" "1"
+check "  and not that it can only overstate"  "$(grep -c 'overstate' <<<"$OUT")" "0"
 
 echo "== a ref can be asked for explicitly =="
 # The anchor's own commit, so the answer is known: no drift. A commit older than
