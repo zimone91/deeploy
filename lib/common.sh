@@ -33,6 +33,11 @@ DEEPLOY_VERSION="${DEEPLOY_VERSION:-0.2.0-rc1}"
 # absolute path); prefer that, else fall back to the relative invocation. Used in
 # all operator-facing "run: <cmd> dz-connect/export/…" text.
 DEEPLOY_CMD="${DEEPLOY_CMD:-${DEEPLOY_SELF:-./deeploy.sh}}"
+# A path in a command line the operator copies, quoted so that a shell takes it whole: a space
+# in it would split the command (printf %q). deeploy_cmd is DeePloy's own. Every command that is
+# printed goes through these two.
+deeploy_q()   { printf '%q' "$1"; }
+deeploy_cmd() { deeploy_q "${DEEPLOY_CMD:-${DEEPLOY_SELF:-./deeploy.sh}}"; }
 
 : "${DRY_RUN:=0}"          # 1 = print plan; change nothing outside a temp dir, removed on exit
 : "${ASSUME_YES:=0}"       # 1 = auto-confirm normal prompts (never disk wipes)
@@ -976,7 +981,7 @@ _deeploy_on_exit() {
             printf '  Backups:  %s\n' "$BACKUP_DIR"
             printf '            (system files were copied here before edits — restore from this dir)\n'
         fi
-        [[ "${SUBCMD:-}" == render ]] || printf '  Resume:   %s install --resume\n' "${DEEPLOY_CMD:-$DEEPLOY_SELF}"
+        [[ "${SUBCMD:-}" == render ]] || printf '  Resume:   %s install --resume\n' "$(deeploy_cmd)"
     } >&2
     return 0
 }

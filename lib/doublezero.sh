@@ -269,7 +269,7 @@ dz_keypair_check_soft() {
             run install -m 600 "$src" "$kp" && ok "Copied DoubleZero ID to ${kp}"
         fi
     fi
-    [[ -f "$kp" ]] || warn "DoubleZero ID still not at ${kp} — place it before '${DEEPLOY_CMD} dz-connect' (dz-connect REQUIRES it). Continuing for now."
+    [[ -f "$kp" ]] || warn "DoubleZero ID still not at ${kp} — place it before '$(deeploy_cmd) dz-connect' (dz-connect REQUIRES it). Continuing for now."
     return 0
 }
 
@@ -289,7 +289,7 @@ _dz_old_server_commands() {
 dz_print_old_server_reminder() {
     step "DoubleZero: disconnect the OLD server before the swap"
     warn "Your DoubleZero ID is the SAME one currently active on your OLD server."
-    info "Before you swap the staked key and run '${DEEPLOY_CMD} dz-connect', disconnect DoubleZero"
+    info "Before you swap the staked key and run '$(deeploy_cmd) dz-connect', disconnect DoubleZero"
     info "on the OLD server — the same DZ ID can't be active on two machines at once:"
     _dz_old_server_commands
 }
@@ -303,7 +303,7 @@ doublezero_run() {
     info "Package, env, and firewall were set up in Phase 1. Connect is a manual"
     info "post-swap step. After the node reaches 'catchup 0' and you swap to the"
     info "staked identity, run:"
-    info "    ${DEEPLOY_CMD} dz-connect"
+    info "    $(deeploy_cmd) dz-connect"
     info "  (migrates the DZ ID, polls gossip/leader-schedule, then passport + connect ibrl + multicast)"
 }
 
@@ -333,7 +333,7 @@ dz_keypair_migrate() {
             ask "DoubleZero ID path (or place it at ${DZ_KEYPAIR} then press Enter)" "$DZ_KEYPAIR"
             src="$REPLY"
         else
-            fail "DoubleZero ID absent at ${DZ_KEYPAIR} and run is non-interactive. Place it (chmod 600) and re-run '${DEEPLOY_CMD} dz-connect'."
+            fail "DoubleZero ID absent at ${DZ_KEYPAIR} and run is non-interactive. Place it (chmod 600) and re-run '$(deeploy_cmd) dz-connect'."
         fi
         if [[ -n "$src" && -f "$src" ]]; then
             _dz_assert_not_staked_key "$src"     # N6: refuse the staked keypair (before ANY copy)
@@ -374,7 +374,7 @@ _dz_await_in_leader_schedule() {
         info "Waiting for the validator to appear in gossip + leader schedule (attempt ${i}/${DZ_FIND_RETRIES}, ~${DZ_FIND_INTERVAL}s)…"
         sleep "$DZ_FIND_INTERVAL"
     done
-    fail "Validator never reached in_leader_schedule=true after $((DZ_FIND_RETRIES * DZ_FIND_INTERVAL))s — it can connect only as a backup, or the staked-key swap/voting hasn't propagated yet. Confirm the node is voting, then re-run '${DEEPLOY_CMD} dz-connect'."
+    fail "Validator never reached in_leader_schedule=true after $((DZ_FIND_RETRIES * DZ_FIND_INTERVAL))s — it can connect only as a backup, or the staked-key swap/voting hasn't propagated yet. Confirm the node is voting, then re-run '$(deeploy_cmd) dz-connect'."
 }
 
 # Blocking gate, before this machine connects (the moment the DZ ID goes live).
@@ -387,7 +387,7 @@ dz_confirm_old_server_disconnected() {
     info "Confirm DoubleZero is disconnected on your OLD server first."
     _dz_old_server_commands
     if ! is_interactive; then
-        fail "Cannot confirm the OLD server is disconnected in a non-interactive run. On the OLD server run 'doublezero disconnect' (then stop/disable doublezerod), then re-run '${DEEPLOY_CMD} dz-connect'."
+        fail "Cannot confirm the OLD server is disconnected in a non-interactive run. On the OLD server run 'doublezero disconnect' (then stop/disable doublezerod), then re-run '$(deeploy_cmd) dz-connect'."
     fi
     # Robust interactive read: trim surrounding whitespace, then match the WHOLE
     # trimmed reply strictly (NOT the last token of a phrase — a safety gate must
@@ -404,7 +404,7 @@ dz_confirm_old_server_disconnected() {
         ans="${ans%"${ans##*[![:space:]]}"}"        # rtrim trailing whitespace
         case "$ans" in
             [Yy]|[Yy][Ee][Ss]) ok "Acknowledged — proceeding to connect this machine."; return 0 ;;
-            [Nn]|[Nn][Oo]|"")  fail "Disconnect DoubleZero on the OLD server first, then re-run '${DEEPLOY_CMD} dz-connect'." ;;
+            [Nn]|[Nn][Oo]|"")  fail "Disconnect DoubleZero on the OLD server first, then re-run '$(deeploy_cmd) dz-connect'." ;;
             *) warn "Please answer y or n." ;;     # typo/phrase -> re-prompt, don't abort, never auto-proceed
         esac
     done
@@ -461,7 +461,7 @@ _dz_passport_send() {           # <dz_id> <staked_id> <signature> <payer keypair
     case "$DZ_PASSPORT_OUTCOME" in
         sent)    ok "Passport access requested" ;;
         pending) info "An access request for this DoubleZero ID is already pending — not sent again; going on to connect" ;;
-        errors)  fail "The passport request was NOT sent: the CLI's own checks found the errors above. Fix them, then re-run '${DEEPLOY_CMD} dz-connect'." ;;
+        errors)  fail "The passport request was NOT sent: the CLI's own checks found the errors above. Fix them, then re-run '$(deeploy_cmd) dz-connect'." ;;
         *)       fail "The passport request was not confirmed (output above). It may still land: check  doublezero-solana passport fetch --access-request $1 -u ${DZ_ENV}  before you re-run — while a request is listed, a re-run sends no new one." ;;
     esac
 }
@@ -490,7 +490,7 @@ _dz_passport_offbox() {
     fi
     sig="${DZ_SIGNATURE:-}"
     if [[ -z "$sig" ]]; then
-        is_interactive || fail "offbox: no passport signature. Where the staked key lives, run exactly:  ${sign_cmd}  — then re-run: ${DEEPLOY_CMD} dz-connect --dz-signature <the base58 signature it prints>"
+        is_interactive || fail "offbox: no passport signature. Where the staked key lives, run exactly:  ${sign_cmd}  — then re-run: $(deeploy_cmd) dz-connect --dz-signature <the base58 signature it prints>"
         info "Where the staked key lives, run exactly:"
         info "    ${sign_cmd}"
         ask "Paste the base58 signature it printed" ""
@@ -523,7 +523,7 @@ _dz_passport_offbox() {
         *)
             short="$(sed -nE 's/.*Transfer: insufficient lamports ([0-9]+), need ([0-9]+).*/\1 \2/p' <<<"$out" | head -1)"
             [[ -n "$short" ]] && warn "The sync identity is short by $(( ${short#* } - ${short% *} )) lamports: it has ${short% *}, the request needs ${short#* }."
-            fail "The passport request failed its dry-run (output above) — nothing was sent. Short balance: fund the sync identity ${payer}. Wrong signature: sign exactly  ${sign_cmd}. Then re-run '${DEEPLOY_CMD} dz-connect'." ;;
+            fail "The passport request failed its dry-run (output above) — nothing was sent. Short balance: fund the sync identity ${payer}. Wrong signature: sign exactly  ${sign_cmd}. Then re-run '$(deeploy_cmd) dz-connect'." ;;
     esac
     ok "Dry-run passed: the signature verifies and the sync identity covers the request"
     _dz_passport_send "$dz_id" "$staked_id" "$sig" "$SYNC_IDENTITY"
@@ -559,7 +559,7 @@ _dz_connect_with_retry() {
         pending) why="An access request for this DoubleZero ID was already pending." ;;
         *)       why="No access request was sent in this run." ;;
     esac
-    fail "DoubleZero Access Pass never propagated after $((DZ_PASS_RETRIES * DZ_PASS_INTERVAL))s. ${why} Before you re-run, check the request:  doublezero-solana passport fetch --access-request $(state_get dz_id '<DoubleZero ID>') -u ${DZ_ENV}. While it is listed it is pending: a re-run of '${DEEPLOY_CMD} dz-connect' sends no new one and goes on to connect. Once it is no longer listed it was granted or denied: retry only '$*' — a re-run of dz-connect would send, and pay for, a new request, and a deny keeps the deposit."
+    fail "DoubleZero Access Pass never propagated after $((DZ_PASS_RETRIES * DZ_PASS_INTERVAL))s. ${why} Before you re-run, check the request:  doublezero-solana passport fetch --access-request $(state_get dz_id '<DoubleZero ID>') -u ${DZ_ENV}. While it is listed it is pending: a re-run of '$(deeploy_cmd) dz-connect' sends no new one and goes on to connect. Once it is no longer listed it was granted or denied: retry only '$*' — a re-run of dz-connect would send, and pay for, a new request, and a deny keeps the deposit."
 }
 
 dz_connect_ibrl() {
@@ -707,10 +707,10 @@ dz_connect_run() {
     # offbox (R10-6): no staked keypair is looked for — the pubkey is in state and
     # the sync identity, which pays for the passport request, must be here.
     if [[ "$STAKED_KEY_MODE" == offbox ]]; then
-        [[ -n "$STAKED_PUBKEY" ]] || fail "offbox mode, but no staked pubkey is recorded — set STAKED_PUBKEY (or re-run phase 5) before '${DEEPLOY_CMD} dz-connect'."
+        [[ -n "$STAKED_PUBKEY" ]] || fail "offbox mode, but no staked pubkey is recorded — set STAKED_PUBKEY (or re-run phase 5) before '$(deeploy_cmd) dz-connect'."
         [[ -f "$SYNC_IDENTITY" ]] || fail "offbox mode: the sync identity ${SYNC_IDENTITY} pays for the passport request, but it is not on this box."
     else
-        [[ -f "$STAKED_KEYPAIR" ]] || fail "Staked key not at ${STAKED_KEYPAIR}. Complete the manual set-identity swap before '${DEEPLOY_CMD} dz-connect'."
+        [[ -f "$STAKED_KEYPAIR" ]] || fail "Staked key not at ${STAKED_KEYPAIR}. Complete the manual set-identity swap before '$(deeploy_cmd) dz-connect'."
     fi
 
     dz_keypair_migrate                         # HARD: mkdir + move + validate (blocks/loops if absent)
@@ -747,7 +747,7 @@ _dz_iface_up() { ip link show doublezero0 >/dev/null 2>&1; }
 dz_resume() {
     require_root
     if [[ "$(state_get dz_connected "")" == "" ]]; then
-        info "DoubleZero not yet connected (run '${DEEPLOY_CMD} dz-connect' after the swap) — nothing to restore."
+        info "DoubleZero not yet connected (run '$(deeploy_cmd) dz-connect' after the swap) — nothing to restore."
         return 0
     fi
     dz_resolve_config

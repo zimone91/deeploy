@@ -29,7 +29,7 @@ _FD_RENDER_TMP=""                 # the temporary files; they go when DeePloy en
 # Before common_init: from here on this is a dry run, whose temporary files and whose
 # record of its own state are in the directory too.
 fd_render_open() {
-    [[ -n "$RENDER_OUT" ]] || fail "render needs a directory to write into: ${DEEPLOY_CMD} render --out <dir>"
+    [[ -n "$RENDER_OUT" ]] || fail "render needs a directory to write into: $(deeploy_cmd) render --out <dir>"
     [[ "$RENDER_OUT" == /* ]] || RENDER_OUT="$PWD/$RENDER_OUT"
     _cfg_validate_type path "$RENDER_OUT" || fail "--out ${RENDER_OUT}: the path may have letters, digits and ._-/ in it, and no .."
     [[ ! -e "$RENDER_OUT" ]] || fail "--out ${RENDER_OUT}: it is there already, and render writes only into a directory it has made"

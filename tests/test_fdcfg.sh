@@ -224,15 +224,21 @@ refusal6() {                                      # <phases marked done> <instal
     echo "$?"
 }
 NONS="  [FAIL] Refusing: $HOST_RESOLV_CONF has the standalone line 'nameserver 127.0.0.53' (systemd-resolved's stub), so FireBAM's unit runs its configure through $WORK/none, and that is not a file that can be run here (/usr/bin/nsenter comes with util-linux). No file of phase 6 was changed."
-cmds()  { grep -o "$DEEPLOY_CMD install[^.,]*" "$@" | tr '\n' ';'; }    # the commands on the screen, as they would be copied
+cmds()  { grep -o "$DEEPLOY_CMD install[^.,;]*" "$@" | tr '\n' ';'; }    # the commands on the screen, as they would be copied
 below() { [[ $(grep -n -F 'Refusing:' "$WORK/err" | cut -d: -f1) -lt $(grep -n -F 'Resume:' "$WORK/err" | cut -d: -f1) ]] && echo below; }
-KEEP="adding --config and --dry-run if the run that refused had them"   # the options to add, by name; no others
+KEEP="keep --config <path> with the same path, and --dry-run, if the run that refused had them"   # the options to keep, by name; no others
 check "a first pass through phase 6: the refusal points to the Resume line below it, the one command on the screen" \
-    "$(refusal6 "0 1 2 3 4 5")|$(grep -cxF "$NONS Once nsenter is there, run the Resume line below, $KEEP." "$WORK/err")|$(grep -cxF "  Resume:   $DEEPLOY_CMD install --resume" "$WORK/err")|$(below)|$(cmds "$WORK/err")|$(grep -c 'same options' "$WORK/err")" \
+    "$(refusal6 "0 1 2 3 4 5")|$(grep -cxF "$NONS Once nsenter is there, run the Resume line below; $KEEP." "$WORK/err")|$(grep -cxF "  Resume:   $DEEPLOY_CMD install --resume" "$WORK/err")|$(below)|$(cmds "$WORK/err")|$(grep -c 'same options' "$WORK/err")" \
     "1|1|1|below|$DEEPLOY_CMD install --resume;|0"
 check "  a re-run, phase 6 marked done: the refusal's line has one command, --only 6, and says the Resume line below would skip it" \
-    "$(refusal6 "0 1 2 3 4 5 6 7 8" --only 6)|$(grep -cxF "$NONS Once nsenter is there, run phase 6 alone: $DEEPLOY_CMD install --only 6, $KEEP. The Resume line below would skip phase 6." "$WORK/err")|$(grep -F 'Refusing:' "$WORK/err" | cmds)|$(below)|$(grep -c again "$WORK/err")|$(grep -c 'same options' "$WORK/err")" \
+    "$(refusal6 "0 1 2 3 4 5 6 7 8" --only 6)|$(grep -cxF "$NONS Once nsenter is there, run phase 6 alone: $DEEPLOY_CMD install --only 6; $KEEP. The Resume line below would skip phase 6." "$WORK/err")|$(grep -F 'Refusing:' "$WORK/err" | cmds)|$(below)|$(grep -c again "$WORK/err")|$(grep -c 'same options' "$WORK/err")" \
     "1|1|$DEEPLOY_CMD install --only 6;|below|0|0"
+# DeePloy's path with a space in it: the commands on the screen are copied whole (deeploy_cmd).
+SPACED="$WORK/a dir/it's/deeploy.sh"
+words() { eval "set -- $1"; printf '%s|' "$@"; }      # a command as printed -> its words, as a shell reads them
+check "  a path with a space: the refusal's command and the Resume line keep it whole" \
+    "$(DEEPLOY_CMD="$SPACED" refusal6 "0 1 2 3 4 5 6 7 8" --only 6)|$(words "$(grep -F 'Refusing:' "$WORK/err" | sed -E 's/.* run phase 6 alone: (.* install --only 6);.*/\1/')")|$(words "$(sed -n 's/^  Resume:   //p' "$WORK/err")")" \
+    "1|$SPACED|install|--only|6||$SPACED|install|--resume|"
 
 echo "== phase 5 of a FireBAM box =="
 before6 ice

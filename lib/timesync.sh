@@ -127,7 +127,7 @@ base_time() {
         # chronyd slews the clock, except at its start: one that is more than a second
         # off it steps (makestep in Ubuntu's chrony.conf). Not under a running validator.
         if [[ "$synced" != yes ]] && systemctl is-active --quiet solana 2>/dev/null; then
-            warn "The validator is running and the clock is not known to be synchronised (timedatectl: ${synced}). chrony would step a clock that is more than a second off, so nothing was changed: ${was:-no time daemon} stays. Once 'timedatectl' says 'System clock synchronized: yes', or with the validator stopped, run:  ${DEEPLOY_CMD} install --only 1"
+            warn "The validator is running and the clock is not known to be synchronised (timedatectl: ${synced}). chrony would step a clock that is more than a second off, so nothing was changed: ${was:-no time daemon} stays. Once 'timedatectl' says 'System clock synchronized: yes', or with the validator stopped, run:  $(deeploy_cmd) install --only 1"
             return 0
         fi
         if [[ -n "$was" ]]; then info "chrony takes the place of ${was}"; else info "No time daemon runs: installing chrony"; fi

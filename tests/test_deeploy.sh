@@ -509,6 +509,28 @@ check "R1: degraded start_run actually ran"              "$(grep -c '^start_run$
 check "R1: phase 8 NOT marked done"                      "$(is_phase_done 8 && echo y || echo n)" "n"
 start_run() { echo 'start_run' >>"$RAN"; }   # restore the suite stub
 
+echo "== a path with a space: every command DeePloy prints keeps it whole (deeploy_cmd, deeploy_q) =="
+SPACED="$WORK/a dir/it's/deeploy.sh"
+words() { eval "set -- $1"; printf '%s|' "$@"; }      # a command as printed -> its words, as a shell reads them
+check "deeploy_cmd: a shell reads the path back whole"   "$(DEEPLOY_CMD="$SPACED"; words "$(deeploy_cmd) install --resume")" "$SPACED|install|--resume|"
+check "  control: a plain path is printed as it is"      "$(DEEPLOY_CMD=/root/deeploy/deeploy.sh; deeploy_cmd)" "/root/deeploy/deeploy.sh"
+check "deeploy_q: another path, the same"                "$(words "chown -R root:root $(deeploy_q "$WORK/a dir")")" "chown|-R|root:root|$WORK/a dir|"
+OUT=$( ( DEEPLOY_CMD="$SPACED" SUBCMD=install; deeploy_init_traps; fail boom ) 2>&1 )
+check "  the Resume line under a failure"                "$(words "$(sed -n 's/^  Resume:   //p' <<<"$OUT")")" "$SPACED|install|--resume|"
+reset_state; mark_07_done; state_set reboot_required 1; state_set isolated_set "1-2,25-26"; _install_read_cmdline() { echo "ro quiet"; }
+OUT=$( ( DEEPLOY_CMD="$SPACED"; _install_reboot_boundary ) 2>&1 )
+check "  the reboot's manual way on"                     "$(words "$(sed -n 's/^ *Manual alternative after reboot:  //p' <<<"$OUT")")" "$SPACED|install|--resume|"
+live
+# The class: DeePloy's path is read raw only where it is defined, handed to a check, or written
+# into the resume unit (quoted for systemd); every line that prints it takes it through the two.
+# shellcheck disable=SC2016  # the patterns are grep's, not the shell's
+RAW=$(grep -n -E '\$\{?DEEPLOY_(CMD|SELF|DIR)\b' "$ROOT/deeploy.sh" "$ROOT"/lib/*.sh | grep -v -E '^[^:]+:[0-9]+: *#' \
+    | grep -v -E ':(DEEPLOY_SELF="\$\(cd |DEEPLOY_DIR="\$\(dirname "\$DEEPLOY_SELF"\)"|LIB="\$\{DEEPLOY_LIB_DIR:-\$DEEPLOY_DIR/lib\}"|DEEPLOY_CMD="\$\{DEEPLOY_CMD:-\$\{DEEPLOY_SELF:-|deeploy_cmd\(\) \{ deeploy_q "\$\{DEEPLOY_CMD:-|ExecStart=\\"\$\{DEEPLOY_SELF\}\\" install )' \
+    | grep -v -E 'why="\$\(deeploy_(root_surface_unsafe|not_executable)_reason |\$\(deeploy_q "\$\{?DEEPLOY_(DIR|SELF)|local dir="\$\{DEEPLOY_DIR:-\}"|this DeePloy checkout \(\$\{DEEPLOY_DIR:-\?\}\)|(FD_SHARE|OVERLAY_DIR)="\$\{DEEPLOY_(SHARE|OVERLAY)_DIR:-\$\{DEEPLOY_DIR:-\.\}/')
+check "no other line prints DeePloy's path raw"          "${RAW:-none}" "none"
+# shellcheck disable=SC2016  # a raw line, as it would stand in the code
+check "  control: the scan sees a raw one"               "$(printf 'info "run ${DEEPLOY_CMD} verify"\n' | grep -c -E '\$\{?DEEPLOY_(CMD|SELF|DIR)\b')" "1"
+
 echo ""
 echo "==================================="
 printf 'RESULT: %d passed, %d failed\n' "$PASS" "$FAIL"

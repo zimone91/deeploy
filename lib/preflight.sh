@@ -55,7 +55,7 @@ _pf_check_checkout() {
     if why="$(deeploy_root_surface_unsafe_reason "${DEEPLOY_DIR:-.}" "${DEEPLOY_SELF:-./deeploy.sh}" "${LIB:-${DEEPLOY_DIR:-.}/lib}")"; then
         pf_ok "deeploy.sh and lib/*.sh are root-owned and not group/world-writable"
     else
-        pf_bad "Checkout unusable for the boot-time resume service: ${why}. It would run as root at boot, so a writable path lets any local user swap the script before the reboot. Fix: sudo chown -R root:root '${DEEPLOY_DIR:-.}' && sudo chmod -R go-w '${DEEPLOY_DIR:-.}'"
+        pf_bad "Checkout unusable for the boot-time resume service: ${why}. It would run as root at boot, so a writable path lets any local user swap the script before the reboot. Fix: sudo chown -R root:root $(deeploy_q "${DEEPLOY_DIR:-.}") && sudo chmod -R go-w $(deeploy_q "${DEEPLOY_DIR:-.}")"
     fi
 }
 
@@ -79,7 +79,7 @@ _pf_check_self_executable() {
     if why="$(deeploy_not_executable_reason "${DEEPLOY_SELF:-./deeploy.sh}")"; then
         pf_ok "Entry point is executable"
     else
-        pf_bad "${why}. The install writes a boot-time unit whose ExecStart is this path, and systemctl enable does not check it — the failure would land at the reboot, with the data disks already erased. Fix: chmod +x '${DEEPLOY_SELF:-./deeploy.sh}'"
+        pf_bad "${why}. The install writes a boot-time unit whose ExecStart is this path, and systemctl enable does not check it — the failure would land at the reboot, with the data disks already erased. Fix: chmod +x $(deeploy_q "${DEEPLOY_SELF:-./deeploy.sh}")"
     fi
 }
 
@@ -169,7 +169,7 @@ _pf_check_tools() {
         # the phase rather than at a hand-typed apt line. Appended, not swapped in:
         # the package mapping is what tells them WHAT is missing.
         if [[ "${#installable[@]}" -gt 0 ]] && is_phase_done 1; then
-            hint="${hint} Phase 1 is marked done, so it should have installed these and did not: ${installable[*]}. Run '${DEEPLOY_SELF:-./deeploy.sh} install --only 1' and start again."
+            hint="${hint} Phase 1 is marked done, so it should have installed these and did not: ${installable[*]}. Run '$(deeploy_cmd) install --only 1' and start again."
         fi
         pf_bad "Missing commands that phase 3 and later need: ${missing[*]} — the disks are erased before any of them is used, so a run started now dies with the data already gone. ${hint}"
     elif [[ "${#pending[@]}" -gt 0 ]]; then

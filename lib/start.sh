@@ -136,14 +136,14 @@ start_print_summary() {
         warn "The node did not reach catchup 0 (catchup timed out or solana.service is not active)."
         info "  DO NOT swap in the staked key — a staked identity must only go live on a synced node."
         info "  Check:   systemctl status solana   and   journalctl -u solana -e"
-        info "  Resume:  ${DEEPLOY_CMD} install --resume   (re-attempts catchup; a running node is adopted, not restarted)"
+        info "  Resume:  $(deeploy_cmd) install --resume   (re-attempts catchup; a running node is adopted, not restarted)"
         info ""
         info "Vote account: ${VOTE_ACCOUNT_PUBKEY:-<unset>}"
         return 0
     else
         step "DEPLOYMENT COMPLETE"
         ok "Node is synced (catchup 0) on the unstaked sync identity."
-        if [[ "$verify_rc" -ne 0 ]]; then warn "Post-install verification reported issues — review them above and run '${DEEPLOY_CMD} verify' before the staked-key swap."; fi
+        if [[ "$verify_rc" -ne 0 ]]; then warn "Post-install verification reported issues — review them above and run '$(deeploy_cmd) verify' before the staked-key swap."; fi
     fi
     info ""
     info "${when}MANUAL staked-key hot-swap (DeePloy never generates, copies, or transmits it):"
@@ -157,11 +157,11 @@ start_print_summary() {
         keys_print_swap_steps "${SOLANA_BIN}/agave-validator" "$LEDGER_PATH" "$STAKED_KEYPAIR"
     fi
     info ""
-    [[ "$DZ_ENABLED" == "true" ]] && info "DoubleZero: after the swap, run  ${DEEPLOY_CMD} dz-connect  (passport + ibrl + multicast)."
+    [[ "$DZ_ENABLED" == "true" ]] && info "DoubleZero: after the swap, run  $(deeploy_cmd) dz-connect  (passport + ibrl + multicast)."
     [[ "$DZ_ENABLED" == "true" && "$STAKED_KEY_MODE" == offbox ]] && info "  offbox: it prints the passport message to sign where the key lives; pass the result with --dz-signature."
     info ""
     info "Failover is a SEPARATE tool (not bundled): install it later via its own one-line"
-    info "installer; DeePloy's exported config (${DEEPLOY_CMD} export) is reusable by it."
+    info "installer; DeePloy's exported config ($(deeploy_cmd) export) is reusable by it."
     info ""
     info "Vote account: ${VOTE_ACCOUNT_PUBKEY:-<unset>}"
 }

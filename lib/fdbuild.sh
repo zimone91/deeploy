@@ -76,7 +76,7 @@ _fd_tag_keep() {
 # 'install' leaves out a phase that is done, so a FIREBAM_TAG changed since phase 4 does
 # nothing: it says so (install_run in deeploy.sh).
 fd_tag_skipped() {
-    local have how="To build ${FIREBAM_TAG:-}: ${DEEPLOY_CMD} install --only 4"; have=$(state_get firebam_tag "")
+    local have how; how="To build ${FIREBAM_TAG:-}: $(deeploy_cmd) install --only 4"; have=$(state_get firebam_tag "")
     [[ -n "${FIREBAM_TAG:-}" && -n "$have" && "$FIREBAM_TAG" != "$have" ]] || return 0
     if _fd_tag_upgrades "$FIREBAM_TAG"; then how="${FIREBAM_TAG} would be an upgrade, which is not in this version of DeePloy."; fi
     warn "FIREBAM_TAG is ${FIREBAM_TAG}, and that does nothing: phase 4 has built FireBAM ${have} and does not run twice. ${how}"

@@ -64,18 +64,20 @@ fd_resolv_text() {
 # line, install --resume with no options (_deeploy_on_exit), and the way back goes by
 # phase 6's mark. On a first pass --resume runs phase 6, so the refusal points to that
 # line; --only 6 would run phase 6 alone and then say the install is complete
-# (deeploy.sh:283). In a re-run phase 6 stays marked done after a refusal and --resume
-# would skip it (deeploy.sh:268), so the refusal names --only 6 and says so. Either way
-# it names the options to add, --config and --dry-run, and no others: with --only the
-# Resume line would run one phase, with --force every one again (deeploy.sh:263-270).
+# (deeploy.sh:291). In a re-run phase 6 stays marked done after a refusal and --resume
+# would skip it (deeploy.sh:271), so the refusal names --only 6 and says so. Either way
+# it says to keep --config, with the same path, and --dry-run, and names no other
+# option: with --only the Resume line would run one phase, with --force every one again
+# (deeploy.sh:266-274). The path of DeePloy in it is quoted (deeploy_cmd).
 # render does not ask: it makes its --out <dir>, and any parents of it that are
 # missing, and writes only under it.
 FD_NSENTER="${FD_NSENTER:-/usr/bin/nsenter}"
 fd_nsenter_gate() {
     _fd_resolv_stub || return 0
     [[ -f "$FD_NSENTER" && -x "$FD_NSENTER" ]] && return 0
-    local back="run the Resume line below, adding --config and --dry-run if the run that refused had them."
-    is_phase_done 6 && back="run phase 6 alone: ${DEEPLOY_CMD} install --only 6, adding --config and --dry-run if the run that refused had them. The Resume line below would skip phase 6."
+    local keep="keep --config <path> with the same path, and --dry-run, if the run that refused had them"
+    local back="run the Resume line below; ${keep}."
+    is_phase_done 6 && back="run phase 6 alone: $(deeploy_cmd) install --only 6; ${keep}. The Resume line below would skip phase 6."
     fail "Refusing: $(fd_host_resolv) has the standalone line 'nameserver 127.0.0.53' (systemd-resolved's stub), so FireBAM's unit runs its configure through ${FD_NSENTER}, and that is not a file that can be run here (/usr/bin/nsenter comes with util-linux). No file of phase 6 was changed. Once nsenter is there, ${back}"
 }
 _fd_resolv_unit_lines() {

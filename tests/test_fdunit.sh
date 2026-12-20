@@ -150,10 +150,10 @@ check "the copy's place: beside the release's config" "$(unset FD_RESOLV_FILE; f
 # Phase 6 asks for nsenter first (tests/test_fdcfg.sh); the unit's install does not ask: render runs it too.
 # The way back goes by phase 6's mark: on a first pass the Resume line the exit handler
 # prints below; in a re-run, where that line would skip phase 6, --only 6. Either way
-# the options to add are named, --config and --dry-run, and no others. The whole screen,
-# through the exit handler: tests/test_fdcfg.sh.
-back_first="run the Resume line below, adding --config and --dry-run if the run that refused had them."
-back_rerun="run phase 6 alone: $DEEPLOY_CMD install --only 6, adding --config and --dry-run if the run that refused had them. The Resume line below would skip phase 6."
+# it says to keep --config, with the same path, and --dry-run, and names no other option.
+# The whole screen, through the exit handler: tests/test_fdcfg.sh.
+back_first="run the Resume line below; keep --config <path> with the same path, and --dry-run, if the run that refused had them."
+back_rerun="run phase 6 alone: $DEEPLOY_CMD install --only 6; keep --config <path> with the same path, and --dry-run, if the run that refused had them. The Resume line below would skip phase 6."
 gate() { ( FD_NSENTER="$WORK/$1"; fd_nsenter_gate ) >"$WORK/out" 2>&1; printf '%s|%s' "$?" "$(grep -cF "[FAIL] Refusing: $HOST_RESOLV_CONF has the standalone line 'nameserver 127.0.0.53' (systemd-resolved's stub), so FireBAM's unit runs its configure through $WORK/$1, and that is not a file that can be run here (/usr/bin/nsenter comes with util-linux). No file of phase 6 was changed. Once nsenter is there, ${2:-$back_first}" "$WORK/out")"; }
 for ns in no-nsenter nsenter-0644 nsenter-dir; do box; stub; check "the stub, and $ns -> nsenter's check refuses; on a first pass it points to the Resume line" "$(gate "$ns")|$(said '--only 6')|$(grep -c "$DEEPLOY_CMD install" "$WORK/out")|$(said 'same options')" "1|1|0|0|0"; done
 box; stub; mark_phase_done 6; check "  phase 6 done before, a re-run: it names --only 6, as the Resume line would skip it" "$(gate no-nsenter "$back_rerun")|$(said 'install --resume')|$(said again)|$(said 'same options')" "1|1|0|0|0"

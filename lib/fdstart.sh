@@ -35,10 +35,10 @@ _fd_gate_rings() {                                # <interface>
 # phase 6 and phase 6 does not run again: the old one would start and be taken for the new.
 # The unit itself is read, not the mark of phase 6, which can be lost.
 _fd_gate_unit() {
-    local starts tag how="Phase 6 has to set the box up for that one: ${DEEPLOY_CMD} install --only 6"
+    local starts tag how; how="Phase 6 has to set the box up for that one: $(deeploy_cmd) install --only 6"
     starts=$(_fd_unit_exec); starts=${starts%% *}; tag=$(_fd_unit_tag)
     if [[ "$starts" == "$(fd_bin)" ]]; then ok "solana.service starts FireBAM ${tag}"; return 0; fi
-    if _fd_tag_upgrades "$(fd_tag)"; then how="To move to that one is an upgrade, which is not in this version of DeePloy. To build ${tag} again, set FIREBAM_TAG=\"${tag}\" and run: ${DEEPLOY_CMD} install --only 4"; fi
+    if _fd_tag_upgrades "$(fd_tag)"; then how="To move to that one is an upgrade, which is not in this version of DeePloy. To build ${tag} again, set FIREBAM_TAG=\"${tag}\" and run: $(deeploy_cmd) install --only 4"; fi
     _fd_gate_bad "solana.service starts ${tag:+FireBAM ${tag} (}${starts:-nothing}${tag:+)}, and the release built here is $(fd_tag). ${how}"
 }
 
@@ -82,7 +82,7 @@ fd_reboot_gate() {
     _fd_gate_nic
     # An unattended run does not repeat a first start that went badly (fd_first_start).
     if [[ "$(state_get fd_first_start "")" == armed ]] && ! is_interactive; then
-        _fd_gate_bad "the first start of FireBAM did not end well last time (see 'journalctl -u solana.service'): start it at a terminal, with '${DEEPLOY_CMD} install --only 8'"
+        _fd_gate_bad "the first start of FireBAM did not end well last time (see 'journalctl -u solana.service'): start it at a terminal, with '$(deeploy_cmd) install --only 8'"
     fi
     (( _FD_GATE_BAD == 0 )) || fail "FireBAM is not started: ${_FD_GATE_BAD} of the checks above failed."
     ok "The box is as phase 6 left it"
@@ -175,7 +175,7 @@ fd_first_start() {
     [[ -n "$why" ]] || why=$(_fd_first_start_problem)
     if [[ -n "$why" ]]; then
         fd_print_journal
-        fail "The first start of FireBAM did not go well: ${why}. Nothing is undone here: within ${FD_DEADMAN_AFTER} of the start the box reboots by itself, and FireBAM stays down after that. If you can read this and the network works, 'systemctl stop ${FD_DEADMAN}.timer' keeps the box up. Then: ${DEEPLOY_CMD} install --only 8"
+        fail "The first start of FireBAM did not go well: ${why}. Nothing is undone here: within ${FD_DEADMAN_AFTER} of the start the box reboots by itself, and FireBAM stays down after that. If you can read this and the network works, 'systemctl stop ${FD_DEADMAN}.timer' keeps the box up. Then: $(deeploy_cmd) install --only 8"
     fi
     fd_first_start_done
 }
@@ -332,17 +332,17 @@ fd_print_summary() {                              # <catchup rc> <verify rc>
         step "DEPLOYMENT INCOMPLETE — FireBAM has not caught up"
         info "  DO NOT move the staked key here: a staked identity goes to a synced node only."
         info "  Check:   systemctl status solana   and   journalctl -u solana -e"
-        info "  Resume:  ${DEEPLOY_CMD} install --resume   (it waits again; a running FireBAM is not restarted)"
+        info "  Resume:  $(deeploy_cmd) install --resume   (it waits again; a running FireBAM is not restarted)"
         return 0
     else
         step "DEPLOYMENT COMPLETE"
         ok "FireBAM has caught up, on the unstaked sync identity."
-        if (( $2 != 0 )); then warn "The verification found something — read it above, and run '${DEEPLOY_CMD} verify' before the key move."; fi
+        if (( $2 != 0 )); then warn "The verification found something — read it above, and run '$(deeploy_cmd) verify' before the key move."; fi
     fi
     info ""
     fd_print_key_move
     info ""
-    if [[ "$(state_get dz_enabled false)" == true ]]; then info "DoubleZero: after the move, run  ${DEEPLOY_CMD} dz-connect"; fi
+    if [[ "$(state_get dz_enabled false)" == true ]]; then info "DoubleZero: after the move, run  $(deeploy_cmd) dz-connect"; fi
     info "Vote account: $(state_get vote_account_pubkey '<unset>')"
 }
 

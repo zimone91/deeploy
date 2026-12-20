@@ -37,7 +37,7 @@ fd_runs() {
 # the network card or a reboot could take that one down. Phase 4 records fd_bin.
 fd_not_ours_check() {                             # <command>
     if [[ -n "$(state_get fd_bin "")" ]] || ! fd_runs; then return 0; fi
-    fail "Refusing '${1}': a Firedancer that DeePloy has not installed runs on this box, and this could disturb it. Nothing was changed. To see what DeePloy would put here:  ${DEEPLOY_CMD} render --out <dir>"
+    fail "Refusing '${1}': a Firedancer that DeePloy has not installed runs on this box, and this could disturb it. Nothing was changed. To see what DeePloy would put here:  $(deeploy_cmd) render --out <dir>"
 }
 
 # The text of a script of share/, into _FD_SCRIPT. Not printed: inside $( ) the

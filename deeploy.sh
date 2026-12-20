@@ -42,7 +42,7 @@ run_phase() {
     # A FireBAM box goes by what phase 0 recorded. And a box where a phase is done
     # and no client recorded is taken for an Agave one (deeploy_client_check).
     if [[ "$n" != 0 ]] && client_is_fd && [[ -z "$(state_get client "")" ]]; then
-        fail "Refusing: phase ${n} of a FireBAM install goes by what phase 0 records, and phase 0 has not passed on this box. Run phase 0 first: ${DEEPLOY_SELF} install --only 0"
+        fail "Refusing: phase ${n} of a FireBAM install goes by what phase 0 records, and phase 0 has not passed on this box. Run phase 0 first: $(deeploy_cmd) install --only 0"
     fi
     phase_begin "$n" "$(phase_name "$n")"
     # Phase 3 erases disks and phase 4 builds the tag: while that build is still
@@ -96,7 +96,7 @@ _install_verify_isolation() {
             printf '    Why: the XDP cores are reserved for the retransmit threads; without the isolation other work runs on them — refusing to start.\n'
             printf '    Fix:\n'
             printf '      1) inspect /etc/default/grub (GRUB_CMDLINE_LINUX_DEFAULT) and /boot/grub/grub.cfg\n'
-            printf '      2) regenerate + re-apply:  %s install --only 2   (then reboot)\n' "$DEEPLOY_SELF"
+            printf '      2) regenerate + re-apply:  %s install --only 2   (then reboot)\n' "$(deeploy_cmd)"
             printf '         (or manually: update-grub && reboot)\n'
         } >&2
         if (( count >= 3 )); then
@@ -125,12 +125,12 @@ _install_verify_isolation() {
 _install_assert_resume_source_safe() {
     local why
     if ! why="$(deeploy_root_surface_unsafe_reason "$DEEPLOY_DIR" "$DEEPLOY_SELF" "$LIB")"; then
-        fail "refusing to install the resume service: ${why} — it would execute as root at boot. Run DeePloy from a root-owned checkout: chown -R root:root '${DEEPLOY_DIR}' (and chmod go-w it)."
+        fail "refusing to install the resume service: ${why} — it would execute as root at boot. Run DeePloy from a root-owned checkout: chown -R root:root $(deeploy_q "$DEEPLOY_DIR") (and chmod go-w it)."
     fi
     # Separate question, separate refusal: writable-by-others is a security
     # problem, non-executable is a boot that fails after the disks are gone.
     if ! why="$(deeploy_not_executable_reason "$DEEPLOY_SELF")"; then
-        fail "refusing to install the resume service: ${why}. systemctl enable accepts a unit whose ExecStart cannot run, so this would surface at boot as status=203/EXEC — after the reboot, with the data disks already erased. Fix: chmod +x '${DEEPLOY_SELF}'"
+        fail "refusing to install the resume service: ${why}. systemctl enable accepts a unit whose ExecStart cannot run, so this would surface at boot as status=203/EXEC — after the reboot, with the data disks already erased. Fix: chmod +x $(deeploy_q "$DEEPLOY_SELF")"
     fi
     return 0
 }
@@ -246,7 +246,7 @@ _install_reboot_boundary() {
     step "Reboot required to apply ${what}"
     info "All interactive setup (phases 0-7) is complete."
     info "After reboot, ${RESUME_SERVICE_NAME} auto-runs: it verifies the isolation (if any), then phase 8 (start -> catchup -> verify)."
-    info "Manual alternative after reboot:  ${DEEPLOY_SELF} install --resume"
+    info "Manual alternative after reboot:  $(deeploy_cmd) install --resume"
     if confirm "Reboot now?" Y; then
         ok "Rebooting now — DeePloy will resume automatically."
         run systemctl reboot
@@ -275,7 +275,7 @@ install_run() {
         fi
         # Unattended post-reboot must NEVER run an un-done interactive phase.
         if [[ "$POST_REBOOT" == "1" ]] && _phase_is_interactive "$p"; then
-            fail "Post-reboot resume reached un-done interactive phase $p ($(phase_name "$p")). Run '${DEEPLOY_SELF} install --resume' interactively to finish phases 0-7 first."
+            fail "Post-reboot resume reached un-done interactive phase $p ($(phase_name "$p")). Run '$(deeploy_cmd) install --resume' interactively to finish phases 0-7 first."
         fi
         # Reboot gate sits between phase 7 and phase 8.
         if [[ "$p" == "8" ]]; then
