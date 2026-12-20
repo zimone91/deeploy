@@ -256,8 +256,8 @@ jobs:
 
           ## Which files the release workflow built
 
-          Two: `deeploy-__TAG__.tar.gz` and `SHA256SUMS`. Those are what the release
-          workflow builds and what the manifest covers.
+          Two: `deeploy-__TAG__.tar.gz` and `SHA256SUMS`. The release workflow
+          builds both, and `SHA256SUMS` lists the tarball alone.
 
           The "Source code (zip)" and "Source code (tar.gz)" links below are generated
           by GitHub, not by this workflow, and `SHA256SUMS` says nothing about them.

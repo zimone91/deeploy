@@ -93,6 +93,14 @@ check "  as its own paragraph under the lede" \
 check "  with a blank line after it" \
       "$(awk 'NR==5 && $0==""{print "blank"}' "$D/RELEASE_NOTES.md")" "blank"
 
+echo "== what the page says the files are =="
+# The page as composed, one paragraph a line: what the manifest lists.
+para() { awk 'BEGIN { RS = ""; ORS = "\n" } { gsub(/\n/, " "); print }' "$D/RELEASE_NOTES.md"; }
+# shellcheck disable=SC2016  # the backticks are the page's markdown
+check "the workflow builds both files, and SHA256SUMS lists the tarball alone" \
+      "$(para | grep -cxF 'Two: `deeploy-v9.9.9-rcX.tar.gz` and `SHA256SUMS`. The release workflow builds both, and `SHA256SUMS` lists the tarball alone.')" "1"
+check "  and the manifest is not said to cover both"  "$(para | grep -c 'what the manifest covers')" "0"
+
 echo "== neither refusal is swallowed =="
 # exit 1 (anchor gone) and exit 2 (could not measure) are different answers, and
 # CONTRIBUTING keeps them apart — but for a release they mean the same thing:
