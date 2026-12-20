@@ -207,7 +207,7 @@ phase6() {                                        # <the host's nameserver line>
       run() { :; }; systemctl() { return 1; }; _fd_unit_show() { if [[ "$1" == LoadState ]]; then echo loaded; else fd_mounts; fi; }
       fd_mem_gate() { :; }; fd_guard_install() { :; }; fd_grub() { :; }
       FD_OUT="$WORK/mem.txt" validatorcfg_run ) >"$WORK/out" 2>&1
-    printf '%s|%s|' "$?" "$(said "\[FAIL\] Refusing: this host resolves through systemd-resolved's stub")"
+    printf '%s|%s|' "$?" "$(said "\[FAIL\] Refusing: $HOST_RESOLV_CONF has the standalone line 'nameserver 127.0.0.53' (systemd-resolved's stub)")"
     for f in "$CONFIG" "$SOLANA_SERVICE" "$LOGROTATE_FILE" "$FD_RESOLV_FILE"; do [[ -e "$f" ]] && written+="${f##*/} "; done
     printf '%s|' "$written"; if states | cmp -s - "$WORK/states"; then echo "as it was"; else echo "recorded"; fi
 }

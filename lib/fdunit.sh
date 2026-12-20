@@ -20,14 +20,15 @@ fd_unit_file()      { printf '%s' "${SOLANA_SERVICE:-$FD_UNIT_DIR/solana.service
 fd_logrotate_file() { printf '%s' "${LOGROTATE_FILE:-/etc/logrotate.d/solana}"; }
 
 # --- FireBAM's own resolv.conf -----------------------------------------------
-# On a host whose /etc/resolv.conf sends it to systemd-resolved's stub, FireBAM gets a
-# file of its own that waits longer: the host's nameserver lines, and one options line,
-# the host's options with FD_RESOLV_OPTIONS in place of their timeout and attempts; no
-# search line. Its unit binds that file over /etc/resolv.conf for FireBAM alone, and
-# says why (_fd_resolv_unit_lines); the system's resolver stays as it is.
+# Where /etc/resolv.conf has the standalone line `nameserver 127.0.0.53`
+# (systemd-resolved's stub; _fd_resolv_stub), FireBAM gets a file of its own that waits
+# longer: the host's nameserver lines, and one options line, the host's options with
+# FD_RESOLV_OPTIONS in place of their timeout and attempts; no search line. Its unit
+# binds that file over /etc/resolv.conf for FireBAM alone, and says why
+# (_fd_resolv_unit_lines); the system's resolver stays as it is.
 # The file is beside FireBAM's config, in the release's directory, which phase 4 makes
 # root's and 0755 (lib/fdbuild.sh:259): FireBAM's own user cannot change it.
-# Without the stub nothing is written, and the unit is as it was: FireBAM then sends to
+# Without that line nothing is written, and the unit is as it was: FireBAM then sends to
 # the nameservers itself, and again after timeout/attempts, 2.5 s by default
 # (src/waltz/resolv/fd_adns.c:112-122 of FireBAM v26.11.4). The gaps measured were
 # 0.6-1.1 s long (the unit says where), so that second send comes after them. That is
@@ -62,7 +63,7 @@ fd_nsenter_gate() {
     [[ -f "$FD_NSENTER" && -x "$FD_NSENTER" ]] && return 0
     local back="install --resume"
     is_phase_done 6 && back="install --only 6 again (--resume would skip phase 6)"
-    fail "Refusing: this host resolves through systemd-resolved's stub, so FireBAM's unit runs its configure through ${FD_NSENTER}, and that is not a file that can be run here (/usr/bin/nsenter comes with util-linux). No file of phase 6 was changed. Once nsenter is there, run ${DEEPLOY_CMD} ${back}."
+    fail "Refusing: $(fd_host_resolv) has the standalone line 'nameserver 127.0.0.53' (systemd-resolved's stub), so FireBAM's unit runs its configure through ${FD_NSENTER}, and that is not a file that can be run here (/usr/bin/nsenter comes with util-linux). No file of phase 6 was changed. Once nsenter is there, run ${DEEPLOY_CMD} ${back}."
 }
 _fd_resolv_unit_lines() {
     cat <<EOT
@@ -74,8 +75,9 @@ _fd_resolv_unit_lines() {
 # /etc/hosts too, for local names (fd_netdb_open_fds.c:24, fd_adns.c:197-205),
 # and the bind below leaves that file as it is.
 # Measured 2026-12-20 on an EPYC 9354P with an X710 (i40e), FireBAM v26.11.4, on a
-# host that resolves through systemd-resolved's stub as this one does: pings to the
-# gateway every 0.1 s went unanswered for 0.6-1.1 s at each attach and detach of XDP;
+# host whose /etc/resolv.conf has the standalone line nameserver 127.0.0.53
+# (systemd-resolved's stub), as this one does: pings to the gateway every 0.1 s went
+# unanswered for 0.6-1.1 s at each attach and detach of XDP;
 # of 292 queries to systemd-resolved, one every 0.5 s, 4 took 5.08-5.29 s, and all
 # four began in a gap. With this host's own file, DNS ended the first attempt at 4 of
 # 5 starts of FireBAM there on 2026-12-19 and -20. Here it reads a file of its own:
@@ -178,7 +180,7 @@ fd_unit_install() {
     [[ -n "$(fd_mounts)" && -n "$(state_get fd_base "")" ]] || fail "FireBAM's data directories are not recorded (run phase 3 first)"
     if _fd_resolv_stub; then
         write_file "$(fd_resolv_file)" "$(fd_resolv_text)"$'\n' 0644
-        info "the host resolves through systemd-resolved: FireBAM gets $(fd_resolv_file), which waits ${FD_RESOLV_OPTIONS}"
+        info "$(fd_host_resolv) has the standalone line 'nameserver 127.0.0.53' (systemd-resolved's stub): FireBAM gets $(fd_resolv_file), which waits ${FD_RESOLV_OPTIONS}"
     fi
     write_file "$unit" "$(fd_unit_text)"$'\n' 0644
     write_file "$(fd_logrotate_file)" "$(fd_logrotate_text)"$'\n' 0644
