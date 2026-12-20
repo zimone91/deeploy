@@ -57,7 +57,7 @@
 # non-base goes red. Same shape as the version-literal gate: set equality, not
 # containment. Not done here because deriving direct calls is noisy — a heuristic
 # pass over this tree produced ~170 false positives, among them `bc`, which is an
-# awk variable in lib/doublezero.sh:431, not the calculator.
+# awk variable in lib/doublezero.sh:591, not the calculator.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

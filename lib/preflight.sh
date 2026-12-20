@@ -110,8 +110,8 @@ _pf_check_self_executable() {
 #
 # Boundary, so this list is not read as wider than it is: the derivation sees
 # commands invoked through run/run_capture/run_redacted. A command called directly
-# is invisible to it — lib/keys.sh:32 wraps `solana-keygen new` in run() and is
-# seen; lib/keys.sh:33 calls `solana-keygen pubkey` directly and is not. 33 such
+# is invisible to it — lib/keys.sh:38 wraps `solana-keygen new` in run() and is
+# seen; lib/keys.sh:39 calls `solana-keygen pubkey` directly and is not. 33 such
 # direct calls exist in the post-wipe modules today, all from the Ubuntu 24.04
 # base system (coreutils, util-linux, procps, diffutils, findutils, grep, sed,
 # mawk, dash, iproute2, iputils-ping), so none is a live risk. But a NON-base

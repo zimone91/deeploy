@@ -35,7 +35,7 @@ _fd_unit_tag() {
 # attempts; no search line. Its unit binds that file over /etc/resolv.conf for FireBAM
 # alone, and says why (_fd_resolv_unit_lines); the system's resolver stays as it is.
 # The file is beside FireBAM's config, in the release's directory, which phase 4 makes
-# root's and 0755 (lib/fdbuild.sh:259): FireBAM's own user cannot change it.
+# root's and 0755 (lib/fdbuild.sh:284): FireBAM's own user cannot change it.
 # Without that line phase 6 writes FireBAM no file of its own, and writes the unit
 # without the bind and without nsenter; a file an earlier run wrote stays where it is,
 # and the new unit does not bind it. FireBAM then sends to the nameservers itself, and

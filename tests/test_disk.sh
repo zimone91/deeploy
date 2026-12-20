@@ -463,7 +463,7 @@ check "  and says who must unmount it"          "$(grep -c 'Unmount it yourself'
 check "  and still accepts the unmounted one"   "$?" "0"
 
 # --yes is for ordinary confirmations and has never covered disk wipes
-# (lib/common.sh:38, :411). This is a fail, not a prompt, so it cannot be
+# (lib/common.sh:43, :607). This is a fail, not a prompt, so it cannot be
 # answered by a flag — asserted rather than assumed.
 ( ASSUME_YES=1 _disk_assert_eligible /dev/nvme0n1 sda ) >/dev/null 2>&1
 check "ASSUME_YES=1 does not buy the mounted disk" "$?" "1"
