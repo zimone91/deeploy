@@ -30,10 +30,10 @@ fd_logrotate_file() { printf '%s' "${LOGROTATE_FILE:-/etc/logrotate.d/solana}"; 
 # root's and 0755 (lib/fdbuild.sh:259): FireBAM's own user cannot change it.
 # Without that line phase 6 writes FireBAM no file of its own, and writes the unit
 # without the bind and without nsenter; a file an earlier run wrote stays where it is,
-# and nothing binds it. FireBAM then sends to the nameservers itself, and again after
-# timeout/attempts, 2.5 s by default (src/waltz/resolv/fd_adns.c:112-122 of FireBAM
-# v26.11.4). The gaps measured were 0.6-1.1 s long (the unit says where), so that
-# second send comes after them. That is the one box measured, not every host.
+# and the new unit does not bind it. FireBAM then sends to the nameservers itself, and
+# again after timeout/attempts, 2.5 s by default (src/waltz/resolv/fd_adns.c:112-122 of
+# FireBAM v26.11.4). The gaps measured were 0.6-1.1 s long (the unit says where), so
+# that second send comes after them. That is the one box measured, not every host.
 FD_RESOLV_OPTIONS="timeout:15 attempts:3"        # 3 attempts, 5 s apart
 fd_resolv_file()  { printf '%s' "${FD_RESOLV_FILE:-$(fd_dir)/resolv.conf}"; }
 fd_host_resolv()  { printf '%s' "${HOST_RESOLV_CONF:-/etc/resolv.conf}"; }
