@@ -106,6 +106,20 @@ check "Install: the checkout goes to root as root or with sudo; if not, the two 
 check "  and not that it always does"                  "$(para | grep -c 'hands the checkout to root and stops')" "0"
 check "the bootstrap's own header says the same"       "$(grep -c 'SHA256SUMS, hands the checkout to root, and stops' "$ROOT/get-deeploy.sh")|$(tr '\n' ' ' <"$ROOT/get-deeploy.sh" | grep -cF 'It hands the checkout to root when it runs as root or # can call sudo; if that does not work, it prints the two commands that do it.')" "0|1"
 
+echo "== the bootstrap's digest: what it covers, and how the checked bytes are run =="
+# The digest covers what follows the first line; the first line pins the version and is read. The one-liner
+# fetches the script again, so the checked bytes are the saved copy's, and sh <file> runs them.
+check "save, read the first line, compare the rest, run the saved copy" \
+      "$(grep -n -x -F -e 'curl -sSfL https://zim.one/deeploy/v9.9.9-rcX -o get-deeploy.sh' \
+            -e "head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v9.9.9-rcX'" \
+            -e 'tail -n +2 get-deeploy.sh | sha256sum   # or, without coreutils: ... | shasum -a 256' \
+            -e 'sh get-deeploy.sh' "$D/RELEASE_NOTES.md" | cut -d: -f1 | tr '\n' ' ' | awk '{ print NF, ($2 == $1 + 1 && $3 == $2 + 1 && $4 == $3 + 1) ? "in a row" : "apart" }')" "4 in a row"
+# shellcheck disable=SC2016  # the backticks are the page's markdown
+check "  the first line is read, the digest does not cover it" \
+      "$(para | grep -cF 'The first line is the one the endpoint prepends to pin the version, and the digest does not cover it: read it. Everything after it is `get-deeploy.sh` from this tag, byte for byte. The one-liner under Install fetches the script again, so the bytes you checked are the ones in the saved copy, and `sh get-deeploy.sh` runs those.')" "1"
+check "  and the digest is that of the bootstrap"     "$(grep -c -x "$(printf 'boot script\n' | sha256sum | cut -d' ' -f1)" "$D/RELEASE_NOTES.md")" "1"
+check "  no check of a second download"               "$(grep -c 'deeploy/v9.9.9-rcX | tail -n +2' "$D/RELEASE_NOTES.md")|$(para | grep -c 'the one-liner and the file you read are the same file')" "0|0"
+
 echo "== neither refusal is swallowed =="
 # exit 1 (anchor gone) and exit 2 (could not measure) are different answers, and
 # CONTRIBUTING keeps them apart — but for a release they mean the same thing:

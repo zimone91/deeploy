@@ -235,23 +235,26 @@ jobs:
 
           `get-deeploy.sh` is served from `zim.one`, which is not this page. That
           makes this the one check of the two that speaks to provenance rather than
-          to transport.
+          to transport. Save the script, check it, and run the copy you checked:
 
           ```sh
-          curl -sSfL https://zim.one/deeploy/__TAG__ | tail -n +2 | sha256sum
-          # or, without coreutils:  ... | shasum -a 256
+          curl -sSfL https://zim.one/deeploy/__TAG__ -o get-deeploy.sh
+          head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='__TAG__'
+          tail -n +2 get-deeploy.sh | sha256sum   # or, without coreutils: ... | shasum -a 256
+          sh get-deeploy.sh
           ```
 
-          must print
+          The digest must be
 
           ```
           __BOOTSHA__
           ```
 
-          `tail -n +2` drops the single line the endpoint prepends to pin the
-          version. Everything after it is `get-deeploy.sh` from this tag, byte for
-          byte — which is what makes "the one-liner and the file you read are the
-          same file" something you can check rather than something you take on trust.
+          The first line is the one the endpoint prepends to pin the version, and
+          the digest does not cover it: read it. Everything after it is
+          `get-deeploy.sh` from this tag, byte for byte. The one-liner under Install
+          fetches the script again, so the bytes you checked are the ones in the
+          saved copy, and `sh get-deeploy.sh` runs those.
 
           Tags are annotated but **not signed**, so a checksum here proves integrity,
           not authorship.
