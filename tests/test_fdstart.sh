@@ -25,6 +25,11 @@ DRY_RUN=0 common_init
 require_root() { :; }
 said() { grep -c -- "$1" "$WORK/out"; }
 PROC_ROOT="$WORK/proc"; SOLANA_SERVICE="$WORK/solana.service"; PROC_CPUINFO="$WORK/cpuinfo"; HUGEPAGES_1G="$WORK/nr"; MODULE_SYSFS_ROOT="$WORK/module"; AUX_SYSFS_ROOT="$WORK/aux"
+# The host's /etc/resolv.conf decides the form of the unit (fd_unit_text): the test's own file, never the
+# one of the machine it runs on. stub: systemd-resolved's stub, where the unit runs configure through nsenter.
+HOST_RESOLV_CONF="$WORK/host-resolv.conf"; FD_RESOLV_FILE="$WORK/fd-resolv.conf"
+resolv() { if [[ "$1" == stub ]]; then printf '%s\n' 'nameserver 127.0.0.53' 'options edns0 trust-ad'; else printf '%s\n' 'nameserver 203.0.113.53' 'options edns0 trust-ad'; fi >"$HOST_RESOLV_CONF"; }
+resolv plain
 _install_read_cmdline()  { printf 'BOOT_IMAGE=/vmlinuz root=UUID=x ro %s\n' "$BOOTED"; }
 _install_read_isolated() { printf '%s\n' "$ISOLATED"; }
 ethtool() {                                       # -g: the rings, -k: the offloads
@@ -74,6 +79,23 @@ UP='solana.service starts FireBAM v26.11.4 (/opt/firebam/v26.11.4/bin/firedancer
 box mlx5_core; state_set firebam_tag v26.12.0; state_set fd_first_start ok; bad "  the one the unit starts has been started: phase 6 would be an upgrade" "$UP"
 box mlx5_core; rm "$SOLANA_SERVICE";                           bad "there is no unit"                    'solana.service starts nothing, and the release built here is v26.11.4'
 box mlx5_core; printf '[Service]\nExecStart=/opt/other/firedancer run --config x\n' >"$SOLANA_SERVICE"; bad "it starts something else" 'solana.service starts /opt/other/firedancer, and the release'
+
+echo "== the same, where the unit runs configure through nsenter =="
+# On a host with systemd-resolved's stub ExecStartPre= is '+<nsenter> --mount=/proc/1/ns/mnt -- <firedancer> configure …'
+# (fd_unit_text). What the unit starts, and its release, are ExecStart='s in either form.
+NS='^ExecStartPre=+/usr/bin/nsenter --mount=/proc/1/ns/mnt -- /opt/firebam/v26.11.4/bin/firedancer configure init '
+EXEC='/opt/firebam/v26.11.4/bin/firedancer run --config /opt/firebam/v26.11.4/config.toml'
+for host in plain stub; do
+    resolv "$host"; box mlx5_core
+    check "$host: configure through nsenter (the form under test)" "$(grep -c -- "$NS" "$SOLANA_SERVICE")" "$([[ "$host" == stub ]] && echo 1 || echo 0)"
+    check "  what the unit starts, and its release -> ExecStart's"  "$(_fd_unit_exec)|$(_fd_unit_tag)" "$EXEC|v26.11.4"
+    check "  the one that was built -> goes on"                     "$(gate)|$(said 'solana.service starts FireBAM v26.11.4$')" "0|0|1"
+    box mlx5_core; state_set firebam_tag v26.12.0;                  bad "  another one was built after phase 6" "$OTHER"
+done
+# systemd takes the lines in any order. With ExecStartPre= last, a pattern that took it too would read nsenter's line.
+resolv stub; box mlx5_core; awk '/^ExecStartPre=/ { pre = $0; next } { print } /^ExecStart=/ { print pre }' "$SOLANA_SERVICE" >"$WORK/unit" && mv "$WORK/unit" "$SOLANA_SERVICE"
+check "stub, ExecStartPre= after ExecStart= (the order under test) -> ExecStart's all the same" "$(grep -oE '^ExecStart(Pre)?=' "$SOLANA_SERVICE" | tr '\n' ' ')|$(_fd_unit_exec)|$(_fd_unit_tag)|$(gate)" "ExecStart= ExecStartPre= |$EXEC|v26.11.4|0|0"
+resolv plain
 
 echo "== the network card =="
 box ice; mkdir "$MODULE_SYSFS_ROOT/irdma";                     bad "ice: irdma is loaded"               'irdma is loaded'
@@ -251,6 +273,8 @@ UNIT=$'[Service]\nExecStart=/opt/firebam/v2.0.0/bin/firedancer run --config /opt
 used() { swap | grep -oE '/opt/firebam/v[0-9.]+/(bin/firedancer|config.toml)' | sort -u | tr '\n' ' '; }
 check "the unit has another build than phase 4 recorded -> the unit's" "$(used)" "/opt/firebam/v2.0.0/bin/firedancer /opt/firebam/v2.0.0/config.toml "
 check "the process that runs is yet another -> the process's"          "$(RUNS=42; used)" "/opt/firebam/v1.0.0/bin/firedancer /opt/firebam/v1.0.0/config.toml "
+resolv stub; box mlx5_core; UNIT=$(sed 's#/opt/firebam/v26\.11\.4/#/opt/firebam/v2.0.0/#g' "$SOLANA_SERVICE"); resolv plain
+check "  the unit runs configure through nsenter -> its ExecStart's"   "$(grep -c '^ExecStartPre=+/usr/bin/nsenter ' <<<"$UNIT")|$(used)" "1|/opt/firebam/v2.0.0/bin/firedancer /opt/firebam/v2.0.0/config.toml "
 UNIT=none
 check "  control: neither -> what phase 4 recorded"                    "$(used)" "/opt/firebam/v26.11.4/bin/firedancer /opt/firebam/v26.11.4/config.toml "
 unset UNIT

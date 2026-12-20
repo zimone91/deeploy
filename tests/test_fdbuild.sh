@@ -336,6 +336,14 @@ there 0 1 2 3 4 5 6; check "set up and not started: another one -> built, record
 rc1() { there 0 1 2 3 4 5 6 7 8; phase4 'FIREBAM_TAG=v26.12.0' >/dev/null; mark_phase_done 6; state_set fd_first_start ok; before=$(recorded); }
 rc1; check "another one is recorded than the unit starts: that other one -> refused" "$(phase4 'FORCE=1 FIREBAM_TAG=v26.12.0')|$(said "$KEEPS")|$([[ "$(recorded)" == "$before" ]] && echo same)" "1|1|same"
 check "  the one that runs -> built and recorded again, phase 6 stays done" "$(SAYS="26.11.4 ($C1)"; phase4 'FIREBAM_TAG=v26.11.4')|$(recorded | cut -d'|' -f1-3)|$(six)" "0|v26.11.4|$C1|$I3|yes 0"
+# The unit phase 6 writes on a host with systemd-resolved's stub runs configure through nsenter (fd_unit_text):
+# its ExecStartPre= starts with +/usr/bin/nsenter. The release is ExecStart='s all the same.
+stubunit() { printf 'nameserver 127.0.0.53\n' >"$WORK/stub-resolv.conf"; ( HOST_RESOLV_CONF="$WORK/stub-resolv.conf"; fd_unit_text ) >"$SOLANA_SERVICE"; }
+there 0 1 2 3 4 5 6; stubunit
+check "a unit that runs configure through nsenter (the form under test) -> its release" "$(grep -c '^ExecStartPre=+/usr/bin/nsenter ' "$SOLANA_SERVICE")|$(_fd_unit_tag)" "1|v26.11.4"
+check "  the same tag with --force -> built again, phase 6 stays done" "$(SAYS="26.11.4 ($C1)"; phase4 'FORCE=1')|$(six)" "0|yes 0"
+there 0 1 2 3 4 5 6; stubunit
+check "  set up and not started: another one -> phase 6 runs again, and says what the unit starts" "$(phase4 'FIREBAM_TAG=v26.12.0')|$(six)|$(said "solana.service starts FireBAM v26.11.4: the next 'install' runs phase 6 again, for v26.12.0")" "0|no 1|1"
 
 echo "== another FIREBAM_TAG, and 'install' leaves phase 4 out =="
 # skipped <what comes before it>: a plain 'install' with phases 0-7 done, up to the reboot
