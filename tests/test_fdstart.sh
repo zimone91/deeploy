@@ -269,13 +269,19 @@ check "the old validator first"                                   "$(grep -n 'se
 OFF=$(swap)
 check "offbox: the key is read from standard input, and no command carries it" "$(grep -c "set-identity - --vote-history-file" <<<"$OFF")|$(grep -cE '< *[a-z]*\.json|mainnet-validator-keypair' <<<"$OFF")" "1|0"
 check "the vote history is never left out"                        "$(grep -c 'do-not-require' <<<"$OUT$OFF")" "0"
-# After a stop in the middle of a set-identity the newest record of the staked key's votes can be a .bin.swp, in
-# FireBAM's folder or, if the guard moved it, in an archive next to it (share/deeploy-fd-guard.sh, 2). The guard moves it
-# only when it is newer than every .bin and .bin.bak of the key here, and says nothing when it is not: so the text
-# names the journal and both places, and claims nothing more of the guard than that.
+# FireBAM v26.11.4 writes each record of its vote history into the .bin.swp and then swaps it with the .bin
+# (src/discof/votor/fd_votor_tile.c:1253-1288, RENAME_EXCHANGE): at every vote it sends (:2647), before a leader window
+# (:2458) and in a set-identity (:2141, :2233). A stop between the two leaves a .bin.swp newer than the .bin, with or
+# without a set-identity, so the text names the writing and not the set-identity alone. That .bin.swp is in FireBAM's
+# folder or, if the guard moved it, in an archive next to it (share/deeploy-fd-guard.sh, 2). The guard moves it only
+# when it is newer than every .bin and .bin.bak of the key here, says nothing when it is not, and can fail (its unit's
+# 10 s, a rename that fails, a live process): so the text names the journal and both places, says the guard runs and
+# tries, and claims nothing more of it.
 said_all() { sed -E 's/^ +//' <<<"$1" | tr '\n' ' ' | grep -c -F -- "$2"; }
 check "before step c again: the guard's journal, on a line of its own, either way" "$(grep -c '^ *journalctl -u deeploy-fd-guard\.service$' <<<"$OUT$OFF")" "2"
-check "  where to look: FireBAM's folder and the guard's archives next to it, by their paths" "$(said_all "$OUT" "and look in /mnt/ledger/firedancer and /mnt/ledger/firedancer-vh-archive-*: after a stop in the middle of a set-identity, the newest record of the staked key's votes can be a .bin.swp there.")" "1"
+check "  where to look: FireBAM's folder and the guard's archives next to it, by their paths" "$(said_all "$OUT" "and look in /mnt/ledger/firedancer and /mnt/ledger/firedancer-vh-archive-*: if FireBAM stopped while it was writing its vote history, which it does as it votes and not only in a set-identity, the newest record of the staked key's votes can be a .bin.swp there.")" "1"
+check "  why a .bin.swp can be newer: FireBAM writes as it votes, not in a set-identity alone" "$(said_all "$OUT" "which it does as it votes and not only in a set-identity")|$(said_all "$OUT" "in the middle of a set-identity")" "1|0"
+check "  the guard runs before the start and tries to put the history back; no more is promised" "$(said_all "$OUT" "deeploy-fd-guard.service runs before such a start:")|$(said_all "$OUT" "the guard tries to put it back.")|$(said_all "$OUT" "sees to it")|$(said_all "$OUT" "the guard puts it back")" "1|1|0|0"
 check "    FireBAM's data elsewhere -> that archive" "$(said_all "$(node8; state_set fd_base /srv/fd; fd_print_swap_steps /k.json)" "and look in /srv/fd and /srv/fd-vh-archive-*: ")" "1"
 check "  the record with the highest slot, and where to read how to choose it" "$(said_all "$OUT" "Pass a copy of the record with the highest slot; docs/KEY-MODEL.md says how to choose.")" "1"
 check "  and not that this box's .bin is the newest" "$(said_all "$OUT" "history is this box's own vote_history-<staked-pubkey>.bin")" "0"

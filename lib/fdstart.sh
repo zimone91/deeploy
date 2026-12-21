@@ -300,14 +300,14 @@ fd_print_swap_steps() {                           # [<the staked keypair's path>
     info "          ${bin} get-identity --config ${config}"
     info "          ${cli}/solana vote-account $(state_get vote_account_pubkey '<vote account>') | grep -A 3 'Recent Votes'"
     info "     Any restart of FireBAM (a crash, a reboot) brings this box back on the sync identity, and it"
-    info "     does not vote until you repeat step c. deeploy-fd-guard.service sees to it that such a start"
-    info "     succeeds: Firedancer refuses to start while the sync identity's vote history is set aside, as it"
-    info "     is after a key move, and the guard puts it back. Before you repeat step c, read"
+    info "     does not vote until you repeat step c. deeploy-fd-guard.service runs before such a start:"
+    info "     Firedancer refuses to start while the sync identity's vote history is set aside, as it is after"
+    info "     a key move, and the guard tries to put it back. Before you repeat step c, read"
     info "          journalctl -u deeploy-fd-guard.service"
-    info "     and look in ${base} and ${base}-vh-archive-*:"
-    info "     after a stop in the middle of a set-identity, the newest record of the staked key's votes can"
-    info "     be a .bin.swp there. Pass a copy of the record with the highest slot; docs/KEY-MODEL.md says"
-    info "     how to choose."
+    info "     and look in ${base} and ${base}-vh-archive-*: if FireBAM stopped while it was writing its vote"
+    info "     history, which it does as it votes and not only in a set-identity, the newest record of the"
+    info "     staked key's votes can be a .bin.swp there. Pass a copy of the record with the highest slot;"
+    info "     docs/KEY-MODEL.md says how to choose."
 }
 
 fd_print_key_move() {                             # phase 5, and the summary
