@@ -286,6 +286,15 @@ check "    FireBAM's data elsewhere -> that archive" "$(said_all "$(node8; state
 check "  the record with the highest slot, and where to read how to choose it" "$(said_all "$OUT" "Pass a copy of the record with the highest slot; docs/KEY-MODEL.md says how to choose.")" "1"
 check "  and not that this box's .bin is the newest" "$(said_all "$OUT" "history is this box's own vote_history-<staked-pubkey>.bin")" "0"
 check "  and no more of the guard than it does: not that it moved the file, not that it always names the slots" "$(said_all "$OUT" "the guard may have moved")|$(said_all "$OUT" "Its line names the slots")" "0|0"
+# The checks above read the file mode only and count the journal line over both modes: the old reminder in one mode,
+# or two journal lines in one and none in the other, passed them (Astra RC2-DOCS-2, 14). So each mode on its own:
+# the whole reminder, the journal command on exactly one line, and none of the old phrases.
+REMINDER="Any restart of FireBAM (a crash, a reboot) brings this box back on the sync identity, and it does not vote until you repeat step c. deeploy-fd-guard.service runs before such a start: Firedancer refuses to start while the sync identity's vote history is set aside, as it is after a key move, and the guard tries to put it back. Before you repeat step c, read journalctl -u deeploy-fd-guard.service and look in /mnt/ledger/firedancer and /mnt/ledger/firedancer-vh-archive-*: if FireBAM stopped while it was writing its vote history, which it does as it votes and not only in a set-identity, the newest record of the staked key's votes can be a .bin.swp there. Pass a copy of the record with the highest slot; docs/KEY-MODEL.md says how to choose."
+reminder_of() {   # <what one mode printed> -> <the whole reminder: 1> <journal command lines> <old phrases found>
+    echo "$(said_all "$1" "$REMINDER") $(grep -c '^ *journalctl -u deeploy-fd-guard\.service$' <<<"$1") $(sed -E 's/^ +//' <<<"$1" | tr '\n' ' ' | grep -o -F -e 'sees to it' -e 'the guard puts it back' -e 'in the middle of a set-identity' -e "history is this box's own vote_history-<staked-pubkey>.bin" -e 'the guard may have moved' -e 'Its line names the slots' | wc -l | tr -d ' ')"
+}
+check "Both file and offbox print the revised restart reminder and exactly one journal command each" \
+      "file $(reminder_of "$OUT"); offbox $(reminder_of "$OFF")" "file 1 1 0; offbox 1 1 0"
 mkdir -p "$PROC_ROOT/42"; printf '/opt/firebam/v1.0.0/bin/firedancer\0run\0--config\0/opt/firebam/v1.0.0/config.toml\0' >"$PROC_ROOT/42/cmdline"
 UNIT=$'[Service]\nExecStart=/opt/firebam/v2.0.0/bin/firedancer run --config /opt/firebam/v2.0.0/config.toml\nRestart=always\n'
 used() { swap | grep -oE '/opt/firebam/v[0-9.]+/(bin/firedancer|config.toml)' | sort -u | tr '\n' ' '; }
