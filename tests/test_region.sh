@@ -36,6 +36,8 @@ source "$ROOT/lib/config.sh"
 source "$ROOT/lib/validatorcfg.sh"
 # shellcheck source-path=SCRIPTDIR source=../lib/region.sh
 source "$ROOT/lib/region.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/preflight.sh
+source "$ROOT/lib/preflight.sh"
 
 PASS=0; FAIL=0
 check() { if [[ "$2" == "$3" ]]; then PASS=$((PASS+1)); printf '  ok   %s\n' "$1"
@@ -271,6 +273,91 @@ fi
 
 scan
 check "nothing answers: nothing is recorded" "$(state_get suggested_bam_url "<none>")|$(state_get suggested_block_engine_url "<none>")|$(state_get suggested_shred_receiver "<none>")" "<none>|<none>|<none>"
+
+echo "== BAM through Jito's node registry: the way from the box =="
+# curl gives the list from $WORK/list, or fails with the code in $WORK/list.rc; a
+# node connects in the ms $WORK/ms has for its ip, and else not at all (exit 7).
+# Every url it is asked for goes to $WORK/curls.
+curl() {
+    local a u="" hp ms
+    for a; do case "$a" in http://*|https://*) u=$a ;; esac; done
+    printf '%s\n' "$u" >>"$WORK/curls"
+    case "$u" in
+        https://*.*.*.*:*/)
+            hp=${u#https://}; hp=${hp%/}
+            ms=$(awk -v h="$hp" '$1 == h { print $2 }' "$WORK/ms")
+            if [[ -n "$ms" ]]; then awk -v m="$ms" 'BEGIN { printf "%.6f", m / 1000 }'; return 0; fi
+            printf '0.000000'; return 7 ;;
+        *)
+            if [[ -s "$WORK/list.rc" ]]; then return "$(cat "$WORK/list.rc")"; fi
+            if [[ -s "$WORK/list.http" ]]; then case " $* " in *" -f "*) return 22 ;; esac; echo Forbidden; return 0; fi
+            cat "$WORK/list" ;;
+    esac
+}
+node() { printf '{"ip":"%s","grpc_port":%s,"region":"%s"}' "$1" "${2:-50056}" "${3:-ab}"; }
+LIST3="{\"generated_at\":\"2026-12-21T10:00:00Z\",\"nodes\":[$(node 192.0.2.10),$(node 198.51.100.20),$(node 203.0.113.30)]}"
+# probe <list> <ip:port ms>...: the probe of the default list, with these nodes connecting
+probe() {
+    printf '%s' "$1" >"$WORK/list"; shift; : >"$WORK/list.rc"; : >"$WORK/list.http"; : >"$WORK/curls"
+    printf '%s\n' "$@" >"$WORK/ms"
+    region_bam_registry_probe "${URL:-}" >"$WORK/probe" 2>&1
+}
+URL=""
+probe "$LIST3" "192.0.2.10:50056 12.5" "198.51.100.20:50056 7.2" "203.0.113.30:50056 40"
+check "all answer: ok, the closest named, with its time" "$(cat "$WORK/probe")" "ok BAM: 3 of 3 nodes of Jito's registry answer on their gRPC port; the closest, 198.51.100.20:50056, connects in 7.2 ms"
+check "the list asked for is Jito's registry" "$(head -n 1 "$WORK/curls")" "$REG"
+check "every node of the list asked on its gRPC port, in order" "$(tail -n +2 "$WORK/curls" | tr '\n' ' ')" "https://192.0.2.10:50056/ https://198.51.100.20:50056/ https://203.0.113.30:50056/ "
+probe "$LIST3" "192.0.2.10:50056 5" "198.51.100.20:50056 7.2"
+check "another closest node: that one" "$(cat "$WORK/probe")" "ok BAM: 2 of 3 nodes of Jito's registry answer on their gRPC port; the closest, 192.0.2.10:50056, connects in 5.0 ms"
+probe "$LIST3" "203.0.113.30:50056 28"
+check "the closest at 28 ms: warn" "$(cat "$WORK/probe")" "warn BAM: the closest of 1 answering nodes of Jito's registry, 203.0.113.30:50056, connects in 28.0 ms, and the registry takes a node within 30 ms"
+probe "$LIST3" "203.0.113.30:50056 27.9"
+check "the closest at 27.9 ms: ok" "$(cut -c1-3 "$WORK/probe")" "ok "
+probe "$LIST3"
+check "no node connects: warn" "$(cat "$WORK/probe")" "warn BAM: none of the 3 nodes of Jito's registry took a TCP connection on its gRPC port (outbound TCP blocked?)"
+printf '%s' "$LIST3" >"$WORK/list"; echo 22 >"$WORK/list.rc"; : >"$WORK/curls"; region_bam_registry_probe >"$WORK/probe" 2>&1
+check "the list does not come: warn with curl's code" "$(cat "$WORK/probe")" "warn BAM: Jito's node registry $REG did not answer over HTTPS (curl exit 22), and jito-solana takes its BAM node from that list"
+check "  and no node is asked" "$(grep -c ':50056/$' "$WORK/curls")" "0"
+probe "$LIST3"; echo 403 >"$WORK/list.http"; region_bam_registry_probe >"$WORK/probe" 2>&1; : >"$WORK/list.http"
+check "the list answers 403: warn with curl's code, as -f makes it" "$(cat "$WORK/probe")" "warn BAM: Jito's node registry $REG did not answer over HTTPS (curl exit 22), and jito-solana takes its BAM node from that list"
+L40=""; for i in $(seq 1 40); do L40+="${L40:+,}$(node "192.0.2.$i")"; done
+probe "{\"nodes\":[$L40]}" "192.0.2.33:50056 3"
+check "40 nodes in the list: the first 32 are asked, as Jito's probe round" "$(grep -c ':50056/$' "$WORK/curls")|$(grep -c '^warn BAM: none of the 32 nodes' "$WORK/probe")" "32|1"
+probe '{"generated_at":"2026-12-21T10:00:00Z","nodes":[]}'
+check "a list with no node: warn" "$(cat "$WORK/probe")" "warn BAM: Jito's node registry $REG answered, but with no node in it"
+probe "{\"nodes\":[{\"ip\":\"\$(touch $WORK/pwned)\",\"grpc_port\":50056},$(node 192.0.2.10 0),$(node 198.51.100.20 50057)]}" "198.51.100.20:50057 9"
+check "only an IPv4 address with a port is asked, and on the port the list gives" "$(tail -n +2 "$WORK/curls" | tr '\n' ' ')|$([[ -e "$WORK/pwned" ]] && echo pwned)" "https://198.51.100.20:50057/ |"
+URL=https://list.example.invalid/v1/nodes
+probe "$LIST3" "192.0.2.10:50056 6"
+check "another list: that one is asked" "$(head -n 1 "$WORK/curls")" "https://list.example.invalid/v1/nodes"
+URL=""
+
+echo "== BAM through Jito's node registry: in phase 0 =="
+# pf <BAM_URL or ""> <MEV_MODE or ""> [CLIENT]: the region check of phase 0, the
+# count of its warnings in $WORK/pfw
+pf() {
+    : >"$WORK/curls"; UP=("$BE_FIRST")
+    ( unset BAM_URL MEV_MODE CLIENT
+      if [[ -n "$1" ]]; then BAM_URL=$1; fi; if [[ -n "$2" ]]; then MEV_MODE=$2; fi; if [[ -n "${3:-}" ]]; then export CLIENT=$3; fi
+      _PF_WARN=0; _pf_check_region; echo "$_PF_WARN" >"$WORK/pfw" ) >"$WORK/pf" 2>&1
+}
+printf '%s' "$LIST3" >"$WORK/list"; : >"$WORK/list.rc"; printf '%s\n' "198.51.100.20:50056 31" >"$WORK/ms"
+pf "" ""
+check "jito-solana: phase 0 asks Jito's registry" "$(grep -c "^$REG$" "$WORK/curls")" "1"
+check "  and a warning of it is counted" "$(cat "$WORK/pfw")|$(grep -c '\[WARN\] BAM: the closest of 1 answering nodes' "$WORK/pf")" "1|1"
+printf '%s\n' "198.51.100.20:50056 9" >"$WORK/ms"
+pf "" ""
+check "  an ok is not a warning" "$(cat "$WORK/pfw")|$(grep -c '\[OK\] BAM: 1 of 3 nodes' "$WORK/pf")" "0|1"
+pf http://bam.example.invalid:50055 bam
+check "BAM_URL naming one node: Jito's registry is asked" "$(grep -c "^$REG$" "$WORK/curls")" "1"
+pf https://list.example.invalid/v1/nodes bam
+check "BAM_URL naming a list: that list is asked" "$(grep -c '^https://list.example.invalid/v1/nodes$' "$WORK/curls")|$(grep -c "^$REG$" "$WORK/curls")" "1|0"
+pf "" relayer
+check "relayer: no list is asked" "$(grep -c -v ':50056/$' "$WORK/curls")" "0"
+if declare -F client_is_fd >/dev/null; then
+    pf "" "" firebam
+    check "CLIENT=firebam: not this check (FireBAM's preflight has its own)" "$(grep -c "^$REG$" "$WORK/curls")" "0"
+fi
 
 echo ""
 echo "==================================="

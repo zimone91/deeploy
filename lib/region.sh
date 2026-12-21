@@ -166,3 +166,48 @@ region_recommend() {
     info "  With DZ multicast, ${DZ_MULTICAST_SHRED:-233.84.178.1:7733} is appended as a 2nd shred address."
     info "  These are defaults for the config phase — override per host if you prefer."
 }
+
+# --- BAM through Jito's node registry ---------------------------------------
+# region_bam_registry_probe [<list url>] — the way from this box to BAM through
+# Jito's node registry, as jito-solana goes it: the list over HTTPS, then a TCP
+# connect to the gRPC port of each node in it. The connect time stands in for the
+# round trip Jito's probes measure, and the registry takes a node within 30 ms.
+# Reads only. Prints lines whose first word is ok / warn / info.
+REGION_BAM_RTT_WARN_MS="${REGION_BAM_RTT_WARN_MS:-28}"
+REGION_BAM_MAX_NODES="${REGION_BAM_MAX_NODES:-32}"     # Jito's probe round takes up to 32
+region_bam_registry_probe() {
+    local url=${1:-$DEEPLOY_BAM_REGISTRY_URL} list rc=0 pairs ip port t ms tried=0 up=0 best="" bestms=""
+    if ! have curl; then echo "info BAM: curl absent, so Jito's node registry is not probed"; return 0; fi
+    list=$(curl -s -f -m 10 "$url" 2>/dev/null) || rc=$?
+    if (( rc != 0 )); then
+        echo "warn BAM: Jito's node registry ${url} did not answer over HTTPS (curl exit ${rc}), and jito-solana takes its BAM node from that list"
+        return 0
+    fi
+    # {"generated_at":"…","nodes":[{"ip":"…","grpc_port":50056,"region":"…"},…]}: one
+    # "ip port" per node. An entry that is not an IPv4 address and a port is left out.
+    pairs=$(printf '%s' "$list" | tr -d '\n' | awk 'BEGIN { RS = "}" } {
+        ip = ""; port = ""
+        if (match($0, /"ip"[[:space:]]*:[[:space:]]*"[^"]*"/)) { ip = substr($0, RSTART, RLENGTH); sub(/^"ip"[[:space:]]*:[[:space:]]*"/, "", ip); sub(/"$/, "", ip) }
+        if (match($0, /"grpc_port"[[:space:]]*:[[:space:]]*[0-9]+/)) { port = substr($0, RSTART, RLENGTH); sub(/^"grpc_port"[[:space:]]*:[[:space:]]*/, "", port) }
+        if (ip ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && port ~ /^[0-9]+$/ && port + 0 > 0 && port + 0 < 65536) print ip, port
+    }' | head -n "$REGION_BAM_MAX_NODES")
+    if [[ -z "$pairs" ]]; then
+        echo "warn BAM: Jito's node registry ${url} answered, but with no node in it"
+        return 0
+    fi
+    while read -r ip port; do
+        tried=$((tried + 1))
+        t=$(curl -s -o /dev/null --connect-timeout 2 -m 4 -w '%{time_connect}' "https://${ip}:${port}/" 2>/dev/null) || true
+        ms=$(awk -v t="${t:-0}" 'BEGIN { if (t + 0 > 0) printf "%.1f", t * 1000 }')
+        [[ -n "$ms" ]] || continue
+        up=$((up + 1))
+        if [[ -z "$bestms" ]] || awk -v a="$ms" -v b="$bestms" 'BEGIN { exit !(a + 0 < b + 0) }'; then best="${ip}:${port}"; bestms=$ms; fi
+    done <<<"$pairs"
+    if (( up == 0 )); then
+        echo "warn BAM: none of the ${tried} nodes of Jito's registry took a TCP connection on its gRPC port (outbound TCP blocked?)"
+    elif awk -v m="$bestms" -v w="$REGION_BAM_RTT_WARN_MS" 'BEGIN { exit !(m + 0 >= w + 0) }'; then
+        echo "warn BAM: the closest of ${up} answering nodes of Jito's registry, ${best}, connects in ${bestms} ms, and the registry takes a node within 30 ms"
+    else
+        echo "ok BAM: ${up} of ${tried} nodes of Jito's registry answer on their gRPC port; the closest, ${best}, connects in ${bestms} ms"
+    fi
+}

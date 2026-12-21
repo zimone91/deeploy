@@ -401,6 +401,22 @@ _pf_check_region() {
     else
         info "Region scoring unavailable (region.sh not loaded)"
     fi
+    # jito-solana reaches BAM through Jito's node registry (validatorcfg.sh); a BAM_URL
+    # naming one node is replaced by it from v4.5.1-jito on. FireBAM's preflight
+    # checks its own way, and relayer mode has no BAM.
+    if declare -F region_bam_registry_probe >/dev/null 2>&1 && [[ "${MEV_MODE:-bam}" != relayer ]] \
+        && ! { declare -F client_is_fd >/dev/null && client_is_fd; }; then
+        local line url
+        url=${BAM_URL:-$DEEPLOY_BAM_REGISTRY_URL}
+        [[ "${url#*://}" == */?* ]] || url=$DEEPLOY_BAM_REGISTRY_URL
+        while IFS= read -r line; do
+            case "$line" in
+                "ok "*)   pf_ok   "${line#ok }" ;;
+                "warn "*) pf_warn "${line#warn }" ;;
+                *)        info    "${line#info }" ;;
+            esac
+        done < <(region_bam_registry_probe "$url")
+    fi
 }
 
 # --- uplink bandwidth (opt-in active probe to a public CDN) ------------------
