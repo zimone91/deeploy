@@ -154,6 +154,29 @@ check "the bootstrap's own header: save, read the first line, compare the rest; 
             '# If both match, run the copy you checked:' '#   sh get-deeploy.sh' '#' '#')" "the check, then the run alone"
 check "  and no run in the lines of the check" \
       "$(grep -A1 -x -F '#   tail -n +2 get-deeploy.sh | sha256sum   # must print the digest in the release notes' "$ROOT/get-deeploy.sh" | grep -c -x -F '#   sh get-deeploy.sh')" "0"
+# The two checks above look at one line after the tail line, for the exact run line: another line there, such as
+# 'sh ./get-deeploy.sh', with the run still in a block of its own, passed them, and a block pasted whole would run
+# the script (Astra RC2-DOCS-2, 15). So the whole block of the check, from the fence before the curl line to the one
+# after it (in the header, from the '#' line before it to the one after), is these three lines and nothing else.
+# <file> <the line that opens the block> <the line that closes it> <curl> <head> <tail>
+only_check() {
+    local b
+    b=$(O=$2 Z=$3 C=$4 awk '{ l[NR] = $0 } $0 == ENVIRON["C"] { n++; at = NR }
+        END { if (n != 1) { print "the curl line is there " n + 0 " times"; exit }
+              s = at - 1; while (s > 0 && l[s] != ENVIRON["O"]) s--
+              e = at + 1; while (e <= NR && l[e] != ENVIRON["Z"]) e++
+              if (s < 1 || e > NR) { print "no fence around it"; exit }
+              for (i = s + 1; i < e; i++) print l[i] }' "$1")
+    if [[ "$b" == "$4"$'\n'"$5"$'\n'"$6" ]]; then echo "curl, head, tail"; else echo "${b//$'\n'/ | }"; fi
+}
+# shellcheck disable=SC2016  # the backticks are the page's markdown
+check "The entire check block contains only curl, head and tail piped to sha256sum" \
+      "$(only_check "$D/RELEASE_NOTES.md" '```sh' '```' 'curl -sSfL https://zim.one/deeploy/v9.9.9-rcX -o get-deeploy.sh' \
+            "head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v9.9.9-rcX'" \
+            'tail -n +2 get-deeploy.sh | sha256sum   # or, without coreutils: ... | shasum -a 256')|$(only_check "$ROOT/get-deeploy.sh" '#' '#' \
+            "#   curl -sSfL https://zim.one/deeploy/v$V -o get-deeploy.sh" \
+            "#   head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v$V'" \
+            '#   tail -n +2 get-deeploy.sh | sha256sum   # must print the digest in the release notes')" "curl, head, tail|curl, head, tail"
 check "  the first line is read, the digest does not cover it, the saved copy is run" \
       "$(sed -n 's/^# \{0,1\}//p' "$ROOT/get-deeploy.sh" | tr '\n' ' ' | grep -cF 'The first line is the one the endpoint prepends to pin the version, and the digest does not cover it: read it. The one-liners above fetch the script again, so the bytes you checked are the ones in the saved copy, and sh get-deeploy.sh runs those.')" "1"
 check "  and no check of a second download in it"     "$(grep -c 'deeploy/v[^ ]* | tail -n +2' "$ROOT/get-deeploy.sh")" "0"
