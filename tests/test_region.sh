@@ -97,7 +97,7 @@ check "best BE shred"  "$esh" "64.130.50.14:1002"
 
 echo "== region_recommend persists suggestions =="
 region_recommend >/dev/null 2>&1
-check "suggested_bam_url"          "$(state_get suggested_bam_url)"          "http://frankfurt.mainnet.bam.jito.wtf"
+check "no suggested_bam_url: jito-solana takes Jito's node registry" "$(state_get suggested_bam_url "<none>")" "<none>"
 check "suggested_block_engine_url" "$(state_get suggested_block_engine_url)" "https://frankfurt.mainnet.block-engine.jito.wtf"
 check "suggested_shred_receiver"   "$(state_get suggested_shred_receiver)"   "64.130.50.14:1002"
 
@@ -202,10 +202,12 @@ V=$(_vcfg_render_validator_sh)
 check "relayer: no --bam-url" "$(grep -c -- '--bam-url' <<<"$V")" "0"
 
 echo "== region scan: the block engine is chosen without BAM's ping =="
-# ping answers for the hosts in UP only, 8 ms; everything else times out.
+# ping answers for the hosts in UP only, 8 ms; everything else times out. Every
+# host it is asked about goes to $WORK/pings.
 UP=()
 ping() {
     local host=${!#} h
+    printf '%s\n' "$host" >>"$WORK/pings"
     for h in "${UP[@]}"; do
         if [[ "$host" == "$h" ]]; then
             printf '%s\n' "5 packets transmitted, 5 received, 0% packet loss, time 4005ms" \
@@ -217,32 +219,55 @@ ping() {
 # scan <host>...: the region scan with only these hosts answering, from an empty
 # record; its output goes to $WORK/scan.
 scan() {
-    UP=("$@")
+    UP=("$@"); : >"$WORK/pings"
     state_clear suggested_bam_url; state_clear suggested_block_engine_url; state_clear suggested_shred_receiver
     region_recommend >"$WORK/scan" 2>&1
 }
+bam_pings() { grep -c '\.mainnet\.bam\.jito\.wtf$' "$WORK/pings"; }
 read -r _ BE_FIRST SHRED_FIRST <<<"${REGION_BLOCK_ENGINE_HOSTS[0]}"
 read -r _ BE_LAST SHRED_LAST <<<"${REGION_BLOCK_ENGINE_HOSTS[${#REGION_BLOCK_ENGINE_HOSTS[@]}-1]}"
 read -r _ BAM_LAST <<<"${REGION_BAM_HOSTS[${#REGION_BAM_HOSTS[@]}-1]}"
+JITO_LINE="BAM: Jito's node registry picks the BAM node; that needs jito-solana v4.5.1-jito or later"
 
-scan "$BE_FIRST"
-check "no BAM host answers: the block engine that answers is recorded" "$(state_get suggested_block_engine_url "<none>")" "https://$BE_FIRST"
-check "no BAM host answers: its shred receiver is recorded" "$(state_get suggested_shred_receiver "<none>")" "$SHRED_FIRST"
-check "no BAM host answers: no BAM host is recorded" "$(state_get suggested_bam_url "<none>")" "<none>"
-check "the scan says no BAM host answered" "$(grep -c 'BAM URL: *no BAM host answered a ping' "$WORK/scan")" "1"
+echo "-- jito-solana, the client of a box with no CLIENT: no BAM host is asked"
+unset CLIENT
+scan "$BE_FIRST" "$BAM_LAST"          # the BAM host would answer, if it were asked
+check "jito-solana: the block engine that answers is recorded" "$(state_get suggested_block_engine_url "<none>")" "https://$BE_FIRST"
+check "jito-solana: its shred receiver is recorded" "$(state_get suggested_shred_receiver "<none>")" "$SHRED_FIRST"
+check "jito-solana: every block engine is pinged" "$(grep -c '\.mainnet\.block-engine\.jito\.wtf$' "$WORK/pings")" "${#REGION_BLOCK_ENGINE_HOSTS[@]}"
+check "jito-solana: no BAM host is pinged" "$(bam_pings)" "0"
+check "jito-solana: no BAM host is suggested" "$(state_get suggested_bam_url "<none>")" "<none>"
+check "jito-solana: no BAM URL line" "$(grep -c 'BAM URL:' "$WORK/scan")" "0"
+check "jito-solana: one line says the registry picks the node, from v4.5.1-jito" "$(grep -cF "$JITO_LINE" "$WORK/scan")" "1"
 scan "$BE_LAST"
 check "another block engine answers: that one is recorded" "$(state_get suggested_block_engine_url "<none>")" "https://$BE_LAST"
 check "another block engine answers: its shred receiver" "$(state_get suggested_shred_receiver "<none>")" "$SHRED_LAST"
-
 scan "$BAM_LAST"
-check "no block engine answers: the BAM host that answers is recorded" "$(state_get suggested_bam_url "<none>")" "http://$BAM_LAST"
-check "no block engine answers: no block engine is recorded" "$(state_get suggested_block_engine_url "<none>")" "<none>"
+check "no block engine answers: nothing is recorded" "$(state_get suggested_bam_url "<none>")|$(state_get suggested_block_engine_url "<none>")|$(state_get suggested_shred_receiver "<none>")" "<none>|<none>|<none>"
 check "no block engine answers: the scan says which keys to set" "$(grep -c 'No block engine answered a ping (ICMP filtered?): set BLOCK_ENGINE_URL and SHRED_RECEIVER_ADDRESS in deeploy.conf' "$WORK/scan")" "1"
+check "no block engine answers: the line about the registry is there all the same" "$(grep -cF "$JITO_LINE" "$WORK/scan")" "1"
 
-scan "$BAM_LAST" "$BE_FIRST"
-check "both answer: the BAM host is recorded" "$(state_get suggested_bam_url "<none>")" "http://$BAM_LAST"
-check "both answer: the block engine is recorded" "$(state_get suggested_block_engine_url "<none>")" "https://$BE_FIRST"
-check "both answer: the scan names the closest BAM host" "$(grep -cE "BAM URL: +http://$BAM_LAST " "$WORK/scan")" "1"
+if declare -F client_is_fd >/dev/null; then
+    echo "-- CLIENT=firebam: FireBAM before 26.12 takes the closest BAM host, so the BAM table is scored"
+    export CLIENT=firebam
+    scan "$BE_FIRST"
+    check "firebam: every BAM host is pinged" "$(bam_pings)" "${#REGION_BAM_HOSTS[@]}"
+    check "firebam, no BAM host answers: the block engine is recorded" "$(state_get suggested_block_engine_url "<none>")" "https://$BE_FIRST"
+    check "firebam, no BAM host answers: no BAM host is recorded" "$(state_get suggested_bam_url "<none>")" "<none>"
+    check "firebam, no BAM host answers: the scan says so" "$(grep -c 'BAM URL: *no BAM host answered a ping' "$WORK/scan")" "1"
+    check "firebam: no line about jito-solana and the registry" "$(grep -cF "$JITO_LINE" "$WORK/scan")" "0"
+    scan "$BAM_LAST"
+    check "firebam, no block engine answers: the BAM host that answers is recorded" "$(state_get suggested_bam_url "<none>")" "http://$BAM_LAST"
+    check "firebam, no block engine answers: no block engine is recorded" "$(state_get suggested_block_engine_url "<none>")" "<none>"
+    scan "$BAM_LAST" "$BE_FIRST"
+    check "firebam, both answer: the BAM host is recorded" "$(state_get suggested_bam_url "<none>")" "http://$BAM_LAST"
+    check "firebam, both answer: the block engine is recorded" "$(state_get suggested_block_engine_url "<none>")" "https://$BE_FIRST"
+    check "firebam, both answer: the scan names the closest BAM host" "$(grep -cE "BAM URL: +http://$BAM_LAST " "$WORK/scan")" "1"
+    unset CLIENT
+else
+    echo "-- CLIENT=firebam: not in this tree"
+    check "no FireBAM path in this tree (no lib/fd.sh)" "$([[ -e "$ROOT/lib/fd.sh" ]] && echo yes || echo no)" "no"
+fi
 
 scan
 check "nothing answers: nothing is recorded" "$(state_get suggested_bam_url "<none>")|$(state_get suggested_block_engine_url "<none>")|$(state_get suggested_shred_receiver "<none>")" "<none>|<none>|<none>"

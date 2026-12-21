@@ -107,26 +107,40 @@ _region_print() {
         }'
 }
 
-# region_recommend — score both tables, print them, recommend the closest, and
-# persist suggestions for the config phase. Network reads only (no mutation);
-# state writes are suppressed under --dry-run like all DeePloy state.
+# region_recommend — score the block-engine table (and, for FireBAM, the BAM one),
+# print them, recommend the closest, and persist suggestions for the config
+# phase. Network reads only (no mutation); state writes are suppressed under
+# --dry-run like all DeePloy state.
 region_recommend() {
     if ! have ping; then
         warn "ping unavailable — skipping region recommendation (choose a region from bam.dev/validators)"
         return 0
     fi
-    info "Region scan: pinging ${#REGION_BAM_HOSTS[@]} BAM + ${#REGION_BLOCK_ENGINE_HOSTS[@]} block-engine hosts via ICMP (${REGION_PING_COUNT}x)"
-    info "  endpoints: *.mainnet.bam.jito.wtf, *.mainnet.block-engine.jito.wtf"
+    # Only FireBAM takes a BAM host from this scan. jito-solana's BAM node is picked
+    # by Jito's node registry (validatorcfg.sh), so for it no BAM host is pinged and
+    # none is suggested. A tree without the FireBAM path has no client_is_fd.
+    local bam_too=0
+    if declare -F client_is_fd >/dev/null && client_is_fd; then bam_too=1; fi
+    if (( bam_too )); then
+        info "Region scan: pinging ${#REGION_BAM_HOSTS[@]} BAM + ${#REGION_BLOCK_ENGINE_HOSTS[@]} block-engine hosts via ICMP (${REGION_PING_COUNT}x)"
+        info "  endpoints: *.mainnet.bam.jito.wtf, *.mainnet.block-engine.jito.wtf"
+    else
+        info "Region scan: pinging ${#REGION_BLOCK_ENGINE_HOSTS[@]} block-engine hosts via ICMP (${REGION_PING_COUNT}x)"
+        info "  endpoints: *.mainnet.block-engine.jito.wtf"
+        info "  BAM: Jito's node registry picks the BAM node; that needs jito-solana v4.5.1-jito or later"
+    fi
 
-    local bam be best_bam best_be
-    bam=$(region_score_bam)
-    _region_print "BAM hosts (by latency)" "$bam" 0
+    local bam="" be best_bam="" best_be
+    if (( bam_too )); then
+        bam=$(region_score_bam)
+        _region_print "BAM hosts (by latency)" "$bam" 0
+    fi
     be=$(region_score_block_engine)
     _region_print "Block-engine + shred receivers (by latency)" "$be" 1
 
     # Each table stands alone: a block engine that answers is recorded when no BAM
     # host does, and a BAM host when no block engine does.
-    best_bam=$(_region_best "$bam")
+    if (( bam_too )); then best_bam=$(_region_best "$bam"); fi
     best_be=$(_region_best "$be")
     local bam_region bam_host be_region be_host be_shred
     if [[ -n "$best_bam" ]]; then
@@ -143,8 +157,10 @@ region_recommend() {
 
     echo ""
     ok "Recommended (closest by latency):"
-    if [[ -n "$best_bam" ]]; then info "  BAM URL:          http://${bam_host}   (${bam_region})"
-    else info "  BAM URL:          no BAM host answered a ping"; fi
+    if (( bam_too )); then
+        if [[ -n "$best_bam" ]]; then info "  BAM URL:          http://${bam_host}   (${bam_region})"
+        else info "  BAM URL:          no BAM host answered a ping"; fi
+    fi
     info "  Block-engine URL: https://${be_host}   (${be_region})"
     info "  Shred receiver:   ${be_shred}"
     info "  With DZ multicast, ${DZ_MULTICAST_SHRED:-233.84.178.1:7733} is appended as a 2nd shred address."
