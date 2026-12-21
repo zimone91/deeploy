@@ -16,11 +16,14 @@
 # compromise of the repository itself. This bootstrap travels a different one:
 # it is served from zim.one, and its own SHA256 is published in the GitHub
 # release notes, so that one you can cross-check against a second source.
-# Save it, check it, and run the copy you checked:
+# Save it and check it:
 #
 #   curl -sSfL https://zim.one/deeploy/v0.2.0-rc2 -o get-deeploy.sh
 #   head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v0.2.0-rc2'
 #   tail -n +2 get-deeploy.sh | sha256sum   # must print the digest in the release notes
+#
+# If both match, run the copy you checked:
+#
 #   sh get-deeploy.sh
 #
 # The first line is the one the endpoint prepends to pin the version, and the

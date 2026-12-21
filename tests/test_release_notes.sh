@@ -108,12 +108,36 @@ check "the bootstrap's own header says the same"       "$(grep -c 'SHA256SUMS, h
 
 echo "== the bootstrap's digest: what it covers, and how the checked bytes are run =="
 # The digest covers what follows the first line; the first line pins the version and is read. The one-liner
-# fetches the script again, so the checked bytes are the saved copy's, and sh <file> runs them.
-check "save, read the first line, compare the rest, run the saved copy" \
-      "$(grep -n -x -F -e 'curl -sSfL https://zim.one/deeploy/v9.9.9-rcX -o get-deeploy.sh' \
-            -e "head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v9.9.9-rcX'" \
-            -e 'tail -n +2 get-deeploy.sh | sha256sum   # or, without coreutils: ... | shasum -a 256' \
-            -e 'sh get-deeploy.sh' "$D/RELEASE_NOTES.md" | cut -d: -f1 | tr '\n' ' ' | awk '{ print NF, ($2 == $1 + 1 && $3 == $2 + 1 && $4 == $3 + 1) ? "in a row" : "apart" }')" "4 in a row"
+# fetches the script again, so the checked bytes are the saved copy's, and sh <file> runs them. The run is a block
+# of its own, after the digest and a line that says to run only if both match: a block pasted whole must not run the
+# script before anyone has compared them (Astra RC2-DOCS-1, 38).
+lines_of() { grep -n -x -F -e "$2" "$1" | cut -d: -f1 | tr '\n' ' ' | sed 's/ $//'; }   # <file> <exact line> -> its numbers
+# <file> <curl> <head> <tail> <lines between the check and the run, in order> <the run> <the line before it> <after it>
+ran_apart() {
+    local f=$1 c h t s x n prev
+    c=$(lines_of "$f" "$2"); h=$(lines_of "$f" "$3"); t=$(lines_of "$f" "$4"); s=$(lines_of "$f" "$6")
+    for x in "$c" "$h" "$t" "$s"; do [[ "$x" =~ ^[0-9]+$ ]] || { echo "a line is not there once: [$c] [$h] [$t] [$s]"; return; }; done
+    (( h == c + 1 && t == h + 1 )) || { echo "the check is not three lines in a row"; return; }
+    prev=$t
+    while IFS= read -r x; do
+        n=$(lines_of "$f" "$x")
+        if ! [[ "$n" =~ ^[0-9]+$ ]] || (( n <= prev || n >= s )); then
+            echo "[$x] is not there once, between the check and the run"; return
+        fi
+        prev=$n
+    done <<<"$5"
+    [[ "$(sed -n "$((s - 1))p" "$f")|$(sed -n "$((s + 1))p" "$f")" == "$7|$8" ]] || { echo "the run is not a block of its own"; return; }
+    echo "the check, then the run alone"
+}
+# shellcheck disable=SC2016  # the backticks are the page's markdown
+check "save, read the first line, compare the rest; the run alone, after the digest, only if both match" \
+      "$(ran_apart "$D/RELEASE_NOTES.md" 'curl -sSfL https://zim.one/deeploy/v9.9.9-rcX -o get-deeploy.sh' \
+            "head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v9.9.9-rcX'" \
+            'tail -n +2 get-deeploy.sh | sha256sum   # or, without coreutils: ... | shasum -a 256' \
+            "$(printf 'boot script\n' | sha256sum | cut -d' ' -f1)"$'\n''If the first line and the digest match, run the copy you checked:' \
+            'sh get-deeploy.sh' '```sh' '```')" "the check, then the run alone"
+check "  and no run in the block of the check" \
+      "$(grep -A1 -x -F 'tail -n +2 get-deeploy.sh | sha256sum   # or, without coreutils: ... | shasum -a 256' "$D/RELEASE_NOTES.md" | grep -c -x -F 'sh get-deeploy.sh')" "0"
 # shellcheck disable=SC2016  # the backticks are the page's markdown
 check "  the first line is read, the digest does not cover it" \
       "$(para | grep -cF 'The first line is the one the endpoint prepends to pin the version, and the digest does not cover it: read it. Everything after it is `get-deeploy.sh` from this tag, byte for byte. The one-liner under Install fetches the script again, so the bytes you checked are the ones in the saved copy, and `sh get-deeploy.sh` runs those.')" "1"
@@ -123,11 +147,13 @@ check "  no check of a second download"               "$(grep -c 'deeploy/v9.9.9
 # The bootstrap's own header shows the same check, with the version it pins.
 # shellcheck disable=SC2016  # the literal ${DEEPLOY_VERSION:-...} IS what is matched in lib/common.sh
 V=$(sed -n 's/^DEEPLOY_VERSION="\${DEEPLOY_VERSION:-\([^}]*\)}"$/\1/p' "$ROOT/lib/common.sh")
-check "the bootstrap's own header: save, read the first line, compare the rest, run the saved copy" \
-      "$(grep -n -x -F -e "#   curl -sSfL https://zim.one/deeploy/v$V -o get-deeploy.sh" \
-            -e "#   head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v$V'" \
-            -e '#   tail -n +2 get-deeploy.sh | sha256sum   # must print the digest in the release notes' \
-            -e '#   sh get-deeploy.sh' "$ROOT/get-deeploy.sh" | cut -d: -f1 | tr '\n' ' ' | awk '{ print NF, ($2 == $1 + 1 && $3 == $2 + 1 && $4 == $3 + 1) ? "in a row" : "apart" }')" "4 in a row"
+check "the bootstrap's own header: save, read the first line, compare the rest; the run alone, only if both match" \
+      "$(ran_apart "$ROOT/get-deeploy.sh" "#   curl -sSfL https://zim.one/deeploy/v$V -o get-deeploy.sh" \
+            "#   head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v$V'" \
+            '#   tail -n +2 get-deeploy.sh | sha256sum   # must print the digest in the release notes' \
+            '# If both match, run the copy you checked:' '#   sh get-deeploy.sh' '#' '#')" "the check, then the run alone"
+check "  and no run in the lines of the check" \
+      "$(grep -A1 -x -F '#   tail -n +2 get-deeploy.sh | sha256sum   # must print the digest in the release notes' "$ROOT/get-deeploy.sh" | grep -c -x -F '#   sh get-deeploy.sh')" "0"
 check "  the first line is read, the digest does not cover it, the saved copy is run" \
       "$(sed -n 's/^# \{0,1\}//p' "$ROOT/get-deeploy.sh" | tr '\n' ' ' | grep -cF 'The first line is the one the endpoint prepends to pin the version, and the digest does not cover it: read it. The one-liners above fetch the script again, so the bytes you checked are the ones in the saved copy, and sh get-deeploy.sh runs those.')" "1"
 check "  and no check of a second download in it"     "$(grep -c 'deeploy/v[^ ]* | tail -n +2' "$ROOT/get-deeploy.sh")" "0"
