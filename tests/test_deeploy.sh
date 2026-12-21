@@ -443,7 +443,7 @@ before() { _install_read_cmdline() { echo "ro quiet"; }; }                      
 live;   armed; POST_REBOOT=0 install_run >/dev/null 2>&1
 check "(a) install --resume by hand after the reboot, phase 8 passes -> switched off" "$(off)" "1|1|cleared"
 before; armed; POST_REBOOT=0 install_run >/dev/null 2>&1
-check "(b) a run that stops at the reboot -> left as it is"                           "$(off)|$(grep -c '^systemctl enable deeploy-resume.service$' "$CALLS")" "0|0|pending|1"
+check "(b) At the reboot prompt DeePloy calls enable once and does not call disable." "$(off)|$(grep -c '^systemctl enable deeploy-resume.service$' "$CALLS")" "0|0|pending|1"
 before; armed; ONLY_PHASE=6 install_run >/dev/null 2>&1; ONLY_PHASE=""
 check "(c) --only 6 before the reboot, phase 8 not done -> left as it is"             "$(off)|$(grep -c '^validatorcfg_run$' "$RAN")" "0|0|pending|1"
 live;   armed; POST_REBOOT=1 install_run >/dev/null 2>&1; POST_REBOOT=0

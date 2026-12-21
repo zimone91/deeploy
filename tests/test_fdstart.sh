@@ -269,17 +269,18 @@ check "the old validator first"                                   "$(grep -n 'se
 OFF=$(swap)
 check "offbox: the key is read from standard input, and no command carries it" "$(grep -c "set-identity - --vote-history-file" <<<"$OFF")|$(grep -cE '< *[a-z]*\.json|mainnet-validator-keypair' <<<"$OFF")" "1|0"
 check "the vote history is never left out"                        "$(grep -c 'do-not-require' <<<"$OUT$OFF")" "0"
-# FireBAM v26.11.4 writes a record of its vote history into the .bin.swp first and then makes it the .bin
-# (src/discof/votor/fd_votor_tile.c, write_vote_history, :1253): by RENAME_EXCHANGE (:1285) as it votes (:2647), before
-# a leader window (:2458) and when a set-identity leaves the old identity (:2141); by a plain rename (:1279-1284) when
-# the set-identity takes the new one on (:2233). A stop between the two can leave a .bin.swp with a higher slot than
-# the .bin, the same window in both files, or no .bin, with or without a set-identity, so the text names the writing
-# and not the set-identity alone. That .bin.swp is in FireBAM's folder or, if the guard moved it, in an archive next
-# to it (share/deeploy-fd-guard.sh, 2). The guard compares only the records it recognises, by the key inside each, and
-# tries to move a .bin.swp only when its highest slot is above that of every matching .bin and .bin.bak, or when it
-# recognises no such record; it says nothing when it does not, and can fail (its unit's 10 s, a rename that fails, a
-# live process): so the text names the journal and both places, says the guard runs and tries, and claims nothing
-# more of it.
+# FireBAM v26.11.4 (0e888194, src/discof/votor/fd_votor_tile.c) opens both names of its vote history at start
+# (:2932-2939), writes each record into the .bin.swp and then makes it the .bin (write_vote_history, :1262-1288): by
+# RENAME_EXCHANGE (:1285) as it votes (:2644-2647), before a leader window (:2458) and when a set-identity leaves the
+# old identity (:2141); by a plain rename (:1279-1284) when the set-identity takes the new one on (:2229-2234). Even
+# during ordinary voting, a stop before the exchange can leave a higher slot in the .bin.swp or the same window in
+# both files; during a set-identity the incoming identity may have no .bin yet (:2172-2177). So the text names the
+# writing and not the set-identity alone. That .bin.swp is in FireBAM's folder or, if the guard moved it, in an
+# archive next to it (share/deeploy-fd-guard.sh, 2). The guard compares only the records it recognises, by the key
+# inside each, and tries to move a .bin.swp only when its highest slot is above that of every matching .bin and
+# .bin.bak, or when it recognises no such record; it says nothing when it does not, and can fail (its unit's 10 s, a
+# rename that fails, a live process): so the text names the journal and both places, says the guard runs and tries,
+# and claims nothing more of it.
 said_all() { sed -E 's/^ +//' <<<"$1" | tr '\n' ' ' | grep -c -F -- "$2"; }
 check "before step c again: the guard's journal, on a line of its own, either way" "$(grep -c '^ *journalctl -u deeploy-fd-guard\.service$' <<<"$OUT$OFF")" "2"
 check "  where to look: FireBAM's folder and the guard's archives next to it, by their paths" "$(said_all "$OUT" "and look in /mnt/ledger/firedancer and /mnt/ledger/firedancer-vh-archive-*: if FireBAM stopped while it was writing its vote history, which it does as it votes and not only in a set-identity, the newest record of the staked key's votes can be a .bin.swp there.")" "1"
