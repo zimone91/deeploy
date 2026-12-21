@@ -38,7 +38,7 @@ DRY_RUN=0 common_init
 systemctl() { :; }; ln() { :; }
 
 seed() {
-    state_set jito_tag v4.2.1-jito          # a box that has built a supported client
+    state_set jito_tag v4.5.1-jito          # a box that has built a supported client (the BAM floor)
     state_set solana_home /root/solana
     state_set sync_identity /root/solana/unstaked-identity.json
     state_set vote_account_pubkey Vote1111111111111111111111111111111111111111
@@ -400,8 +400,7 @@ echo "== H1: solana.service installs as a REAL file under /etc, not on a data mo
 # systemd loads enabled units at early boot, before local-fs mounts; an on-mount
 # unit ($SOLANA_HOME -> ledger symlink) is unreadable then and dropped from the
 # boot transaction. The default install path must be /etc/systemd/system.
-# stderr apart: the suite's tag (v4.2.1-jito) is below the recommendation, and
-# the render warns about it there.
+# stderr apart: the render's warnings go there.
 ( unset SOLANA_SERVICE; state_set solana_home /root/solana; validatorcfg_resolve_config
   echo "$SOLANA_SERVICE" ) >"$WORK/svpath" 2>"$WORK/svpath.err"
 check "H1: unit path is /etc/systemd/system (root fs)"  "$(cat "$WORK/svpath")" "/etc/systemd/system/solana.service"
@@ -576,36 +575,52 @@ echo "== version floor at RENDER: phase 6 is reachable without phase 4 =="
 # The generated validator.sh's own header tells the operator to regenerate with
 # `install --only 6`, which skips phase 4 entirely — so a box built on an older
 # client can land here and be handed flags its binary rejects.
+# The general floor (v4.2.0-jito) is MEV_MODE=relayer's; the BAM floor has its section below.
 seed; state_set dz_enabled false
 state_set jito_tag v4.0.0-jito
-VFOUT=$( ( unset JITO_TAG; MEV_MODE=bam validatorcfg_resolve_config ) 2>&1 ); VFRC=$?
+VFOUT=$( ( unset JITO_TAG; MEV_MODE=relayer validatorcfg_resolve_config ) 2>&1 ); VFRC=$?
 check "recorded 4.0.0 -> render refused"        "$VFRC" "1"
 check "refusal names the render, not the build" "$(grep -c 'refusing to render validator.sh' <<<"$VFOUT")" "1"
 check "refusal names the flag the render passes, none it no longer does" "$(grep -c 'passes --no-xdp where XDP is off, and --no-xdp first exists in' <<<"$VFOUT")|$(grep -c 'poh-pinned-cpu-core' <<<"$VFOUT")" "1|0"
 check "refusal points at the upgrade path"      "$(grep -c 'upgrade' <<<"$VFOUT")" "1"
 state_set jito_tag v4.2.1-jito
-( unset JITO_TAG; MEV_MODE=bam validatorcfg_resolve_config ) >/dev/null 2>&1
+( unset JITO_TAG; MEV_MODE=relayer validatorcfg_resolve_config ) >/dev/null 2>&1
 check "recorded 4.2.1 -> proceeds"              "$?" "0"
 # env/conf tag WINS over the recorded one (same precedence as everywhere else)
-( JITO_TAG=v4.0.0-jito MEV_MODE=bam validatorcfg_resolve_config ) >/dev/null 2>&1
+( JITO_TAG=v4.0.0-jito MEV_MODE=relayer validatorcfg_resolve_config ) >/dev/null 2>&1
 check "env tag below floor overrides good state -> refused" "$?" "1"
 state_set jito_tag v4.0.0-jito
-( JITO_TAG=v4.2.1-jito MEV_MODE=bam validatorcfg_resolve_config ) >/dev/null 2>&1
+( JITO_TAG=v4.2.1-jito MEV_MODE=relayer validatorcfg_resolve_config ) >/dev/null 2>&1
 check "env tag above floor overrides old state -> ok"       "$?" "0"
 # Below the recommendation: rendered, with one warning that names it.
-VRW=$( ( JITO_TAG=v4.2.1-jito MEV_MODE=bam validatorcfg_resolve_config ) 2>&1 ); VRWRC=$?
+VRW=$( ( JITO_TAG=v4.2.1-jito MEV_MODE=relayer validatorcfg_resolve_config ) 2>&1 ); VRWRC=$?
 check "env tag below the recommendation -> rendered (rc 0)" "$VRWRC" "0"
 check "  with one warning naming the recommendation"        "$(grep -c "below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}" <<<"$VRW")" "1"
-VRN=$( ( JITO_TAG="${DEEPLOY_RECOMMENDED_JITO_TAG:-v4.3.2-jito}" MEV_MODE=bam validatorcfg_resolve_config ) 2>&1 )
+VRN=$( ( JITO_TAG="${DEEPLOY_RECOMMENDED_JITO_TAG:-v4.3.2-jito}" MEV_MODE=relayer validatorcfg_resolve_config ) 2>&1 )
 check "the recommended tag -> no such warning"              "$(grep -c 'below the recommended' <<<"$VRN")" "0"
-VRP=$( ( JITO_TAG=v4.5.0-rc.1-jito MEV_MODE=bam validatorcfg_resolve_config ) 2>&1 ); VRPRC=$?
+VRP=$( ( JITO_TAG=v4.5.0-rc.1-jito MEV_MODE=relayer validatorcfg_resolve_config ) 2>&1 ); VRPRC=$?
 check "v4.5.0-rc.1-jito -> rendered, with the warning"      "$VRPRC|$(grep -c 'v4.5.0-rc.1-jito is below the recommended' <<<"$VRP")" "0|1"
 # nothing known at all -> proceed, but SAY what is being assumed
 state_clear jito_tag
-VFW=$( ( unset JITO_TAG; MEV_MODE=bam validatorcfg_resolve_config ) 2>&1 ); VFWRC=$?
+VFW=$( ( unset JITO_TAG; MEV_MODE=relayer validatorcfg_resolve_config ) 2>&1 ); VFWRC=$?
 check "no tag anywhere -> proceeds"             "$VFWRC" "0"
 check "no tag -> warns and names the assumption" "$(grep -c 'assuming >=' <<<"$VFW")" "1"
-state_set jito_tag v4.2.1-jito   # leave a supported tag for any later section
+state_set jito_tag v4.5.1-jito   # leave a supported tag for any later section
+
+echo "== the BAM floor at RENDER: phase 6 writes Jito's node registry, which needs jito-solana v4.5.1-jito or later =="
+# The order for a box on an older client: the client moves first (upgrade), then phase 6.
+vbam() { if [[ -n "${1:-}" ]]; then ( unset JITO_TAG; MEV_MODE=$1 validatorcfg_resolve_config ) >"$WORK/vbam.out" 2>&1
+         else ( unset JITO_TAG MEV_MODE; validatorcfg_resolve_config ) >"$WORK/vbam.out" 2>&1; fi; printf '%s' "$?"; }
+seed; state_set dz_enabled false
+state_set jito_tag v4.5.0-jito
+check "recorded v4.5.0-jito, bam -> render refused"       "$(vbam bam)" "1"
+check "  the reason, and the order: the client first"     "$(grep -cF "refusing to render validator.sh for 'v4.5.0-jito': v4.5.0-jito comes before v4.5.1-jito, and Jito's node registry needs jito-solana v4.5.1-jito or later; with MEV_MODE=bam DeePloy writes the registry as the BAM address. Move the client first, then run this phase again: ${DEEPLOY_CMD} upgrade, to v4.5.1-jito or newer." "$WORK/vbam.out")" "1"
+check "  MEV_MODE unset is bam: refused too"              "$(vbam)" "1"
+check "  relayer: rendered, its floor stays v4.2.0-jito"  "$(vbam relayer)" "0"
+state_set jito_tag v4.5.1-rc.1-jito
+check "recorded v4.5.1-rc.1-jito, bam -> refused: a prerelease comes before it" "$(vbam bam)" "1"
+state_set jito_tag v4.5.1-jito
+check "recorded v4.5.1-jito, bam -> rendered"             "$(vbam bam)" "0"
 
 echo ""
 echo "==================================="

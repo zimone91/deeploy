@@ -36,6 +36,9 @@ DRY_RUN=0 common_init
 CALLS="$WORK/calls"; : >"$CALLS"
 systemctl() { echo "systemctl $*" >>"$CALLS"; }
 
+# The tag sections below use tags under the BAM floor: the box they stand for was rendered for
+# MEV_MODE=relayer, whose floor (v4.2.0-jito) is the one they test. The BAM floor has a section of its own.
+state_set mev_mode relayer
 echo "== check_releases: default = current tag (no auto-jump to latest) =="
 _upgrade_fetch_tags() { case "$1" in *jito-solana*) printf 'v4.2.1-jito\nv4.2.0-jito\nv4.1.2-jito\n';;
                                      *agave*)       printf 'v4.2.1\nv4.2.0\n';; esac; }
@@ -93,6 +96,26 @@ ask() { REPLY="v4.5.0-rc.1-jito"; }
 UPR=$( ( upgrade_check_releases; echo "CHOSEN $UPGRADE_TAG" ) 2>&1 ); UPRRC=$?
 check "v4.5.0-rc.1-jito -> proceeds, with the recommendation's warning" "$UPRRC|$(lines_with CHOSEN "$UPR")|$(lines_with WARN "$UPR" | grep -c 'v4.5.0-rc.1-jito is below the recommended')" "0|CHOSEN v4.5.0-rc.1-jito|1"
 unset -f ask
+state_clear mev_mode
+
+echo "== the BAM floor: a box rendered for MEV_MODE=bam is not upgraded below v4.5.1-jito =="
+# Its validator.sh names Jito's node registry, which needs jito-solana v4.5.1-jito or later.
+_upgrade_fetch_tags() { case "$1" in *jito-solana*) printf 'v4.5.1-jito\nv4.5.0-jito\n';; *agave*) printf 'v4.5.1\n';; esac; }
+ask() { REPLY="$UPBAM_TAG"; }
+upbam() { UPBAM_TAG=$1; ( upgrade_check_releases && echo "CHOSEN $UPGRADE_TAG" ) >"$WORK/upbam.out" 2>&1
+          printf '%s|%s' "$?" "$(grep -c '^CHOSEN ' "$WORK/upbam.out")"; }
+state_set jito_tag v4.5.1-jito; state_set mev_mode bam
+check "bam box, to v4.5.0-jito -> refused"                    "$(upbam v4.5.0-jito)" "1|0"
+check "  the reason, and the tag to choose"                   "$(grep -cF "refusing to upgrade to 'v4.5.0-jito': v4.5.0-jito comes before v4.5.1-jito, and Jito's node registry needs jito-solana v4.5.1-jito or later; with MEV_MODE=bam DeePloy writes the registry as the BAM address. Choose v4.5.1-jito or newer." "$WORK/upbam.out")" "1"
+check "  to v4.5.1-rc.1-jito -> refused: a prerelease comes before it" "$(upbam v4.5.1-rc.1-jito)" "1|0"
+check "bam box, to v4.5.1-jito -> proceeds"                   "$(upbam v4.5.1-jito)" "0|1"
+state_clear mev_mode
+check "no mode recorded: taken for bam, v4.5.0-jito refused"  "$(upbam v4.5.0-jito)" "1|0"
+state_set mev_mode relayer
+check "relayer box, to v4.5.0-jito -> proceeds: its floor stays v4.2.0-jito" "$(upbam v4.5.0-jito)" "0|1"
+check "  the box's recorded mode decides, not MEV_MODE in the environment" "$(MEV_MODE=bam upbam v4.5.0-jito)" "0|1"
+unset -f ask
+state_clear mev_mode; state_set jito_tag v4.2.1-jito
 
 echo "== R10-1: live-identity guard (getIdentity, fail-closed) =="
 # Only system-level seams are mocked — pgrep (is the process up), curl (the
@@ -277,10 +300,15 @@ check "7f: malformed body -> clean empty, rc0 under -Eeuo" "${RC7F}/${OUT7F}" "0
 curl() { printf ''; }                                # dead network / empty reply
 OUT7F2=$( set -Eeuo pipefail; _upgrade_fetch_tags x/y ); RC7F2=$?
 check "7f: empty reply -> clean empty, rc0"                "${RC7F2}/${OUT7F2}" "0/"
-# and the tag chooser still defaults to CURRENT when the lists are empty
-state_set jito_tag v4.2.0-jito
+# and the tag chooser still defaults to CURRENT when the lists are empty (a box on the pin).
+# The sections above replaced ask and then unset it, which took common.sh's own with it: the
+# chooser got "command not found", and a REPLY left from the first section stood in for the
+# answer. Put the real ask back, and give REPLY a value that is no tag.
+eval "$(sed -n '/^ask() {/,/^}/p' "$ROOT/lib/common.sh")"
+REPLY=stale
+state_set jito_tag v4.5.1-jito
 upgrade_check_releases >/dev/null 2>&1
-check "7f: empty tag lists -> chooser defaults to current" "$UPGRADE_TAG" "v4.2.0-jito"
+check "7f: empty tag lists -> chooser defaults to current" "$UPGRADE_TAG" "v4.5.1-jito"
 
 echo ""
 echo "==================================="

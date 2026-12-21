@@ -282,6 +282,26 @@ deeploy_tag_order() {                             # <tag>
     printf '%s %s %s' "$head" "$stage" "$n"
 }
 
+# Why <tag> is below the floor of MEV_MODE=bam: prints it and returns 1; nothing and
+# 0 when it is not, or when <mode> is relayer. Ordered like the note below, so a
+# prerelease comes before its release: v4.5.1-rc.1-jito is below
+# DEEPLOY_MIN_JITO_BAM_TAG. Garbage prints nothing: refusing it is the floor's job,
+# and every caller runs that first.
+deeploy_tag_bam_problem() {                       # <tag> <MEV_MODE>
+    [[ "${2:-bam}" == bam ]] || return 0
+    local i; local -a tag_nums min_nums
+    read -r -a tag_nums <<<"$(deeploy_tag_order "${1:-}")"
+    read -r -a min_nums <<<"$(deeploy_tag_order "${DEEPLOY_MIN_JITO_BAM_TAG:-}")"
+    (( ${#tag_nums[@]} == 5 && ${#min_nums[@]} == 5 )) || return 0
+    for i in 0 1 2 3 4; do
+        (( 10#${tag_nums[i]} == 10#${min_nums[i]} )) && continue
+        (( 10#${tag_nums[i]} > 10#${min_nums[i]} )) && return 0
+        printf "%s comes before %s, and Jito's node registry needs jito-solana %s or later; with MEV_MODE=bam DeePloy writes the registry as the BAM address" "$1" "$DEEPLOY_MIN_JITO_BAM_TAG" "$DEEPLOY_MIN_JITO_BAM_TAG"
+        return 1
+    done
+    return 0
+}
+
 # Prints one line when <tag> comes before DEEPLOY_RECOMMENDED_JITO_TAG, nothing
 # otherwise. The floor above reads the numbers alone; this counts a prerelease as
 # older than its release too, because the recommendation is SFDP's minimum and

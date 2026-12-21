@@ -47,6 +47,9 @@ JITO_TAG="v3.1.14-jito"
 echo "== version floor: refuse to BUILD below the minimum client (phase 4, pre-build) =="
 # The whole point of checking here: an old tag builds to the end and only
 # then produces a binary that rejects the rendered argv.
+# The general floor is MEV_MODE=relayer's; with bam, the default, the BAM floor
+# (v4.5.1-jito) refuses every tag here, and has its own section below.
+MEV_MODE=relayer
 state_clear jito_tag
 ( JITO_TAG=v4.0.0-jito toolchain_resolve_config ) >/dev/null 2>&1
 check "4.0.0 -> resolve fails"                 "$?" "1"
@@ -68,11 +71,14 @@ JITO_TAG=v4.2.1-jito toolchain_resolve_config >/dev/null 2>&1
 check "supported v4.2.1-jito -> ok"            "$?" "0"
 check "accepted tag recorded to state"         "$(state_get jito_tag)" "v4.2.1-jito"
 JITO_TAG="v3.1.14-jito"    # restore the suite-wide fixture for the sections below
+unset MEV_MODE
 
 echo "== tag shape: a -jito.N tag is accepted, a bare Agave tag is refused (phase 4) =="
 # rc8 warned on v4.3.0-jito.0 ("does not end in -jito") and only warned on a bare
 # Agave v4.3.0, which clears the floor on its numbers. RESOLVED is echoed after
 # the call in the same subshell: present means the function ran to its end.
+# The tags here sit below the BAM floor: relayer's floor is the one they clear.
+MEV_MODE=relayer
 state_clear jito_tag
 TSOUT=$( ( JITO_TAG=v4.3.0-jito.0 toolchain_resolve_config; echo RESOLVED ) 2>&1 ); TSRC=$?
 check "v4.3.0-jito.0 -> resolve ok"            "$TSRC" "0"
@@ -94,6 +100,27 @@ check "refusal names the tag and the shape"    "$(grep -cF "'v4.3.0': it is not 
 check "refusal spells out the form"            "$(grep -cF 'vMAJOR.MINOR.PATCH[-alpha.N|-beta.N|-rc.N]-jito[.N]' <<<"$TSOUT")" "1"
 check "refusal stops the run"                  "$(lines_with RESOLVED "$TSOUT")" ""
 check "refusal records NO tag to state"        "$(state_get jito_tag '<none>')" "<none>"
+unset MEV_MODE
+
+echo "== the BAM floor: with MEV_MODE=bam a tag below v4.5.1-jito is refused before the build =="
+# DeePloy writes Jito's node registry as the BAM address, and the registry needs jito-solana v4.5.1-jito or later.
+bamfloor() {                                      # <tag> [<MEV_MODE>] -> rc|ran to its end|recorded tag; output in $WORK/bf.out
+    state_clear jito_tag
+    if [[ -n "${2:-}" ]]; then ( MEV_MODE=$2 JITO_TAG=$1 toolchain_resolve_config && echo RESOLVED ) >"$WORK/bf.out" 2>&1
+    else ( JITO_TAG=$1 toolchain_resolve_config && echo RESOLVED ) >"$WORK/bf.out" 2>&1; fi
+    printf '%s|%s|%s' "$?" "$(grep -c '^RESOLVED$' "$WORK/bf.out")" "$(state_get jito_tag '<none>')"
+}
+BAMWHY="and Jito's node registry needs jito-solana v4.5.1-jito or later; with MEV_MODE=bam DeePloy writes the registry as the BAM address. Choose v4.5.1-jito or newer."
+for t in v4.5.0-jito v4.4.2-jito v4.5.1-rc.1-jito; do
+    check "bam, $t -> refused before anything is recorded" "$(bamfloor "$t" bam)" "1|0|<none>"
+    check "  the reason, and the tag to choose"            "$(grep -cF "refusing to build '$t': $t comes before v4.5.1-jito, $BAMWHY" "$WORK/bf.out")" "1"
+done
+check "MEV_MODE unset is bam: v4.5.0-jito refused too"     "$(bamfloor v4.5.0-jito)" "1|0|<none>"
+for t in v4.5.1-jito v4.5.1-jito.1 v4.6.0-jito; do
+    check "bam, $t -> resolves"                            "$(bamfloor "$t" bam)" "0|1|$t"
+done
+check "relayer, v4.5.0-jito -> resolves: its floor stays v4.2.0-jito" "$(bamfloor v4.5.0-jito relayer)" "0|1|v4.5.0-jito"
+state_clear jito_tag
 
 echo "== anza CLI: one release of its own, whatever the jito tag =="
 # Up to 0.1.1 it was the release named by the jito tag's base. Agave 4.5.0 has none, and the pin could not be
@@ -127,8 +154,10 @@ tag_check() {                                     # <tag> [stdin] -> output; net
     ( git()  { echo "git $* [prompt=${GIT_TERMINAL_PROMPT:-unset}]" >>"$NETLOG"; [[ "$1" == ls-remote ]] && return "$LSR_RC"; return 0; }
       curl() { local code=404; echo "curl $*" >>"$NETLOG"; [[ "${!#}" == https://release.anza.xyz/v4.4.2/install ]] && code=$ANZA_CODE
                printf '%s' "$code"; [[ "$code" != 000 ]]; }
-      JITO_TAG="$1" toolchain_check_tag; echo "CHECKED rc=$?" ) 2>&1
+      MEV_MODE="${TC_MODE:-relayer}" JITO_TAG="$1" toolchain_check_tag; echo "CHECKED rc=$?" ) 2>&1
 }
+# The tags of these cases sit below the BAM floor, and the cases are about the repository and the Anza
+# release: they run as relayer, whose floor they clear. TC_MODE=bam: the BAM floor's own section.
 state_set jito_tag untouched
 OUT=$(tag_check v4.3.0-jito.0)
 check "R10-7d: tag and Anza release both there -> checked, rc 0" "$(lines_with CHECKED "$OUT")|$(grep -c 'v4.3.0-jito.0 exists in https://github.com/jito-foundation/jito-solana.git, and so does the Anza CLI release v4.4.2' <<<"$OUT")" "CHECKED rc=0|1"
@@ -145,7 +174,7 @@ LSR_RC=0; ANZA_CODE=404; OUT=$(tag_check v4.3.0-jito.0)
 check "R10-7d: Anza has no such release -> refused as not existing" "$(lines_with CHECKED "$OUT")|$(grep -c 'the Anza CLI release v4.4.2, which phase 4 installs, does not exist (https://release.anza.xyz/v4.4.2/install answered 404)' <<<"$OUT")" "|1"
 # The other way round: the release of the tag's base is there and the one phase 4 installs is not.
 OUT=$( ( git() { return 0; }; curl() { case "${!#}" in */v4.5.0/install) printf 200 ;; *) printf 404 ;; esac; }
-         JITO_TAG=v4.5.0-jito toolchain_check_tag; echo "CHECKED rc=$?" ) 2>&1 )
+         MEV_MODE=relayer JITO_TAG=v4.5.0-jito toolchain_check_tag; echo "CHECKED rc=$?" ) 2>&1 )
 check "the base's release is there, the one phase 4 installs is not -> refused" "$(lines_with CHECKED "$OUT")|$(grep -c 'the Anza CLI release v4.4.2, which phase 4 installs, does not exist' <<<"$OUT")" "|1"
 ANZA_CODE=000; OUT=$(tag_check v4.3.0-jito.0)
 check "R10-7d: Anza does not answer (000) -> refused as unchecked" "$(lines_with CHECKED "$OUT")|$(grep -c 'could not check the Anza CLI release v4.4.2, which phase 4 installs (https://release.anza.xyz/v4.4.2/install answered 000)' <<<"$OUT")|$(grep -c 'does not exist' <<<"$OUT")" "|1|0"
@@ -172,9 +201,15 @@ check "phase 4: no tag, bare Enter -> the pin, recorded" "$(lines_with RESOLVED 
 # curl's status sits inside $( ): under the production traps the refusal comes out alone.
 ANZA_CODE=000
 OUT=$( ( git() { return 0; }; curl() { printf 000; return 7; }
-         set -Eeuo pipefail; deeploy_init_traps; JITO_TAG=v4.3.0-jito.0 toolchain_check_tag ) 2>&1 ); RC=$?
+         set -Eeuo pipefail; deeploy_init_traps; MEV_MODE=relayer JITO_TAG=v4.3.0-jito.0 toolchain_check_tag ) 2>&1 ); RC=$?
 check "R10-7d: under the production traps the refusal comes out alone" "$RC|$(grep -cE 'line [0-9]+:' <<<"$OUT")|$(grep -c 'could not check the Anza CLI release' <<<"$OUT")" "1|0|1"
 ANZA_CODE=200; state_clear jito_tag
+# Phase 3 asks the BAM floor too, before the repository: the disks are not erased for a tag phase 4 would refuse.
+OUT=$(TC_MODE=bam tag_check v4.5.0-jito)
+check "phase 3, bam, v4.5.0-jito -> refused before the repository is asked" "$(lines_with CHECKED "$OUT")|$(grep -c '^git ls-remote' "$NETLOG")|$(grep -cF "refusing to build 'v4.5.0-jito': v4.5.0-jito comes before v4.5.1-jito" <<<"$OUT")" "|0|1"
+OUT=$(TC_MODE=bam tag_check v4.5.1-jito)
+check "  bam, v4.5.1-jito -> checked, the repository asked"                  "$(lines_with CHECKED "$OUT")|$(grep -c '^git ls-remote' "$NETLOG")" "CHECKED rc=0|1"
+state_clear jito_tag
 
 echo "== the pin is at its pinned commit; any other tag is named by its commit =="
 # toolchain_check_commit reads HEAD after the checkout. The suite-wide git mock

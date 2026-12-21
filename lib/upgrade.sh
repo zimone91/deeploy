@@ -58,6 +58,9 @@ upgrade_check_releases() {
     local why note
     why="$(deeploy_tag_floor_problem "$UPGRADE_TAG")" \
         || fail "refusing to upgrade to '${UPGRADE_TAG}': ${why}. The validator.sh on this box passes --no-xdp where XDP is off, and --no-xdp first exists in ${DEEPLOY_MIN_JITO_TAG}. Choose ${DEEPLOY_MIN_JITO_TAG} or newer."
+    # And the BAM floor, with the mode the validator.sh on this box was rendered for.
+    why="$(deeploy_tag_bam_problem "$UPGRADE_TAG" "$(state_get mev_mode "${MEV_MODE:-bam}")")" \
+        || fail "refusing to upgrade to '${UPGRADE_TAG}': ${why}. Choose ${DEEPLOY_MIN_JITO_BAM_TAG} or newer."
     note="$(deeploy_tag_recommendation_note "$UPGRADE_TAG")"
     [[ -z "$note" ]] || warn "${note}. Upgrading to it anyway."
 }

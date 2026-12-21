@@ -94,6 +94,9 @@ _toolchain_tag_resolve() {
     local why note
     why="$(deeploy_tag_floor_problem "$JITO_TAG")" \
         || fail "refusing to build '${JITO_TAG}': ${why}. DeePloy generates a validator.sh that passes --no-xdp where XDP is off, and --no-xdp first exists in ${DEEPLOY_MIN_JITO_TAG} — an older client rejects the argv and never starts, after the entire build. Set JITO_TAG to ${DEEPLOY_MIN_JITO_TAG} or newer."
+    # And the BAM floor, with the mode phase 6 will render (validatorcfg.sh).
+    why="$(deeploy_tag_bam_problem "$JITO_TAG" "${MEV_MODE:-bam}")" \
+        || fail "refusing to build '${JITO_TAG}': ${why}. Choose ${DEEPLOY_MIN_JITO_BAM_TAG} or newer."
     note="$(deeploy_tag_recommendation_note "$JITO_TAG")"
     [[ -z "$note" ]] || warn "${note}. Building it anyway."
 }

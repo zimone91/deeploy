@@ -549,6 +549,27 @@ UWHY=$(deeploy_tag_floor_problem v4.2.1-jito "not-a-tag"); URC=$?
 check "bad floor -> rc1"                 "$URC" "1"
 check "bad floor -> named internal"      "$(grep -c 'internal: version floor' <<<"$UWHY")" "1"
 
+echo "== the BAM floor: with MEV_MODE=bam, v4.5.1-jito, a prerelease of it below =="
+check "the BAM floor is v4.5.1-jito"                       "${DEEPLOY_MIN_JITO_BAM_TAG:-<none>}" "v4.5.1-jito"
+check_true "  it clears the general floor"                 "deeploy_tag_floor_problem \"\${DEEPLOY_MIN_JITO_BAM_TAG:-}\" >/dev/null"
+check_true "  the pin clears it"                           "deeploy_tag_bam_problem \"\${DEEPLOY_PIN_JITO_TAG:-}\" bam >/dev/null"
+while read -r t m want; do
+    deeploy_tag_bam_problem "$t" "$m" >/dev/null; check "  $t, $m -> $want" "$?" "$want"
+done <<'ROWS'
+v4.5.0-jito bam 1
+v4.5.1-rc.9-jito bam 1
+v4.4.99-jito bam 1
+v4.5.1-jito bam 0
+v4.5.1-jito.2 bam 0
+v4.5.2-jito bam 0
+v4.10.0-jito bam 0
+v5.0.0-alpha.0-jito bam 0
+v4.5.0-jito relayer 0
+latest bam 0
+ROWS
+check "  the reason names both tags, the registry and the mode" "$(deeploy_tag_bam_problem v4.5.0-jito bam)" "v4.5.0-jito comes before v4.5.1-jito, and Jito's node registry needs jito-solana v4.5.1-jito or later; with MEV_MODE=bam DeePloy writes the registry as the BAM address"
+check "  no mode given is bam"                             "$(deeploy_tag_bam_problem v4.5.0-jito >/dev/null; echo $?)" "1"
+
 echo "== recommendation: below it a note, never a refusal =="
 # ${…:-}: without the constant (the old tree) these checks fail instead of set -u
 # killing the file.
@@ -577,7 +598,7 @@ check "the previous pin v4.4.0-jito is below the recommendation now" \
       "$RNOTE" "v4.4.0-jito is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.5.0 or newer from epoch 1113"
 IJ=$(tr '\n' ' ' <"$ROOT/docs/INSTALL.md" | tr -s ' ')
 check "INSTALL: the recommendation's reason is SFDP's requirement; no 'before Alpenglow' in lib, docs, README or the example conf" \
-      "$(grep -cF 'requires Agave 4.5.0 or newer from epoch 1113. A tag below it gets a warning' <<<"$IJ")|$(grep -rnF 'before Alpenglow' "$ROOT/lib" "$ROOT/docs" "$ROOT/README.md" "$ROOT/deeploy.conf.example" | grep -c .)" "1|0"
+      "$(grep -cF 'requires Agave 4.5.0 or newer from epoch 1113. The floor the code enforces depends on `MEV_MODE`.' <<<"$IJ")|$(grep -cF 'A tag that clears the floor but is below the recommendation only gets a warning, at the build, the upgrade and the render, and the run goes on' <<<"$IJ")|$(grep -rnF 'before Alpenglow' "$ROOT/lib" "$ROOT/docs" "$ROOT/README.md" "$ROOT/deeploy.conf.example" | grep -c .)" "1|1|0"
 # The docs name what the code ships: the pin (INSTALL) and the recommendation (UPGRADE).
 check "INSTALL: names the shipped pin" \
       "$(grep -cF "pins \`JITO_TAG=\"${DEEPLOY_PIN_JITO_TAG:-?}\"\`" <<<"$IJ")" "1"
@@ -590,7 +611,27 @@ check "INSTALL: the src: it names for the pin is the first eight digits of the p
       "$(grep -cF "(\`src:$(cut -c1-8 <<<"${DEEPLOY_PIN_JITO_COMMIT:-?}")\` for the pin)" <<<"$IJ")" "1"
 UJ=$(tr '\n' ' ' <"$ROOT/docs/UPGRADE.md" | tr -s ' ')
 check "UPGRADE: names the recommended tag" \
-      "$(grep -cF "Below the recommended **${DEEPLOY_RECOMMENDED_JITO_TAG:-?}** it warns" <<<"$UJ")" "1"
+      "$(grep -cF "below the recommended **${DEEPLOY_RECOMMENDED_JITO_TAG:-?}** only gets a warning" <<<"$UJ")" "1"
+# The floors, in the three texts that state them: each names both, by the constants' values, with its mode, and says
+# that a prerelease of the BAM floor's release is below it. The example is read without its comment marks.
+EJ=$(sed 's/^[# ]*//' "$ROOT/deeploy.conf.example" | tr '\n' ' ' | tr -s ' ')
+check "INSTALL: the floor is ${DEEPLOY_MIN_JITO_BAM_TAG:-?} with bam, ${DEEPLOY_MIN_JITO_TAG:-?} with relayer" \
+      "$(grep -cF "With \`bam\`, the default, it is **${DEEPLOY_MIN_JITO_BAM_TAG:-?}**" <<<"$IJ")|$(grep -cF "With \`relayer\` the floor is **${DEEPLOY_MIN_JITO_TAG:-?}**" <<<"$IJ")" "1|1"
+check "UPGRADE: the same two floors" \
+      "$(grep -cF "With \`bam\` it is **${DEEPLOY_MIN_JITO_BAM_TAG:-?}**" <<<"$UJ")|$(grep -cF "With \`relayer\` it is **${DEEPLOY_MIN_JITO_TAG:-?}**" <<<"$UJ")" "1|1"
+check "the example: the same two floors" \
+      "$(grep -cF "MINIMUM SUPPORTED with MEV_MODE=\"bam\": ${DEEPLOY_MIN_JITO_BAM_TAG:-?} (" <<<"$EJ")|$(grep -cF "With MEV_MODE=\"relayer\": ${DEEPLOY_MIN_JITO_TAG:-?} (" <<<"$EJ")" "1|1"
+check "  and each says a prerelease of 4.5.1 is below the BAM floor" \
+      "$(grep -cF 'A prerelease of 4.5.1, such as `v4.5.1-rc.1-jito`, is below it.' <<<"$IJ")|$(grep -cF 'a prerelease of 4.5.1, such as `v4.5.1-rc.1-jito`, is below it.' <<<"$UJ")|$(grep -cF 'a 4.5.1 prerelease is below it.' <<<"$EJ")" "1|1|1"
+# Why the BAM floor is v4.5.1-jito, in Jito's own words (bam.dev/blog/bam-node-registry): the registry needs
+# jito-solana v4.5.1-jito or later. No text says jito-solana "follows" the registry from a version on: v4.5.0-jito,
+# given the registry's address, logs that it follows it. Each file is read as one line, without comment marks.
+check "INSTALL and the example give the registry's need in Jito's words" \
+      "$(grep -cF 'and the registry needs jito-solana 4.5.1 or later' <<<"$IJ")|$(grep -cF "(Jito's node registry needs it or later)" <<<"$EJ")" "1|1"
+FOLLOWS='jito-solana (that )?follows|first tag that follows Jito|follows the registry from'
+check "no text in lib, docs, README or the example says jito-solana follows the registry from a version on" \
+      "$(for f in "$ROOT"/lib/*.sh "$ROOT"/docs/*.md "$ROOT/README.md" "$ROOT/deeploy.conf.example"; do sed 's/^[# ]*//' "$f" | tr '\n' ' '; echo; done | grep -c -E "$FOLLOWS")" "0"
+check "  control: the scan sees such a line" "$(printf '%s\n' 'and jito-solana follows the registry from 4.5.1 on' | grep -c -E "$FOLLOWS")" "1"
 for t in "${DEEPLOY_RECOMMENDED_JITO_TAG:-v4.5.0-jito}" v4.5.1-jito v5.0.0-jito; do
     TN=$(deeploy_tag_recommendation_note "$t"); TNRC=$?
     check "at or above: $t -> nothing, rc 0" "${TNRC}/${TN}" "0/"
@@ -603,9 +644,9 @@ for t in v4.5.0-beta.0-jito v4.5.0-rc.0-jito v4.5.0-rc.1-jito; do
           "${TNRC}/${TN}" "0/${t} is below the recommended v4.5.0-jito: SFDP requires Agave 4.5.0 or newer from epoch 1113"
 done
 check "INSTALL: says a prerelease of the recommended release is below it" \
-      "$(grep -cF "A tag below it gets a warning at the build, the upgrade and the render, and the run goes on; a prerelease of 4.5.0, such as \`v4.5.0-rc.1-jito\`, is below it." <<<"$IJ")" "1"
+      "$(grep -cF "and the run goes on; a prerelease of 4.5.0, such as \`v4.5.0-rc.1-jito\`, is below the recommendation." <<<"$IJ")" "1"
 check "UPGRADE: says a prerelease of the recommended release is below it" \
-      "$(grep -cF "from epoch 1113) and goes on; a prerelease of 4.5.0, such as \`v4.5.0-rc.1-jito\`, is below it." <<<"$UJ")" "1"
+      "$(grep -cF "from epoch 1113), and the upgrade goes on; a prerelease of 4.5.0, such as \`v4.5.0-rc.1-jito\`, is below it." <<<"$UJ")" "1"
 # The whole order, against a release and against a prerelease (0.1.1 recommended v4.4.0-rc.1-jito). Numbers are numbers:
 # rc.9 comes before rc.10, and a zero-padded one is decimal.
 while read -r rec tag want; do

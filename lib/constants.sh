@@ -97,7 +97,7 @@ ALT_PROGRAM_KEY="AddressLookupTab1e1111111111111111111111111"
 # nearest that answers within 30 ms (bam.dev/blog/bam-node-registry, 2026-12-17).
 # Jito retires the regional BAM DNS names, with ports 9090 and 50055, on the date
 # its post gives as 02/01/2027. The path is part of the address: without it the
-# registry answers 403. jito-solana follows the registry from v4.5.1-jito.
+# registry answers 403. The registry needs jito-solana v4.5.1-jito or later.
 DEEPLOY_BAM_REGISTRY_URL="https://mainnet.registry.bam.jito.wtf/v1/nodes"
 
 # Oldest jito-solana tag DeePloy can build and render for. Not a taste call: the
@@ -107,6 +107,12 @@ DEEPLOY_BAM_REGISTRY_URL="https://mainnet.registry.bam.jito.wtf/v1/nodes"
 # whole build. One constant, three checks (build, upgrade, render) so the floor
 # cannot drift between them.
 DEEPLOY_MIN_JITO_TAG="v4.2.0-jito"
+# The floor with MEV_MODE=bam, the default. DeePloy writes Jito's node registry as
+# the BAM address (validatorcfg.sh), and the registry needs jito-solana v4.5.1-jito
+# or later (bam.dev/blog/bam-node-registry, "What to update on your side"). The same
+# three checks refuse a tag below it (deeploy_tag_bam_problem), a prerelease of
+# 4.5.1 included. MEV_MODE=relayer keeps the floor above.
+DEEPLOY_MIN_JITO_BAM_TAG="v4.5.1-jito"
 
 # Recommended jito-solana tag. The floor above refuses; this only warns, at the
 # same three checks, and the run goes on. SFDP requires Agave 4.5.0 or newer from

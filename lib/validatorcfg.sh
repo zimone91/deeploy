@@ -53,6 +53,10 @@ validatorcfg_resolve_config() {
     else
         _vcfg_why="$(deeploy_tag_floor_problem "$_vcfg_tag")" \
             || fail "refusing to render validator.sh for '${_vcfg_tag}': ${_vcfg_why}. The rendered validator.sh passes --no-xdp where XDP is off, and --no-xdp first exists in ${DEEPLOY_MIN_JITO_TAG}, so this binary would reject it and the validator would not start. Upgrade the client first — '${DEEPLOY_CMD} upgrade' to ${DEEPLOY_MIN_JITO_TAG} or newer — then regenerate."
+        # The BAM floor: this phase writes the registry, which needs jito-solana
+        # v4.5.1-jito or later. The client moves first, then this phase.
+        _vcfg_why="$(deeploy_tag_bam_problem "$_vcfg_tag" "${MEV_MODE:-bam}")" \
+            || fail "refusing to render validator.sh for '${_vcfg_tag}': ${_vcfg_why}. Move the client first, then run this phase again: ${DEEPLOY_CMD} upgrade, to ${DEEPLOY_MIN_JITO_BAM_TAG} or newer."
         _vcfg_note="$(deeploy_tag_recommendation_note "$_vcfg_tag")"
         [[ -z "$_vcfg_note" ]] || warn "${_vcfg_note}. Rendering for it anyway."
     fi

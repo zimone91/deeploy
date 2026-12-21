@@ -172,7 +172,7 @@ _vf_log_first(){ echo 2026-10-05T14:00:00.000000000Z; }; _vf_log_last(){ echo 20
 _install_read_isolated(){ sget isolated_set; }; _install_read_cmdline(){ echo "isolcpus=domain,managed_irq,$(sget isolated_set)"; }
 
 # --- config the operator would supply ----------------------------------------
-export SSH_PORT=2222 JITO_TAG=v4.2.1-jito DZ_ENABLED=false ASSUME_YES=1
+export SSH_PORT=2222 JITO_TAG=v4.5.1-jito DZ_ENABLED=false ASSUME_YES=1
 export VOTE_ACCOUNT_PUBKEY=Vote1111111111111111111111111111111111111111
 
 echo "############ R10-7e: a literal 'install --dry-run' on a fresh box ############"
@@ -239,7 +239,7 @@ check "disk->validatorcfg: accounts_path (separate disk)" "$(sget accounts_path)
 check "disk->validatorcfg: snapshots on LEDGER side"      "$(sget snapshots_path)" "$WORK/root/solana/snapshots"
 check "validatorcfg: bam_url is Jito's node registry"     "$(sget bam_url)" "https://mainnet.registry.bam.jito.wtf/v1/nodes"
 # R10-7d: the tag was asked of the jito repo and of Anza before phase 3 erased anything.
-check "R10-7d: the build's tag checked before the first erase" "$(awk '/^git ls-remote .*refs\/tags\/v4.2.1-jito$/ {g = NR} /^curl .*release.anza.xyz\/v4.4.2\/install$/ {c = NR} /^(blkdiscard|mkfs\.xfs) / && !e {e = NR} END {print (g && c && e && g < e && c < e) ? "before" : "git=" g " curl=" c " erase=" e}' "$CALLS")" "before"
+check "R10-7d: the build's tag checked before the first erase" "$(awk '/^git ls-remote .*refs\/tags\/v4.5.1-jito$/ {g = NR} /^curl .*release.anza.xyz\/v4.4.2\/install$/ {c = NR} /^(blkdiscard|mkfs\.xfs) / && !e {e = NR} END {print (g && c && e && g < e && c < e) ? "before" : "git=" g " curl=" c " erase=" e}' "$CALLS")" "before"
 # XFS tuning belongs to Phase 3 (after the FS exists), NOT Phase 2's sysctl.
 check "Phase 2 sysctl has NO fs.xfs key"                  "$(grep -c 'fs.xfs' "$SYSCTL_FILE")" "0"
 check "R10-5: Phase 2 sysctl reserves the XDP UMEM's huge pages (2 cores, rings 1024/1024)" "$(grep -cx 'vm.nr_hugepages=32' "$SYSCTL_FILE")" "1"
