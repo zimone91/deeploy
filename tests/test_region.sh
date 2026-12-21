@@ -2,6 +2,8 @@
 # Self-contained tests for lib/region.sh — no network. `ping` is mocked with
 # canned Linux ping output so the loss/avg/jitter parsing and sorting are
 # verified deterministically (this parsing must match the operator's table).
+# Also Jito's BAM node registry as the BAM address: deeploy_bam_url
+# (lib/common.sh) and phase 6 of the jito-solana path (lib/validatorcfg.sh).
 #
 # Mock functions shadow real commands and are invoked indirectly.
 # shellcheck disable=SC2329
@@ -22,6 +24,16 @@ export DEEPLOY_COLOR=never
 source "$ROOT/lib/common.sh"
 # shellcheck source-path=SCRIPTDIR source=../lib/constants.sh
 source "$ROOT/lib/constants.sh"
+# base.sh / keys.sh / config.sh give the typed validators phase 6 uses, as in
+# test_validatorcfg.sh; validatorcfg.sh is phase 6 of the jito-solana path.
+# shellcheck source-path=SCRIPTDIR source=../lib/base.sh
+source "$ROOT/lib/base.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/keys.sh
+source "$ROOT/lib/keys.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/config.sh
+source "$ROOT/lib/config.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/validatorcfg.sh
+source "$ROOT/lib/validatorcfg.sh"
 # shellcheck source-path=SCRIPTDIR source=../lib/region.sh
 source "$ROOT/lib/region.sh"
 
@@ -95,6 +107,99 @@ ping() { printf '%s\n' "100% packet loss"; return 1; }
 check "best is empty on all-timeout" "$(_region_best "$(region_score_bam)")" ""
 region_recommend >/dev/null 2>&1
 check_false "no suggestion persisted on all-timeout" "state_has suggested_bam_url"
+
+# ---- Jito's BAM node registry -----------------------------------------------
+systemctl() { :; }; ln() { :; }
+
+REG="https://mainnet.registry.bam.jito.wtf/v1/nodes"
+
+echo "== the registry's address =="
+check "DEEPLOY_BAM_REGISTRY_URL is Jito's mainnet registry, with its path" "${DEEPLOY_BAM_REGISTRY_URL:-}" "$REG"
+
+echo "== deeploy_bam_url: one of Jito's BAM DNS names becomes the registry =="
+for u in http://ab.mainnet.bam.jito.wtf http://ab.mainnet.bam.jito.wtf:50055 https://ab.mainnet.bam.jito.wtf/ \
+         http://AB.Mainnet.BAM.jito.wtf https://mainnet.bam.jito.wtf http://x.y.mainnet.bam.jito.wtf:9090; do
+    check "$u -> the registry" "$(deeploy_bam_url "$u" 2>&1)" "$REG"
+done
+
+echo "== deeploy_bam_url: any other address is written as it is =="
+for u in "$REG" https://ab.mainnet.bam.jito.wtf/v1/nodes http://bam.example.invalid:50055 \
+         http://notmainnet.bam.jito.wtf http://ab.testnet.bam.jito.wtf https://mainnet.bam.jito.wtf.example.invalid; do
+    check "$u stays" "$(deeploy_bam_url "$u" 2>&1)" "$u"
+done
+
+seed() {
+    state_set jito_tag v4.5.1-jito
+    state_set solana_home /root/solana
+    state_set sync_identity /root/solana/unstaked-identity.json
+    state_set vote_account_pubkey Vote1111111111111111111111111111111111111111
+    state_set ledger_path /root/solana/ledger
+    state_set accounts_path /mnt/accounts/solana/accounts
+    state_set snapshots_path /root/solana/snapshots
+    state_set disk_layout two-nvme
+    state_set suggested_bam_url http://ab.mainnet.bam.jito.wtf
+    state_set suggested_block_engine_url https://ab.mainnet.block-engine.jito.wtf
+    state_set suggested_shred_receiver shred.example.invalid:1002
+    state_set retransmit_supported 0; state_set retransmit_zero_copy 0; state_set xdp_cores ""; state_set dz_enabled false
+}
+seed
+# resolve <MEV_MODE> [<BAM_URL>]: phase 6's resolve in this shell, as deeploy.conf or
+# the environment would give BAM_URL; its warnings go to $WORK/err.
+resolve() {
+    unset BAM_URL; if [[ $# -ge 2 ]]; then BAM_URL=$2; fi
+    MEV_MODE=$1; COMMISSION_BPS=0
+    validatorcfg_resolve_config >/dev/null 2>"$WORK/err"
+}
+
+echo "== phase 6: the registry when nothing names BAM =="
+resolve bam
+check "BAM_URL is the registry, not the region scan's suggestion" "${BAM_URL:-}" "$REG"
+check "no warning at all" "$(grep -c '\[WARN\]' "$WORK/err")" "0"
+check "the registry is recorded, so export writes it" "$(state_get bam_url "")" "$REG"
+V=$(_vcfg_render_validator_sh)
+check "validator.sh: --bam-url is the registry" "$(grep -c -- "--bam-url \"$REG\"" <<<"$V")" "1"
+check "validator.sh: no BAM DNS name of Jito's" "$(grep -c 'mainnet\.bam\.jito\.wtf' <<<"$V")" "0"
+
+echo "== phase 6: one of Jito's BAM DNS names from deeploy.conf becomes the registry =="
+resolve bam http://ab.mainnet.bam.jito.wtf
+check "a regional name: BAM_URL is the registry" "${BAM_URL:-}" "$REG"
+check "the warning names the name" "$(grep -cF "BAM_URL http://ab.mainnet.bam.jito.wtf is one of Jito's BAM DNS names" "$WORK/err")" "1"
+check "the warning names the registry" "$(grep -cF "instead: $REG" "$WORK/err")" "1"
+check "a regional name: no warning about one BAM node" "$(grep -c "names one BAM node" "$WORK/err")" "0"
+resolve bam https://mainnet.bam.jito.wtf:50055
+check "the cluster's own name: BAM_URL is the registry" "${BAM_URL:-}" "$REG"
+
+echo "== phase 6: a regional name in deeploy.conf, read as a run reads it =="
+printf '%s\n' 'MEV_MODE="bam"' 'BAM_URL="http://ab.mainnet.bam.jito.wtf"   # the region a scan once picked' >"$WORK/r.conf"
+unset BAM_URL MEV_MODE
+_config_parse_safe "$WORK/r.conf" >/dev/null 2>&1
+check "the conf is read: BAM_URL is the regional name" "${BAM_URL:-}" "http://ab.mainnet.bam.jito.wtf"
+COMMISSION_BPS=0; validatorcfg_resolve_config >/dev/null 2>"$WORK/err"
+V=$(_vcfg_render_validator_sh)
+check "validator.sh: --bam-url is the registry" "$(grep -c -- "--bam-url \"$REG\"" <<<"$V")" "1"
+check "validator.sh: no BAM DNS name of Jito's" "$(grep -c 'mainnet\.bam\.jito\.wtf' <<<"$V")" "0"
+check "one warning in all, and it is about the name" "$(grep -c '\[WARN\]' "$WORK/err")|$(grep -c "\[WARN\] BAM_URL http://ab.mainnet.bam.jito.wtf is one of Jito's BAM DNS names" "$WORK/err")" "1|1"
+
+echo "== phase 6: another address is kept =="
+resolve bam http://bam.example.invalid:50055
+check "an address that is not Jito's: kept" "${BAM_URL:-}" "http://bam.example.invalid:50055"
+check "a node: the warning says v4.5.1 replaces it" "$(grep -cF "BAM_URL http://bam.example.invalid:50055 names one BAM node. jito-solana v4.5.1-jito and later replace it with Jito's node registry unless --bam-direct is set, and DeePloy does not write --bam-direct." "$WORK/err")" "1"
+check "a node: no warning about Jito's DNS names" "$(grep -c "is one of Jito's BAM DNS names" "$WORK/err")" "0"
+V=$(_vcfg_render_validator_sh)
+check "validator.sh: --bam-url as given" "$(grep -c -- '--bam-url "http://bam.example.invalid:50055"' <<<"$V")" "1"
+resolve bam http://bam.example.invalid/
+check "a node with an empty path: kept" "${BAM_URL:-}" "http://bam.example.invalid/"
+check "a node with an empty path: the warning" "$(grep -cF 'BAM_URL http://bam.example.invalid/ names one BAM node.' "$WORK/err")" "1"
+resolve bam https://bam.example.invalid/v1/nodes
+check "a list of nodes: kept" "${BAM_URL:-}" "https://bam.example.invalid/v1/nodes"
+check "a list of nodes: no warning about BAM_URL" "$(grep -c 'BAM_URL' "$WORK/err")" "0"
+
+echo "== phase 6: relayer mode leaves BAM_URL alone =="
+resolve relayer http://ab.mainnet.bam.jito.wtf
+check "relayer: BAM_URL is not rewritten" "${BAM_URL:-}" "http://ab.mainnet.bam.jito.wtf"
+check "relayer: no warning about BAM_URL" "$(grep -c 'BAM_URL' "$WORK/err")" "0"
+V=$(_vcfg_render_validator_sh)
+check "relayer: no --bam-url" "$(grep -c -- '--bam-url' <<<"$V")" "0"
 
 echo ""
 echo "==================================="

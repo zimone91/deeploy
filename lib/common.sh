@@ -247,6 +247,24 @@ deeploy_tag_floor_problem() {                     # <tag> [<floor-tag>]
     return 1
 }
 
+# The BAM address DeePloy writes for <url>. One of Jito's BAM DNS names with no
+# path (mainnet.bam.jito.wtf, or a regional name under it) is Jito's node registry,
+# DEEPLOY_BAM_REGISTRY_URL, instead: Jito retires those names. Any other address,
+# the registry's own included, is written as it is. Always returns 0: callers read
+# it inside $( ).
+deeploy_bam_url() {                               # <url>
+    local url=${1:-} rest path="" host
+    rest=${url#*://}
+    if [[ "$rest" == */* ]]; then path=${rest#*/}; fi
+    host=${rest%%/*}; host=${host%%:*}
+    host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+    if [[ -z "$path" && ( "$host" == mainnet.bam.jito.wtf || "$host" == *.mainnet.bam.jito.wtf ) ]]; then
+        printf '%s' "$DEEPLOY_BAM_REGISTRY_URL"
+    else
+        printf '%s' "$url"
+    fi
+}
+
 # Prints "MAJOR MINOR PATCH STAGE N", the five numbers a version tag is ordered
 # by. STAGE is 0 for -alpha.N, 1 for -beta.N, 2 for -rc.N and 3 for a release (N
 # is 0 then), so a prerelease comes before its release: v4.5.0-rc.1-jito ->

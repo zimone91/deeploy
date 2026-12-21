@@ -74,7 +74,7 @@ check "account-index program-id"  "$(grep -c -- '--account-index program-id' <<<
 check "account-index ALT key"     "$(grep -c -- "--account-index-include-key \"$ALT_PROGRAM_KEY\"" <<<"$V")" "1"
 check "tip-payment program"    "$(grep -c -- "--tip-payment-program-pubkey \"$JITO_TIP_PAYMENT_PROGRAM\"" <<<"$V")" "1"
 check "merkle authority"       "$(grep -c -- "--merkle-root-upload-authority \"$JITO_MERKLE_ROOT_AUTHORITY\"" <<<"$V")" "1"
-check "bam-url present"        "$(grep -c -- '--bam-url "http://amsterdam.mainnet.bam.jito.wtf"' <<<"$V")" "1"
+check "bam-url present"        "$(grep -c -- '--bam-url "https://mainnet.registry.bam.jito.wtf/v1/nodes"' <<<"$V")" "1"
 check "commission-bps 0 (bam)" "$(grep -c -- '--commission-bps "0"' <<<"$V")" "1"
 check "RETRANSMIT block present anyway (states the choice)" "$(grep -c 'RETRANSMIT=(' <<<"$V")" "1"
 check "unsupported NIC -> explicit --no-xdp"  "$(grep -c -- '--no-xdp' <<<"$V")" "1"

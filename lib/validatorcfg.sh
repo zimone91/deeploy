@@ -80,9 +80,21 @@ validatorcfg_resolve_config() {
         fail "MAX_LOCAL_SNAPSHOT_AGE (${MAX_LOCAL_SNAPSHOT_AGE}) must exceed INCREMENTAL_SNAPSHOT_INTERVAL_SLOTS (${INCREMENTAL_SNAPSHOT_INTERVAL_SLOTS}): at or below it, a restart that finds the cluster's next incremental already out refuses the local snapshot as too old and downloads one instead"
     fi
 
-    # MEV (BAM default; commission-bps tied to mode).
+    # MEV (BAM default; commission-bps tied to mode). BAM is Jito's node registry
+    # unless deeploy.conf or the environment names another address, and one of
+    # Jito's BAM DNS names becomes the registry, with a warning (deeploy_bam_url).
     MEV_MODE="${MEV_MODE:-bam}"
-    BAM_URL="${BAM_URL:-$(state_get suggested_bam_url "")}"
+    BAM_URL="${BAM_URL:-$DEEPLOY_BAM_REGISTRY_URL}"
+    if [[ "$MEV_MODE" != relayer ]]; then
+        local _bam_url; _bam_url="$(deeploy_bam_url "$BAM_URL")"
+        [[ "$_bam_url" == "$BAM_URL" ]] \
+            || warn "BAM_URL ${BAM_URL} is one of Jito's BAM DNS names, which Jito retires on the date its post gives as 02/01/2027 (bam.dev/blog/bam-node-registry). validator.sh gets Jito's node registry instead: ${_bam_url}"
+        BAM_URL="$_bam_url"
+        # An address with no path names one BAM node, not a list of them.
+        local _bam_rest=${BAM_URL#*://}
+        [[ "$_bam_rest" == */?* ]] \
+            || warn "BAM_URL ${BAM_URL} names one BAM node. jito-solana v4.5.1-jito and later replace it with Jito's node registry unless --bam-direct is set, and DeePloy does not write --bam-direct."
+    fi
     BLOCK_ENGINE_URL="${BLOCK_ENGINE_URL:-$(state_get suggested_block_engine_url "")}"
     SHRED_RECEIVER_ADDRESS="${SHRED_RECEIVER_ADDRESS:-$(state_get suggested_shred_receiver "")}"
     RELAYER_URL="${RELAYER_URL:-http://127.0.0.1:11226}"

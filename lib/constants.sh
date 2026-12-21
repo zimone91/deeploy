@@ -93,6 +93,13 @@ JITO_TIP_DISTRIBUTION_PROGRAM="4R3gSG8BpU4t19KYj8CfnbtRpnT8gtk4dvTHxVRwc2r7"
 JITO_MERKLE_ROOT_AUTHORITY="8F4jGUmxF36vQ6yabnsxX6AQVXdKBhs8kGSUuRKSg8Xt"
 ALT_PROGRAM_KEY="AddressLookupTab1e1111111111111111111111111"
 
+# Jito's BAM node registry: the list of BAM nodes a validator picks one from, the
+# nearest that answers within 30 ms (bam.dev/blog/bam-node-registry, 2026-12-17).
+# Jito retires the regional BAM DNS names, with ports 9090 and 50055, on the date
+# its post gives as 02/01/2027. The path is part of the address: without it the
+# registry answers 403. jito-solana follows the registry from v4.5.1-jito.
+DEEPLOY_BAM_REGISTRY_URL="https://mainnet.registry.bam.jito.wtf/v1/nodes"
+
 # Oldest jito-solana tag DeePloy can build and render for. Not a taste call: the
 # generated validator.sh carries --no-xdp where XDP is off, and --no-xdp first
 # exists in 4.2.0, where XDP became opt-out (the XDP flags landed in 4.1.0). On

@@ -237,7 +237,7 @@ check "base: the needrestart drop-in is written (phase 1)"  "$(grep -c '^\$nrcon
 check "disk->validatorcfg: ledger_path"                   "$(sget ledger_path)" "$WORK/root/solana/ledger"
 check "disk->validatorcfg: accounts_path (separate disk)" "$(sget accounts_path)" "$ACCOUNTS_MOUNT/solana/accounts"
 check "disk->validatorcfg: snapshots on LEDGER side"      "$(sget snapshots_path)" "$WORK/root/solana/snapshots"
-check "region->validatorcfg: bam_url chosen"              "$(sget bam_url)" "http://frankfurt.mainnet.bam.jito.wtf"
+check "validatorcfg: bam_url is Jito's node registry"     "$(sget bam_url)" "https://mainnet.registry.bam.jito.wtf/v1/nodes"
 # R10-7d: the tag was asked of the jito repo and of Anza before phase 3 erased anything.
 check "R10-7d: the build's tag checked before the first erase" "$(awk '/^git ls-remote .*refs\/tags\/v4.2.1-jito$/ {g = NR} /^curl .*release.anza.xyz\/v4.4.2\/install$/ {c = NR} /^(blkdiscard|mkfs\.xfs) / && !e {e = NR} END {print (g && c && e && g < e && c < e) ? "before" : "git=" g " curl=" c " erase=" e}' "$CALLS")" "before"
 # XFS tuning belongs to Phase 3 (after the FS exists), NOT Phase 2's sysctl.
@@ -254,7 +254,7 @@ check "zero-copy present (mlx5)"                              "$(grep -c -- '--x
 check "XDP enabled on this box -> no --no-xdp"                "$(grep -c -- '--no-xdp' "$VALIDATOR_SH")" "0"
 check "ledger path from disk state"                          "$(grep -c -- "--ledger \"$WORK/root/solana/ledger\"" "$VALIDATOR_SH")" "1"
 check "accounts path from disk state"                        "$(grep -c -- "--accounts \"$ACCOUNTS_MOUNT/solana/accounts\"" "$VALIDATOR_SH")" "1"
-check "bam-url from region state"                            "$(grep -c -- '--bam-url "http://frankfurt.mainnet.bam.jito.wtf"' "$VALIDATOR_SH")" "1"
+check "bam-url is Jito's node registry"                     "$(grep -c -- '--bam-url "https://mainnet.registry.bam.jito.wtf/v1/nodes"' "$VALIDATOR_SH")" "1"
 check "vote-account from keys state"                         "$(grep -c -- '--vote-account "Vote1111' "$VALIDATOR_SH")" "1"
 check "X1: every interpolated path is quoted (no bare --ledger /)" "$(grep -c -- '--ledger /' "$VALIDATOR_SH")" "0"
 check_true "generated validator.sh is valid bash"           "bash -n \"$VALIDATOR_SH\""
