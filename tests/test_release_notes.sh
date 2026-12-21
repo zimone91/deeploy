@@ -163,23 +163,31 @@ check "  and no run in the lines of the check" \
 # after it (in the header, from the '#' line before it to the one after), is these three lines and nothing else.
 # The fences stand on the line before the curl line and on the third line after it, exactly: an empty line after the
 # tail line moved the closing fence down, and $(...) dropped that line from the block (Astra RC2-DOCS-3, 15).
-# <file> <the line that opens the block> <the line that closes it> <curl> <head> <tail>
+# On the page the fence before the curl line has to open a block, too: a '```sh' and a run line put above it opened
+# one there, that fence became a line of it, and Markdown showed five lines, the run first (Astra RC2-DOCS-4, 15).
+# So the fences above it are counted, from the first line of the page, and an odd count refuses the block.
+# <file> <the line that opens the block> <the line that closes it> <curl> <head> <tail> [<a Markdown fence's mark>]
 only_check() {
     local b
-    b=$(O=$2 Z=$3 C=$4 awk '{ l[NR] = $0 } $0 == ENVIRON["C"] { n++; at = NR }
+    b=$(O=$2 Z=$3 C=$4 M=${7:-} awk '{ l[NR] = $0 } $0 == ENVIRON["C"] { n++; at = NR }
         END { if (n != 1) { print "the curl line is there " n + 0 " times"; exit }
               s = at - 1; while (s > 0 && l[s] != ENVIRON["O"]) s--
               e = at + 1; while (e <= NR && l[e] != ENVIRON["Z"]) e++
               if (s < 1 || e > NR) { print "no fence around it"; exit }
               if (s != at - 1 || e != at + 3) { print "the fences stand on lines " s " and " e ", not " at - 1 " and " at + 3; exit }
+              if (ENVIRON["M"] != "") {
+                  k = 0
+                  for (i = 1; i <= at - 2; i++) { x = l[i]; sub(/^ ? ? ?/, "", x); if (index(x, ENVIRON["M"]) == 1) k++ }
+                  if (k % 2) { print "a block is open already at line " at - 1 ": " k " fences above it"; exit }
+              }
               for (i = s + 1; i < e; i++) print l[i] }' "$1")
     if [[ "$b" == "$4"$'\n'"$5"$'\n'"$6" ]]; then echo "curl, head, tail"; else echo "${b//$'\n'/ | }"; fi
 }
 # shellcheck disable=SC2016  # the backticks are the page's markdown
-check "The entire check block contains only curl, head and tail piped to sha256sum" \
+check "The Markdown block containing curl starts immediately before it and contains only curl, head and tail piped to sha256sum. The bootstrap header shows the same three commands." \
       "$(only_check "$D/RELEASE_NOTES.md" '```sh' '```' 'curl -sSfL https://zim.one/deeploy/v9.9.9-rcX -o get-deeploy.sh' \
             "head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v9.9.9-rcX'" \
-            'tail -n +2 get-deeploy.sh | sha256sum   # or, without coreutils: ... | shasum -a 256')|$(only_check "$ROOT/get-deeploy.sh" '#' '#' \
+            'tail -n +2 get-deeploy.sh | sha256sum   # or, without coreutils: ... | shasum -a 256' '```')|$(only_check "$ROOT/get-deeploy.sh" '#' '#' \
             "#   curl -sSfL https://zim.one/deeploy/v$V -o get-deeploy.sh" \
             "#   head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v$V'" \
             '#   tail -n +2 get-deeploy.sh | sha256sum   # must print the digest in the release notes')" "curl, head, tail|curl, head, tail"
