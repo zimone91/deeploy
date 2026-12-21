@@ -269,14 +269,17 @@ check "the old validator first"                                   "$(grep -n 'se
 OFF=$(swap)
 check "offbox: the key is read from standard input, and no command carries it" "$(grep -c "set-identity - --vote-history-file" <<<"$OFF")|$(grep -cE '< *[a-z]*\.json|mainnet-validator-keypair' <<<"$OFF")" "1|0"
 check "the vote history is never left out"                        "$(grep -c 'do-not-require' <<<"$OUT$OFF")" "0"
-# FireBAM v26.11.4 writes each record of its vote history into the .bin.swp and then swaps it with the .bin
-# (src/discof/votor/fd_votor_tile.c:1253-1288, RENAME_EXCHANGE): at every vote it sends (:2647), before a leader window
-# (:2458) and in a set-identity (:2141, :2233). A stop between the two leaves a .bin.swp newer than the .bin, with or
-# without a set-identity, so the text names the writing and not the set-identity alone. That .bin.swp is in FireBAM's
-# folder or, if the guard moved it, in an archive next to it (share/deeploy-fd-guard.sh, 2). The guard moves it only
-# when it is newer than every .bin and .bin.bak of the key here, says nothing when it is not, and can fail (its unit's
-# 10 s, a rename that fails, a live process): so the text names the journal and both places, says the guard runs and
-# tries, and claims nothing more of it.
+# FireBAM v26.11.4 writes a record of its vote history into the .bin.swp first and then makes it the .bin
+# (src/discof/votor/fd_votor_tile.c, write_vote_history, :1253): by RENAME_EXCHANGE (:1285) as it votes (:2647), before
+# a leader window (:2458) and when a set-identity leaves the old identity (:2141); by a plain rename (:1279-1284) when
+# the set-identity takes the new one on (:2233). A stop between the two can leave a .bin.swp with a higher slot than
+# the .bin, the same window in both files, or no .bin, with or without a set-identity, so the text names the writing
+# and not the set-identity alone. That .bin.swp is in FireBAM's folder or, if the guard moved it, in an archive next
+# to it (share/deeploy-fd-guard.sh, 2). The guard compares only the records it recognises, by the key inside each, and
+# tries to move a .bin.swp only when its highest slot is above that of every matching .bin and .bin.bak, or when it
+# recognises no such record; it says nothing when it does not, and can fail (its unit's 10 s, a rename that fails, a
+# live process): so the text names the journal and both places, says the guard runs and tries, and claims nothing
+# more of it.
 said_all() { sed -E 's/^ +//' <<<"$1" | tr '\n' ' ' | grep -c -F -- "$2"; }
 check "before step c again: the guard's journal, on a line of its own, either way" "$(grep -c '^ *journalctl -u deeploy-fd-guard\.service$' <<<"$OUT$OFF")" "2"
 check "  where to look: FireBAM's folder and the guard's archives next to it, by their paths" "$(said_all "$OUT" "and look in /mnt/ledger/firedancer and /mnt/ledger/firedancer-vh-archive-*: if FireBAM stopped while it was writing its vote history, which it does as it votes and not only in a set-identity, the newest record of the staked key's votes can be a .bin.swp there.")" "1"
@@ -288,10 +291,11 @@ check "  and not that this box's .bin is the newest" "$(said_all "$OUT" "history
 check "  and no more of the guard than it does: not that it moved the file, not that it always names the slots" "$(said_all "$OUT" "the guard may have moved")|$(said_all "$OUT" "Its line names the slots")" "0|0"
 # The checks above read the file mode only and count the journal line over both modes: the old reminder in one mode,
 # or two journal lines in one and none in the other, passed them (Astra RC2-DOCS-2, 14). So each mode on its own:
-# the whole reminder, the journal command on exactly one line, and none of the old phrases.
+# the whole reminder, the journal command on exactly one line, and none of the old phrases. A journal line counts with
+# any spaces or tabs around it: a second one with a space at its end passed a count of exact lines (RC2-DOCS-3, 14).
 REMINDER="Any restart of FireBAM (a crash, a reboot) brings this box back on the sync identity, and it does not vote until you repeat step c. deeploy-fd-guard.service runs before such a start: Firedancer refuses to start while the sync identity's vote history is set aside, as it is after a key move, and the guard tries to put it back. Before you repeat step c, read journalctl -u deeploy-fd-guard.service and look in /mnt/ledger/firedancer and /mnt/ledger/firedancer-vh-archive-*: if FireBAM stopped while it was writing its vote history, which it does as it votes and not only in a set-identity, the newest record of the staked key's votes can be a .bin.swp there. Pass a copy of the record with the highest slot; docs/KEY-MODEL.md says how to choose."
 reminder_of() {   # <what one mode printed> -> <the whole reminder: 1> <journal command lines> <old phrases found>
-    echo "$(said_all "$1" "$REMINDER") $(grep -c '^ *journalctl -u deeploy-fd-guard\.service$' <<<"$1") $(sed -E 's/^ +//' <<<"$1" | tr '\n' ' ' | grep -o -F -e 'sees to it' -e 'the guard puts it back' -e 'in the middle of a set-identity' -e "history is this box's own vote_history-<staked-pubkey>.bin" -e 'the guard may have moved' -e 'Its line names the slots' | wc -l | tr -d ' ')"
+    echo "$(said_all "$1" "$REMINDER") $(grep -c -E '^[[:space:]]*journalctl -u deeploy-fd-guard\.service[[:space:]]*$' <<<"$1") $(sed -E 's/^ +//' <<<"$1" | tr '\n' ' ' | grep -o -F -e 'sees to it' -e 'the guard puts it back' -e 'in the middle of a set-identity' -e "history is this box's own vote_history-<staked-pubkey>.bin" -e 'the guard may have moved' -e 'Its line names the slots' | wc -l | tr -d ' ')"
 }
 check "Both file and offbox print the revised restart reminder and exactly one journal command each" \
       "file $(reminder_of "$OUT"); offbox $(reminder_of "$OFF")" "file 1 1 0; offbox 1 1 0"
@@ -308,6 +312,10 @@ unset UNIT
 keymove() { node8; [[ -z "$1" ]] || state_set staked_key_mode "$1"; state_set staked_keypair /k.json; fd_print_key_move 2>&1; }
 check "file mode: where the key goes, and the move with it"       "$(keymove file | grep -cE 'Place the staked keypair at:  /k.json|set-identity /k.json ')" "2"
 check "offbox mode: no path of a key"                             "$(keymove offbox | grep -cE '/k.json|Place the staked keypair')|$(keymove offbox | grep -c 'set-identity - ')" "0|1"
+# The reminder by the key mode phase 5 stored, as fd_print_key_move reads it: the swap above passes a key or none and
+# stores no mode, and a reminder cut short in stored offbox mode passed every check of it (Astra RC2-DOCS-3, 14).
+check "Each stored key mode prints the revised restart reminder and exactly one journal command" \
+      "file $(reminder_of "$(keymove file)"); offbox $(reminder_of "$(keymove offbox)")" "file 1 1 0; offbox 1 1 0"
 
 echo "== phase 8 as a whole =="
 phase8() { node8; ( CLIENT=firebam; for f in fd_reboot_gate start_precheck_disk fd_start_service; do eval "$f() { echo $f; }"; done
