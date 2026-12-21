@@ -123,14 +123,15 @@ DEEPLOY_RECOMMENDED_JITO_WHY="SFDP requires Agave 4.5.0 or newer from epoch 1113
 
 # The shipped pin: the tag deeploy.conf.example names, and the one a bare Enter
 # at the install's tag prompt builds. It may move ahead of the recommendation,
-# never below it (test_common). The two are one tag now.
-DEEPLOY_PIN_JITO_TAG="v4.5.0-jito"
-# The commit it is pinned to. v4.5.0-jito is an annotated tag that peels to it
-# (git ls-remote on 2026-12-11). A build from a checkout of the tag reports its first
-# eight digits, src:3b99039a; one from a source tarball reports a random src.
+# never below it (test_common). It is ahead now: Jito's node registry, the BAM
+# address DeePloy writes, needs v4.5.1-jito or later (bam.dev/blog/bam-node-registry).
+DEEPLOY_PIN_JITO_TAG="v4.5.1-jito"
+# The commit it is pinned to. v4.5.1-jito is an annotated tag that peels to it (a
+# clone on the test VM, 2026-12-21). A build from a checkout of the tag reports its
+# first eight digits, src:b88353af; one from a source tarball reports a random src.
 # A tag can be moved after it was pinned and a commit cannot, so a build of the
 # pin refuses any other commit (toolchain_check_commit). Bump the two together.
-DEEPLOY_PIN_JITO_COMMIT="3b99039a9f8c145c4c3cd01db00cba44a5058e5d"
+DEEPLOY_PIN_JITO_COMMIT="b88353afd8a41000e634e486c06f7c733fa4a266"
 
 # The Anza CLI release phase 4 installs before the build. It is the scaffold of the
 # install: the directories (~/.local/share/solana/install and active_release) and the

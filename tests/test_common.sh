@@ -557,13 +557,13 @@ check_true "the recommendation clears the floor"          "deeploy_tag_floor_pro
 check_true "the pin is a version tag"                     "deeploy_tag_version \"\${DEEPLOY_PIN_JITO_TAG:-}\" >/dev/null"
 check_true "the pin is not below the recommendation"      "deeploy_tag_floor_problem \"\${DEEPLOY_PIN_JITO_TAG:-}\" \"\${DEEPLOY_RECOMMENDED_JITO_TAG:-v999.0.0-jito}\" >/dev/null"
 check_true "the pinned commit is 40 hex digits"          "[[ \"\${DEEPLOY_PIN_JITO_COMMIT:-}\" =~ ^[0-9a-f]{40}\$ ]]"
-# The shipped pin as GitHub served it on 2026-12-11 (git ls-remote: refs/tags/v4.5.0-jito is tag object 9dd06ca2,
-# and its ^{} is the commit). Literals on purpose: a typo in constants.sh, or one of the two bumped without the other, shows here.
+# The shipped pin as a clone on the test VM had it on 2026-12-21 (refs/tags/v4.5.1-jito, an annotated tag,
+# peels to the commit). Literals on purpose: a typo in constants.sh, or one of the two bumped without the other, shows here.
 check "the recommended tag is v4.5.0-jito"               "${DEEPLOY_RECOMMENDED_JITO_TAG:-<none>}" "v4.5.0-jito"
-check "the pin is v4.5.0-jito"                           "${DEEPLOY_PIN_JITO_TAG:-<none>}"         "v4.5.0-jito"
-check "the pin is at the commit its tag peels to"        "${DEEPLOY_PIN_JITO_COMMIT:-<none>}"      "3b99039a9f8c145c4c3cd01db00cba44a5058e5d"
-check "the pin's -jito suffix parses: Agave base v4.5.0" "$(deeploy_tag_agave_base "${DEEPLOY_PIN_JITO_TAG:-}")" "v4.5.0"
-check "the pin's numeric head is 4 5 0"                  "$(deeploy_tag_version "${DEEPLOY_PIN_JITO_TAG:-}")" "4 5 0"
+check "the pin is v4.5.1-jito"                           "${DEEPLOY_PIN_JITO_TAG:-<none>}"         "v4.5.1-jito"
+check "the pin is at the commit its tag peels to"        "${DEEPLOY_PIN_JITO_COMMIT:-<none>}"      "b88353afd8a41000e634e486c06f7c733fa4a266"
+check "the pin's -jito suffix parses: Agave base v4.5.1" "$(deeploy_tag_agave_base "${DEEPLOY_PIN_JITO_TAG:-}")" "v4.5.1"
+check "the pin's numeric head is 4 5 1"                  "$(deeploy_tag_version "${DEEPLOY_PIN_JITO_TAG:-}")" "4 5 1"
 RNOTE=$(deeploy_tag_recommendation_note v4.3.0-jito.1); RNRC=$?
 check "below -> rc 0 (a note, not a refusal)" "$RNRC" "0"
 check "below -> one line: tag, recommendation, reason" \
@@ -581,10 +581,10 @@ check "INSTALL: the recommendation's reason is SFDP's requirement; no 'before Al
 # The docs name what the code ships: the pin (INSTALL) and the recommendation (UPGRADE).
 check "INSTALL: names the shipped pin" \
       "$(grep -cF "pins \`JITO_TAG=\"${DEEPLOY_PIN_JITO_TAG:-?}\"\`" <<<"$IJ")" "1"
-# The pin and the recommended minimum are one tag: INSTALL says so, and names the tag once. Two different constants
-# under that sentence would make it false, so the check compares them too.
-check "INSTALL: says the pin is also the recommended minimum, and the two constants agree" \
-      "$(grep -cF 'The pin is also the **recommended** minimum: SFDP requires' <<<"$IJ")|${DEEPLOY_PIN_JITO_TAG:-<none>}" "1|${DEEPLOY_RECOMMENDED_JITO_TAG:-?}"
+# The pin is ahead of the recommended minimum (v4.5.1-jito for Jito's node registry, v4.5.0-jito for SFDP):
+# INSTALL names the recommended one by its own constant, and no longer calls the pin the recommended minimum.
+check "INSTALL: names the recommended minimum, by its constant" \
+      "$(grep -cF "The **recommended** minimum is \`${DEEPLOY_RECOMMENDED_JITO_TAG:-?}\`: SFDP requires" <<<"$IJ")|$(grep -cF 'The pin is also the **recommended** minimum' <<<"$IJ")" "1|0"
 # The src: INSTALL names for the pin is the first eight digits of the pinned commit (a build from a checkout of the tag reports them).
 check "INSTALL: the src: it names for the pin is the first eight digits of the pinned commit" \
       "$(grep -cF "(\`src:$(cut -c1-8 <<<"${DEEPLOY_PIN_JITO_COMMIT:-?}")\` for the pin)" <<<"$IJ")" "1"

@@ -172,9 +172,10 @@ installs, the pin, `verify`'s reading of its BAM log lines, and the refusal of
 `upgrade --rollback` to a release with no `agave-validator`. Of the changes
 before them, the needrestart deferral itself (the file was written on the box,
 no package was upgraded there), the preflight's online-CPU count and the
-warning for a leftover `POH_CORE` did not run there either. The pinned
-jito-solana 4.5.0-jito (3b99039a) runs on mainnet nodes, built there by the
-operator from the tag; nobody has built it with DeePloy.
+warning for a leftover `POH_CORE` did not run there either. Nobody
+has built or run the pinned jito-solana 4.5.1-jito (b88353af) with DeePloy. The
+pin before it, 4.5.0-jito (3b99039a), runs on mainnet nodes, built there by the
+operator from the tag.
 
 - Agave 4.2 inverted the AF_XDP default, so the generated `validator.sh`
   changed on a hardware-proven path. The new form ran on an mlx5 box with
