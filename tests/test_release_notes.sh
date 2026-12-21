@@ -27,15 +27,18 @@ done
 # --- extract the step's script ------------------------------------------------
 # Bounded at the NEXT step, not at a fixed number of lines: a window that reads
 # forward from a match and stops counting is the defect CONTRIBUTING names.
+# The step's name and its "run: |" are looked for only before the script begins: a
+# line of the script that held "run: |", such as 'sh ./get-deeploy.sh  # run: |',
+# was taken for one and left out of the page (Astra RC2-DOCS-3, 15).
 extract_step() {                                  # <step name> -> its run: script
     awk -v want="- name: $1" '
-        index($0, want) { instep=1; next }
-        instep && /^      - name: / { exit }
-        instep && /run: \|/ { inrun=1; next }
         inrun {
             if ($0 !~ /^ *$/ && $0 !~ /^          /) exit
-            sub(/^          /, ""); print
-        }' "$WF"
+            sub(/^          /, ""); print; next
+        }
+        !instep && index($0, want) { instep=1; next }
+        instep && /^      - name: / { exit }
+        instep && /run: \|/ { inrun=1; next }' "$WF"
 }
 extract_step "Compose the release notes" > "$WORK/step.sh"
 
@@ -158,6 +161,8 @@ check "  and no run in the lines of the check" \
 # 'sh ./get-deeploy.sh', with the run still in a block of its own, passed them, and a block pasted whole would run
 # the script (Astra RC2-DOCS-2, 15). So the whole block of the check, from the fence before the curl line to the one
 # after it (in the header, from the '#' line before it to the one after), is these three lines and nothing else.
+# The fences stand on the line before the curl line and on the third line after it, exactly: an empty line after the
+# tail line moved the closing fence down, and $(...) dropped that line from the block (Astra RC2-DOCS-3, 15).
 # <file> <the line that opens the block> <the line that closes it> <curl> <head> <tail>
 only_check() {
     local b
@@ -166,6 +171,7 @@ only_check() {
               s = at - 1; while (s > 0 && l[s] != ENVIRON["O"]) s--
               e = at + 1; while (e <= NR && l[e] != ENVIRON["Z"]) e++
               if (s < 1 || e > NR) { print "no fence around it"; exit }
+              if (s != at - 1 || e != at + 3) { print "the fences stand on lines " s " and " e ", not " at - 1 " and " at + 3; exit }
               for (i = s + 1; i < e; i++) print l[i] }' "$1")
     if [[ "$b" == "$4"$'\n'"$5"$'\n'"$6" ]]; then echo "curl, head, tail"; else echo "${b//$'\n'/ | }"; fi
 }
