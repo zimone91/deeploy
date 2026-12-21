@@ -5,6 +5,136 @@ All notable changes to DeePloy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and DeePloy adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0-rc2] - 2026-12-21
+
+A second release candidate for FireBAM. It addresses what a review of 0.2.0-rc1's
+release page and docs found, and brings three changes for FireBAM boxes made after
+0.2.0-rc1 was frozen. The stable release is 0.1.2.
+
+On 2026-12-20 this code (b1f838ab) ran on the server 0.2.0-rc1 had been tested on,
+over what 0.2.0-rc1 had set up there, on the same key without stake. After that run,
+806c768e changed the reminder printed after step d, and 7b84f32d moved the command that
+runs the bootstrap below both checks, on the release page and in the bootstrap's header;
+the commits after those two change only tests and documentation. To make single
+phases run again, the test moved DeePloy's records of them aside by hand: a way in for
+a test, not a way from 0.2.0-rc1 to this version, and these docs offer none. Before
+anything was changed, this version's `verify` on 0.2.0-rc1's unit warned
+`coredump_filter = 00000033 (expected 00000010)`, with no failure, and `render` showed
+`solana.service` as different by one line, `-CoredumpFilter=elf-headers`: a line
+DeePloy writes and that unit lacks. A `--config` or `DEEPLOY_CONF` naming a file that
+does not exist, and a `--config` naming a directory, were refused by `install`, and no
+state and no log was written. Phase 8 refused to start a unit that names a release
+other than the one recorded, and phase 4 refused to build another release over the one
+that had started well, before any fetch or build. `MEV_MODE="relayer"` was refused in
+phase 0, with no question asked. Phase 6, pointed at an `nsenter` that is not there,
+refused from a checkout whose path holds a space, and its message quoted that path.
+Phase 2, run again alone, put this version's housekeeping in place, left GRUB as it was
+and did not restart FireBAM. Phases 6 and 7 then ran again: phase 6 wrote this
+version's unit, phase 7 skipped DoubleZero, and the reboot was put off. The resume unit
+ran phase 8, which found FireBAM running since the boot and did not restart it.
+FireBAM's RPC gave its first slot after 1169 s of waiting, it had caught up about 21
+minutes after the boot, and `verify` ended with no failure and two warnings: the sync
+identity, and a vote account that does not exist. The resume unit then disabled
+itself. A restart of FireBAM caught up in 248 s. Under this version's unit FireBAM's
+process had a core limit of 0 and a `coredump_filter` of 00000010, after the boot and
+after the restart; between the two, `render` found no difference. Last, with phase 8
+marked undone again, an `install --resume` by hand stopped at the reboot and left the
+resume unit enabled; a second found the kernel already started with phase 6's
+parameters, ran phase 8 without a reboot or a restart of FireBAM, and disabled the unit.
+
+Not everything ran. At boot `deeploy-fd-hk.service` reported that it turned off no idle
+state on CPUs 0 and 32, and a later check read none there, so that run did not turn one
+off. No key move ran, and neither start logged a move of a `.bin.swp`
+by the start guard. This server run did not test a saved copy of the bootstrap, or any
+way to bring a box installed by 0.2.0-rc1 to this version. The gaps of 0.2.0-rc1's
+FireBAM test remain: the key move with the staked key, a leader slot, BAM's scheduler
+stream, DoubleZero beside FireBAM, network cards other than `i40e`, and a box without
+systemd-resolved's stub line in `/etc/resolv.conf`.
+
+### Fixed
+- **After a restart, FireBAM's key move says where the newest vote history can be.**
+  The reminder after step d and [docs/KEY-MODEL.md](docs/KEY-MODEL.md) said it is this
+  box's own `vote_history-<staked-pubkey>.bin`, unless another node has voted since. If
+  FireBAM stopped while it was writing its vote history, which it does as it votes and
+  not only in a `set-identity`, a `.bin.swp` of the staked key can be newer, and the
+  start guard may have moved it to an archive. The reminder after step d now says to
+  read the guard's journal and the vote-history directory first and to pass the record
+  with the highest slot; KEY-MODEL says how to choose. The guard is unchanged.
+- **After phase 8, DeePloy tries to disable an armed resume unit.** Only the automatic
+  resume did it, and the README told you to disable it by hand after a manual `install
+  --resume`, also when that run had stopped at a reboot still to come. A run that ends
+  normally with phase 8 marked done tries to disable the unit when its file is there, a
+  reboot is pending or the run is the resume after the reboot. A run that stops at the
+  reboot tries to enable the unit. DeePloy goes on when either command fails: `systemctl
+  enable` may print an error while DeePloy still says the install will resume by itself,
+  and errors from `systemctl disable` are not shown. A run that ends earlier with phase
+  8 undone leaves the unit as it was.
+- **Printed instructions shell-quote the path to `deeploy.sh`.** The `nsenter` refusal
+  and the `Resume:` line printed it as it is, so a path with a space broke the command.
+  The refusal now names `--config <path>` with the same path, where it said only
+  `--config`.
+- **FireBAM's unit gets `CoredumpFilter=elf-headers`, as jito-solana's has it.** It
+  sits beside `LimitCORE=0`, and `verify` checks the core limit and `coredump_filter`
+  of the running FireBAM as it does jito-solana's. `verify` reads the filter of the
+  running process, not the unit: under 0.2.0-rc1's unit on the test server it warned
+  `coredump_filter = 00000033 (expected 00000010)`, and `render` showed the line that
+  unit lacks.
+- **On FireBAM, `MEV_MODE="relayer"` is refused in phase 0.** The refusal came in phase
+  6, after phase 3 may already have erased the data disks. On a fresh install phase 0
+  now refuses it before phase 3 can erase a disk, and phase 6 still checks it.
+- **The housekeeping unit tells a slow idle state by its exit latency, not by its
+  name.** The old rule matched names starting with C6 and would miss a deep state
+  reported as C2. On the housekeeping CPUs the unit now tries to disable every state
+  whose reported exit latency is above 10 µs. The rc2 server run did not turn one off.
+- **The release page says what `SHA256SUMS` lists: the tarball alone.** It said the
+  manifest covers both files the workflow attaches.
+- **The release page and the bootstrap describe the hand-over to root as the bootstrap
+  does it.** The bootstrap hands the checkout to root when it runs as root or can call
+  sudo; if that does not work, it prints the two commands that do it.
+- **The release page, the README and the bootstrap's header say what the bootstrap's
+  digest covers.** It leaves out the first line, the one that pins the version: read
+  that line. The one-liner fetches the script again, so to run the bytes you checked,
+  save the script, check it, and run the saved copy.
+  The release page, the README and the bootstrap's header now show the command that runs
+  it on its own, after both checks.
+- **The line with the figure under the release notes says what the figure is.** Net
+  changes since the last install of jito-solana from scratch on hardware; some of them
+  have run on hardware since, and code that did not run in that install and has not
+  changed since is not counted.
+
+### Changed
+- **A config named by `--config` or `DEEPLOY_CONF` has to be there.** A path to no file,
+  a mistyped one for example, was passed over without a word: `install` ran with no
+  config at all, and `import` refused only later. `install`, `upgrade`, `verify`,
+  `import`, `render` and `dz-connect` (also called `dz-finalize`) now stop before they
+  do anything. `export` writes to the path it is given, and without either,
+  `/opt/deeploy/deeploy.conf` is read when it is there, as before.
+- **Once FireBAM has started well, phase 4 refuses to build another release.** It
+  reads the release from the path in the unit's `ExecStart`, or takes the recorded one
+  when it cannot, and refuses a different one, before any fetch or build, once a good
+  start is recorded or while Firedancer runs. Phase 8 refuses to start a unit whose
+  `ExecStart` names a release other than the recorded one. Another release is an
+  upgrade, which this version does not do.
+- **The figure under the release notes counts `share/` too.** It still measures from
+  7b5d812.
+
+### Corrections to 0.2.0-rc1
+0.2.0-rc1's release page has a Corrections section, added on 2026-12-20. The changes
+above address its items 1 to 10. Items 11 and 12 still apply:
+- The resume after the reboot runs without your `--config`, so it reads
+  `/opt/deeploy/deeploy.conf` if that file is there
+  ([docs/OPERATING.md](docs/OPERATING.md)).
+- "chrony keeps the clock, in place of ntp" (0.2.0-rc1, Changed) does not always hold.
+  If chrony is not already running and the validator is up without confirmed clock
+  sync, phase 1 warns and leaves the time daemon as it is. It also warns if chrony fails
+  to start or does not confirm the sync, and may then bring the previous daemon back.
+  After phase 1, check with `systemctl` which time daemon runs, and with `timedatectl`
+  whether the clock is synchronised.
+
+### Known issues
+Those of 0.2.0-rc1 stand. The `Resume:` line printed after a stop names no `--config`:
+if your run had one, add it, with the same path.
+
 ## [0.2.0-rc1] - 2026-12-20
 
 A release candidate: DeePloy can install FireBAM, Jito's build of Firedancer with

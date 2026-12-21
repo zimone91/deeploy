@@ -174,8 +174,9 @@ an AMD EPYC 9354P with 32 cores, an X710 card with `i40e`). What ran there and w
 did not is in the [CHANGELOG](../CHANGELOG.md). The settings are those of mainnet
 validators that run FireBAM v26.11.3 under stake and were set up by hand, but for two:
 on an `ice` card DeePloy leaves the mode of XDP to Firedancer, and v26.11.4 runs it in
-the kernel, without zero-copy; and FireBAM's own resolv.conf (below) is new in this
-version. FireBAM v26.11.4, the release DeePloy builds, does not run on them yet.
+the kernel, without zero-copy; and FireBAM's own resolv.conf (below), which DeePloy
+writes since 0.2.0-rc1. FireBAM v26.11.4, the release DeePloy builds, does not run on
+them yet.
 
 ### The hardware
 
@@ -210,12 +211,14 @@ a warning: BAM checks a limit of 30 ms at every login.
 
 `FIREBAM_TAG` names the release to build. Without it that is the pin, v26.11.4,
 which has to be at its pinned commit; any other tag is built as it is. Once a start
-has gone well the tag stays: another one is an upgrade, which is not in this version.
-Below v26.11.1 a tag is refused, and below v26.11.2 it gets a warning: SFDP requires
-Firedancer 26.11.2 or newer from epoch 1113. FireBAM takes its blocks from BAM, so
-`MEV_MODE="relayer"` is refused, in phase 0. `FD_TELEMETRY="true"` turns on the
-diagnostics that Firedancer sends to its developers by default; DeePloy turns them
-off.
+has gone well, or while Firedancer runs, phase 4 refuses a tag other than the one in
+the unit's `ExecStart` path, or the recorded one when it cannot read one there: that
+would be an upgrade, which is not in
+this version. Below v26.11.1 a tag is refused, and below v26.11.2 it gets a warning:
+SFDP requires Firedancer 26.11.2 or newer from epoch 1113. FireBAM takes its blocks
+from BAM, so `MEV_MODE="relayer"` is refused, in phase 0. `FD_TELEMETRY="true"` turns
+on the diagnostics that Firedancer sends to its developers by default; DeePloy turns
+them off.
 
 ### The first start
 
@@ -227,8 +230,11 @@ before it starts FireBAM. The reboot is called off, and the unit enabled, when X
 is on the card, a connection to one of three public addresses opens, three times in
 a row, and FireBAM still runs after that. Otherwise the armed reboot fires, unless it
 is called off by hand as DeePloy's message says, and after it FireBAM stays down;
-`install --only 8`, at a terminal, tries again. To try another release instead, set
-`FIREBAM_TAG` and run `install --only 4`, then `install`: phase 6 runs again for it.
+`install --only 8`, at a terminal, tries again. To try another release instead, make
+sure Firedancer has stopped, set `FIREBAM_TAG` in your config, and run `install --only
+4 --config <path>`, then `install --config <path>` with the same path,
+`/opt/deeploy/deeploy.conf` included.
+Once phase 4 has built the other release, phase 6 runs again for it.
 
 ### What stays on the box
 
@@ -249,16 +255,23 @@ is called off by hand as DeePloy's message says, and after it FireBAM stays down
   not a file that can be run, phase 6 refuses before it records a setting of FireBAM's
   or writes a file of its own, and says how to go on: where phase 6 is not marked done,
   run the `Resume:` line printed under the refusal; where it is, run
-  `install --only 6`; either way, add `--config` and `--dry-run` if the run that
-  refused had them. `render` does not check for `nsenter`. Without that line in
-  `/etc/resolv.conf` the unit binds nothing, and FireBAM reads the host's file.
+  `install --only 6`, as the refusal prints it. The refusal and the `Resume:` line
+  print DeePloy's path quoted, so a path with a space can be copied as it is. Run
+  either command as root, and add `--config <path>` with the same path, and
+  `--dry-run`, only if the run that refused had them. `render` does not check for
+  `nsenter`. Without that line in `/etc/resolv.conf` the unit binds nothing, and
+  FireBAM reads the host's file.
 - `deeploy-fd-guard.service`, before every start: after a crash on the staked
   identity Firedancer does not start until the vote history of the sync identity
-  has its name back, and this gives it back ([KEY-MODEL.md](KEY-MODEL.md)).
+  has its name back, and this tries to give it back. Where it recognises a `.bin.swp`
+  of another identity with a higher slot than every `.bin` and `.bin.bak` it recognises
+  for that identity in the vote-history directory, or recognises none of those, it
+  tries to move the file to `<vote-history-dir>-vh-archive-<UTC>/`, and its journal
+  says what it did ([KEY-MODEL.md](KEY-MODEL.md)).
 - `deeploy-fd-irqpin.service`, after every start: a CPU for each receive channel of
   the network card.
-- `deeploy-fd-hk.service`, at boot: the housekeeping CPUs do not go into an idle state
-  they need more than 10 µs to leave (C6 on Intel, C2 on AMD).
+- `deeploy-fd-hk.service`, at boot: on the housekeeping CPUs it tries to disable the
+  idle states whose reported exit latency is above 10 µs.
 - `deeploy-fd-nic.service`, at boot, on `ice` and `bnxt_en`: the card's rings. On
   `ice` the module `irdma` is blacklisted too, because Firedancer does not start
   while it is bound to the card. Do not unload it by hand: that can take the

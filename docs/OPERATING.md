@@ -30,6 +30,20 @@ A single bash-env file (see [`deeploy.conf.example`](deeploy.conf.example)) hold
 "reproduce an identical box without re-typing" path — and what a DoubleZero
 migration carries over.
 
+A command reads the file that `--config <path>` names, else the one `DEEPLOY_CONF`
+names, else `/opt/deeploy/deeploy.conf` if that file is there. A file named by
+`--config` or `DEEPLOY_CONF` has to exist: if it does not, or is not a file,
+`install`, `upgrade`, `verify`, `import`, `render` and `dz-connect` stop before they
+do anything. `export` is the exception, because that path names the file it writes.
+The loader skips lines it cannot parse, settings it does not know and empty values. If a
+value fails the type check of its setting, a run that names the file stops; in
+`/opt/deeploy/deeploy.conf` the loader warns and applies nothing from the file. `import`
+checks its input separately, and a phase can still refuse a value the loader accepts.
+The resume after the reboot (`deeploy-resume.service`) runs
+`install --resume --post-reboot` with neither, so it reads `/opt/deeploy/deeploy.conf`
+if that file is there. If that file is valid and its `CLIENT` differs from the client
+the box was installed with, the resume stops.
+
 On a jito-solana box `install --only 6` regenerates `validator.sh` from these
 settings, so a value edited into `validator.sh` by hand is lost there; set it in
 the conf instead. To regenerate it from a file of your own, pass that file again:

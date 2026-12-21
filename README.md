@@ -55,8 +55,9 @@ Skip DoubleZero and it never happens.
 
 That downloads the pinned release and its `SHA256SUMS`, checks the tarball
 against the manifest, and unpacks it into `./deeploy-v0.2.0-rc2`. It refuses to
-start if that directory already exists. With `sudo` available it hands the
-checkout to root; without it, it prints the two commands for you to run.
+start if that directory already exists. It hands the checkout to root when it
+runs as root or can call `sudo`; if that does not work, it prints the two
+commands that do it.
 
 Then it stops. DeePloy wipes disks, rewrites GRUB and reboots the box, so you
 read the checkout and start the install yourself:
@@ -76,7 +77,8 @@ The paranoid path, which is the one to take for a tool that runs as root:
 
     curl -fsSLO https://raw.githubusercontent.com/zimone91/deeploy/v0.2.0-rc2/get-deeploy.sh
 
-Read it, then run `sh get-deeploy.sh`. Or from source:
+Read it, check that `sha256sum get-deeploy.sh` prints the digest in the release
+notes, then run `sh get-deeploy.sh`: that runs the copy you read. Or from source:
 
     git clone --branch v0.2.0-rc2 https://github.com/zimone91/deeploy
     cd deeploy
@@ -131,6 +133,17 @@ a kill -9. Killed while it ran on another key, it came back on the sync identity
 FireBAM 26.11.3 runs under stake on mainnet validators that were set up by hand;
 26.11.4 does not run on them yet.
 
+On 2026-12-20 revision b1f838ab of this version ran on the same server, over what
+0.2.0-rc1 had set up, still on the key without stake. After that run two texts
+changed: the reminder printed after step d, and where the command that runs the
+bootstrap stands. To make single phases run again, the test moved
+DeePloy's records of them aside by hand: a way in for a test, not one these docs
+offer. After a reboot the resume unit ran phase 8 and disabled itself, and a manual
+`install --resume` after the reboot disabled it too. Under this version's unit
+FireBAM's process had a core limit of 0 and a `coredump_filter` of 00000010, after
+the boot and after a restart. A `--config` that names no file, `MEV_MODE="relayer"`
+in phase 0, and another FireBAM release after a good start were refused.
+
 ### What has not run
 
 In these tests FireBAM ran on a key without stake, so the key move as DeePloy prints
@@ -143,13 +156,24 @@ mode of XDP on `ice` has not run under
 stake either: DeePloy leaves it to Firedancer, and 26.11.4 runs XDP in the kernel,
 without zero-copy. Under stake FireBAM has run on `ice` with zero-copy.
 
+The rc2 server run did not exercise three parts of this version. On the housekeeping
+CPUs, `deeploy-fd-hk.service` now tries to disable the idle states whose reported
+exit latency is above 10 µs; on the test server it reported turning off none at
+boot, and a later check read no idle state there. The start guard tries to move a
+`.bin.swp` aside in one case ([docs/KEY-MODEL.md](docs/KEY-MODEL.md)); no key move
+ran, and neither start logged such a move. The server run
+did not test a saved copy of the bootstrap, the one under "Verify what you
+downloaded" below, or any way to bring a box that 0.2.0-rc1 installed to this
+version.
+
 ### What this version cannot do
 
 `upgrade` and `import` refuse on a FireBAM box. Moving a box from one client to the
 other takes a reinstall of the OS. FireBAM works with BAM, so `MEV_MODE="relayer"` is
-refused. The refusal comes in phase 6: by then a fresh install has built FireBAM, and
-may already have erased the data disks. `--dry-run` says it first. DeePloy does not
-install Firedancer's own releases, the ones without BAM.
+refused: on a fresh install phase 0 refuses it before phase 3 can erase a data disk,
+and phase 6 checks it again. Once FireBAM has started well, phase 4 refuses to build
+another `FIREBAM_TAG`, because that would be an upgrade. DeePloy does not install
+Firedancer's own releases, the ones without BAM.
 
 [docs/INSTALL.md](docs/INSTALL.md) has the hardware table, what each phase does and
 what stays on the box; [docs/KEY-MODEL.md](docs/KEY-MODEL.md) has the key move.
@@ -171,14 +195,25 @@ whose name you cannot place.
 Tarball and manifest travel the same channel, so that pair catches a damaged or
 altered download rather than a compromised repository. `get-deeploy.sh` travels
 a different one, served from zim.one, and its digest is published in the release
-notes. Comparing those two is the check that says something about origin:
+notes. Comparing those two is the check that says something about origin. Save the
+script and check it:
 
 ```bash
-curl -sSfL https://zim.one/deeploy/v0.2.0-rc2 | tail -n +2 | sha256sum
+curl -sSfL https://zim.one/deeploy/v0.2.0-rc2 -o get-deeploy.sh
+head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v0.2.0-rc2'
+tail -n +2 get-deeploy.sh | sha256sum   # must print the digest in the release notes
 ```
 
-`tail -n +2` drops the one line the endpoint adds to pin the version. Tags are
-annotated but not signed, so a checksum proves integrity, not authorship.
+If both match, run the copy you checked:
+
+```bash
+sh get-deeploy.sh
+```
+
+The endpoint adds the first line to pin the version, and the digest does not cover
+it: read it. The one-liner under Install fetches the script again, so the bytes you
+checked are the ones in the saved copy. Tags are annotated but not signed, so a
+checksum proves integrity, not authorship.
 
 ## What it leaves on the box
 
@@ -197,9 +232,18 @@ runs needrestart in automatic mode, and the validator maps libc. Restart the
 validator at a planned time; a staked node goes through its standby first.
 
 One unit runs DeePloy itself. `deeploy-resume.service` carries the install
-across its single reboot. The automatic resume disables it; a manual
-`install --resume` does not, so after one of those run
-`systemctl disable deeploy-resume.service`. Neither path deletes the unit file.
+across its single reboot. A run that stops at the reboot tries to enable it, so that
+the boot can finish the install. An install run that ends normally with phase 8
+marked done tries to disable it, when its file is there or a reboot is pending: the
+automatic resume, or an `install --resume` you run by hand after the reboot. A run
+that ends earlier with phase 8 undone leaves it as it was. DeePloy goes on when
+either fails: `systemctl enable` may print an error while DeePloy still says the
+install will resume by itself, and errors from `systemctl disable` are not shown.
+Check with `systemctl is-enabled
+deeploy-resume.service` before the reboot and after the install. No run deletes the
+unit file. The unit runs `install --resume --post-reboot` without the `--config` of
+your run, so it reads `/opt/deeploy/deeploy.conf` if that file is there
+([docs/OPERATING.md](docs/OPERATING.md)).
 
 ## Documentation
 
@@ -237,9 +281,13 @@ with the reboot between 7 and 8, `catchup 0` on the throwaway identity, and
 That box did not vote then. On 2026-10-24 and 2026-10-25 phases 1, 2 and 6 were
 run on it again at later revisions, then a reboot and phase 8. Nothing after
 those revisions has run with jito-solana on hardware, the revision you are reading
-included. The FireBAM install has run two changes that both clients share: chrony
+included. The FireBAM tests have run changes that both clients share: chrony
 in phase 1, which took the place of systemd-timesyncd and reported the clock
-synchronised within 14 seconds, and the Anza CLI release phase 4 installs, 4.4.2.
+synchronised within 14 seconds, and the Anza CLI release phase 4 installs, 4.4.2;
+and four that this version brings or changes: the refusal of a `--config` that
+names no file, the resume unit being disabled once phase 8 is done, DeePloy's path
+quoted in the `Resume:` line, and the check of the core limit and `coredump_filter`
+that `verify` ran for jito-solana and now runs for FireBAM too.
 Not executed: the
 stored commission as the default of a phase 6 re-run, the DoubleZero multicast flag
 as DeePloy renders it (the same form, written by hand, has run on a mainnet node),

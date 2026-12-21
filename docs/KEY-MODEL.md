@@ -78,7 +78,8 @@ from "I know what I'm doing on mainnet":
    (soft and hard) and `CoredumpFilter=elf-headers`: with a pipe `core_pattern`
    such as apport's, the kernel hands the core to the helper whatever the limit,
    and the filter keeps the heap and stack out of it. `deeploy.sh verify` checks
-   both on the running process. This holds in both modes: a core would be one
+   both on the running process. This holds for both clients, jito-solana and
+   FireBAM ("On a FireBAM box", below), and in both modes: a core would be one
    more copy of the key even where a file exists.
 6. **Run a swap over one ssh connection.** Phase 1 rate-limits SSH with
    `ufw limit`, which refuses an address that has opened 6 or more connections
@@ -126,10 +127,34 @@ move.
 Any restart of FireBAM, after a crash or a reboot, brings it back on the sync
 identity, and it does not vote until you repeat step 3. Firedancer refuses to start
 while the sync identity's vote history is set aside, as it is after a key move;
-`deeploy-fd-guard.service` runs before every start and puts it back. For step 3 after
-such a restart the newest vote history is this box's own
-`vote_history-<staked-pubkey>.bin`, unless another node has voted since. Pass a copy
-of it.
+`deeploy-fd-guard.service` runs before every start and tries to put it back.
 
-Against core dumps `solana.service` sets `LimitCORE=0`, and phase 1 disables apport,
-which would be handed a core whatever that limit.
+Before you repeat step 3, find the newest record of the staked key's votes. Firedancer
+writes vote history to a `vote_history-<staked-pubkey>.bin.swp` before making it the
+`.bin`, as it votes, before it leads a window and in a `set-identity`. A stop in between
+can leave a `.bin.swp` with a higher slot than this box's `.bin`, even after a completed
+`set-identity`; the two records can also cover the same window, or the `.bin` may be
+absent. The guard tries to move a `.bin.swp` it recognises to
+`<vote-history-dir>-vh-archive-<UTC>/` when its highest slot is above that of every
+`.bin` and `.bin.bak` it recognises for the key in the vote-history directory, or when
+it recognises none. Each attempt goes to its journal, with the result and both highest
+slots, or with "no other is here" in place of the second:
+
+    journalctl -u deeploy-fd-guard.service
+
+When a recognised `.bin` or `.bin.bak` of the key there reaches the same slot or higher,
+the guard says nothing about the key's `.bin.swp`, so look in the vote-history directory
+too. If the move failed (`NOT moved`), copy the file somewhere safe before you retry.
+The guard does not compare with earlier archives, with a copy you saved, with the file
+you passed to the first `set-identity`, or with other nodes: check those yourself, any
+node that has voted since included. Repeat `set-identity` only after voting elsewhere
+has stopped, and pass a copy of the valid record with the highest slot, from outside
+FireBAM's data directory, with `--vote-history-file`. DeePloy's tests exercise the
+guard's move of a `.bin.swp`; neither start in the rc2 server run logged one.
+
+Against core dumps item 5 holds here too: `solana.service` sets `LimitCORE=0` and
+`CoredumpFilter=elf-headers`, and `deeploy.sh verify` checks the core limit and
+`coredump_filter` of the running FireBAM. With its default settings FireBAM's sandbox
+also sets the core limit to 0 and clears the dumpable bit. Phase 1 points
+`core_pattern` at a file, sets `fs.suid_dumpable=0` and disables apport, which would
+be handed a core whatever the limit.
