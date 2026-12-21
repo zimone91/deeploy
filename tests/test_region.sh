@@ -201,6 +201,52 @@ check "relayer: no warning about BAM_URL" "$(grep -c 'BAM_URL' "$WORK/err")" "0"
 V=$(_vcfg_render_validator_sh)
 check "relayer: no --bam-url" "$(grep -c -- '--bam-url' <<<"$V")" "0"
 
+echo "== region scan: the block engine is chosen without BAM's ping =="
+# ping answers for the hosts in UP only, 8 ms; everything else times out.
+UP=()
+ping() {
+    local host=${!#} h
+    for h in "${UP[@]}"; do
+        if [[ "$host" == "$h" ]]; then
+            printf '%s\n' "5 packets transmitted, 5 received, 0% packet loss, time 4005ms" \
+                          "rtt min/avg/max/mdev = 7.111/8.000/9.222/0.300 ms"; return 0
+        fi
+    done
+    printf '%s\n' "5 packets transmitted, 0 received, 100% packet loss, time 4010ms"; return 1
+}
+# scan <host>...: the region scan with only these hosts answering, from an empty
+# record; its output goes to $WORK/scan.
+scan() {
+    UP=("$@")
+    state_clear suggested_bam_url; state_clear suggested_block_engine_url; state_clear suggested_shred_receiver
+    region_recommend >"$WORK/scan" 2>&1
+}
+read -r _ BE_FIRST SHRED_FIRST <<<"${REGION_BLOCK_ENGINE_HOSTS[0]}"
+read -r _ BE_LAST SHRED_LAST <<<"${REGION_BLOCK_ENGINE_HOSTS[${#REGION_BLOCK_ENGINE_HOSTS[@]}-1]}"
+read -r _ BAM_LAST <<<"${REGION_BAM_HOSTS[${#REGION_BAM_HOSTS[@]}-1]}"
+
+scan "$BE_FIRST"
+check "no BAM host answers: the block engine that answers is recorded" "$(state_get suggested_block_engine_url "<none>")" "https://$BE_FIRST"
+check "no BAM host answers: its shred receiver is recorded" "$(state_get suggested_shred_receiver "<none>")" "$SHRED_FIRST"
+check "no BAM host answers: no BAM host is recorded" "$(state_get suggested_bam_url "<none>")" "<none>"
+check "the scan says no BAM host answered" "$(grep -c 'BAM URL: *no BAM host answered a ping' "$WORK/scan")" "1"
+scan "$BE_LAST"
+check "another block engine answers: that one is recorded" "$(state_get suggested_block_engine_url "<none>")" "https://$BE_LAST"
+check "another block engine answers: its shred receiver" "$(state_get suggested_shred_receiver "<none>")" "$SHRED_LAST"
+
+scan "$BAM_LAST"
+check "no block engine answers: the BAM host that answers is recorded" "$(state_get suggested_bam_url "<none>")" "http://$BAM_LAST"
+check "no block engine answers: no block engine is recorded" "$(state_get suggested_block_engine_url "<none>")" "<none>"
+check "no block engine answers: the scan says which keys to set" "$(grep -c 'No block engine answered a ping (ICMP filtered?): set BLOCK_ENGINE_URL and SHRED_RECEIVER_ADDRESS in deeploy.conf' "$WORK/scan")" "1"
+
+scan "$BAM_LAST" "$BE_FIRST"
+check "both answer: the BAM host is recorded" "$(state_get suggested_bam_url "<none>")" "http://$BAM_LAST"
+check "both answer: the block engine is recorded" "$(state_get suggested_block_engine_url "<none>")" "https://$BE_FIRST"
+check "both answer: the scan names the closest BAM host" "$(grep -cE "BAM URL: +http://$BAM_LAST " "$WORK/scan")" "1"
+
+scan
+check "nothing answers: nothing is recorded" "$(state_get suggested_bam_url "<none>")|$(state_get suggested_block_engine_url "<none>")|$(state_get suggested_shred_receiver "<none>")" "<none>|<none>|<none>"
+
 echo ""
 echo "==================================="
 printf 'RESULT: %d passed, %d failed\n' "$PASS" "$FAIL"

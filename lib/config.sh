@@ -315,7 +315,8 @@ config_import() {
         if declare -F region_recommend >/dev/null; then
             info "Re-scoring region (import --rescore) — re-pinging BAM + block-engine..."
             region_recommend || warn "region scan failed — keeping stored region"
-            state_set bam_url          "$(state_get suggested_bam_url "$(state_get bam_url)")"
+            # bam_url stays as imported: jito-solana's BAM address is Jito's node
+            # registry, which picks the node itself, not the closest host by ping.
             state_set block_engine_url "$(state_get suggested_block_engine_url "$(state_get block_engine_url)")"
             state_set shred_receiver   "$(state_get suggested_shred_receiver "$(state_get shred_receiver)")"
         else

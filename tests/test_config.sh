@@ -117,7 +117,7 @@ check "plain import keeps stored bam"               "$(state_get bam_url)" "http
 rm -rf "${DEEPLOY_STATE_DIR:?}/state.d"; mkdir -p "$DEEPLOY_STATE_DIR/state.d"; : >"$RC"
 RESCORE=1 config_import >/dev/null 2>&1
 check "--rescore DID call region_recommend"  "$(wc -l <"$RC" | tr -d ' ')" "1"
-check "--rescore overrides bam_url"          "$(state_get bam_url)" "http://ny.mainnet.bam.jito.wtf"
+check "--rescore keeps the imported bam_url" "$(state_get bam_url)" "http://slc.mainnet.bam.jito.wtf"
 check "--rescore overrides shred"            "$(state_get shred_receiver)" "141.98.216.96:1002"
 
 echo "== export stamps the RECORDED build version (state, not just the live constant) =="

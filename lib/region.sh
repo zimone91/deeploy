@@ -124,24 +124,27 @@ region_recommend() {
     be=$(region_score_block_engine)
     _region_print "Block-engine + shred receivers (by latency)" "$be" 1
 
+    # Each table stands alone: a block engine that answers is recorded when no BAM
+    # host does, and a BAM host when no block engine does.
     best_bam=$(_region_best "$bam")
     best_be=$(_region_best "$be")
-    if [[ -z "$best_bam" || -z "$best_be" ]]; then
-        warn "Could not measure latency (ICMP filtered?) — pick a region manually from bam.dev/validators"
+    local bam_region bam_host be_region be_host be_shred
+    if [[ -n "$best_bam" ]]; then
+        IFS='|' read -r bam_region _ _ _ bam_host _      <<<"$best_bam"
+        state_set suggested_bam_url          "http://${bam_host}"
+    fi
+    if [[ -z "$best_be" ]]; then
+        warn "No block engine answered a ping (ICMP filtered?): set BLOCK_ENGINE_URL and SHRED_RECEIVER_ADDRESS in deeploy.conf, from docs.jito.wtf/lowlatencytxnsend"
         return 0
     fi
-
-    local bam_region bam_host be_region be_host be_shred
-    IFS='|' read -r bam_region _ _ _ bam_host _      <<<"$best_bam"
     IFS='|' read -r be_region  _ _ _ be_host be_shred <<<"$best_be"
-
-    state_set suggested_bam_url          "http://${bam_host}"
     state_set suggested_block_engine_url "https://${be_host}"
     state_set suggested_shred_receiver   "${be_shred}"
 
     echo ""
     ok "Recommended (closest by latency):"
-    info "  BAM URL:          http://${bam_host}   (${bam_region})"
+    if [[ -n "$best_bam" ]]; then info "  BAM URL:          http://${bam_host}   (${bam_region})"
+    else info "  BAM URL:          no BAM host answered a ping"; fi
     info "  Block-engine URL: https://${be_host}   (${be_region})"
     info "  Shred receiver:   ${be_shred}"
     info "  With DZ multicast, ${DZ_MULTICAST_SHRED:-233.84.178.1:7733} is appended as a 2nd shred address."
