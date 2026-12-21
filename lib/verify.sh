@@ -101,6 +101,7 @@ _vf_bam_lines() {
         -e 'BAM initial builder config could not publish a fee snapshot' \
         -e 'Challenge expired (elapsed since creation: ' \
         -e 'Validator is not on the leader schedule' \
+        -e 'BAM discovery: identity is ' -e ' is overridden by the BAM registry ' \
         "$(state_get solana_home /root/solana)/solana.log" 2>/dev/null || true
 }
 _vf_poh_leftovers() {           # the PoH-pin files and units of an older DeePloy that are still there, one per line
@@ -258,6 +259,12 @@ verify_catchup() {
 # or a not-healthy attempt is a warn, none is info. Prints one line, its first
 # word ok / warn / info. Dates are counted in awk (days from civil and back):
 # BSD awk has no mktime, and mawk need not have one.
+# Two things count from the last start, not only in the window, since
+# jito-solana logs each of them once: the state BAM discovery last reported
+# (Jito's node registry: no node is picked while the identity is not on the
+# leader schedule, and then no connection event comes), and v4.5.1-jito's
+# warning that it replaced the BAM url it was given with the registry. That
+# warning comes first, as a line "override <url> <registry>".
 _vf_bam_window() {
     awk -v first="$1" -v last="$2" '
     function secs(t,   y, m, d, e, yoe) {
@@ -275,7 +282,7 @@ _vf_bam_window() {
         return sprintf("%04d-%02d-%02dT%02d:%02d:%02dZ", yoe + e * 400 + (m <= 2), m,
             doy - int((153 * mp + 2) / 5) + 1, int(s / 3600), int(s % 3600 / 60), s % 60)
     }
-    function zero() { est = nh = cf = lost = ce = ls = n = out = 0; mx = ev = ""; split("", seen) }
+    function zero() { est = nh = cf = lost = ce = ls = n = out = ov = 0; mx = ev = ovu = ovr = dst = dt = ""; split("", seen) }
     BEGIN {
         zero(); to = secs(last); from = to - 600; why = "last 10 min"
         # no first timestamp ("") counts as long before any window
@@ -287,6 +294,12 @@ _vf_bam_window() {
         if (secs(t) >= from) { from = secs(t); why = "since the validator start" }
         zero()
     }
+    /BAM discovery: identity is not on the leader schedule/ { dst = "off"; dt = t }
+    /BAM discovery: identity is on the leader schedule/ { dst = "on"; dt = t }
+    /BAM url [^ ]+ is overridden by the BAM registry / {
+        ov++; ovu = $0; sub(/.*BAM url /, "", ovu); sub(/ .*/, "", ovu)
+        ovr = $0; sub(/.*is overridden by the BAM registry /, "", ovr); sub(/,.*/, "", ovr)
+    }
     secs(t) < from { next }
     /datapoint: / { next }
     /Failed to connect to BAM with url/ { cf++; ev = "connect failed"; et = t }
@@ -296,6 +309,7 @@ _vf_bam_window() {
     /BAM connection (to [^ ]+ )?unhealthy/ { lost++; ev = "lost"; et = t }
     /BAM initial builder config could not publish a fee snapshot/ { lost++; ev = "lost"; et = t }
     /Validator is not on the leader schedule/ { ls++ }
+    /BAM discovery: identity is not on the leader schedule/ { ls++ }
     /Challenge expired \(elapsed since creation: / {
         ce++
         v = $0; sub(/.*elapsed since creation: /, "", v); sub(/,.*/, "", v)
@@ -306,8 +320,10 @@ _vf_bam_window() {
         else out++
     }
     END {
+        if (ov) print "override " ovu " " ovr
         if (from > to) { print "info BAM: the timestamps of solana.log run backwards (" stamp(from) " after " stamp(to) ") — the connection is not checked"; exit }
         span = stamp(from) " to " stamp(to) " (" why ")"
+        if (ev == "" && dst == "off") { print "info BAM: not connected, " span ": since " stamp(secs(dt)) " the BAM discovery of jito-solana finds the identity not on the leader schedule, so it picks no BAM node"; exit }
         if (ev == "") { print "info BAM: no connection event, " span "; a steady connection logs none"; exit }
         for (i = 2; i <= n; i++) {
             k = key[i]; x = txt[i]
@@ -327,18 +343,25 @@ _vf_bam_window() {
 # BAM (R10-8): only where validator.sh gets --bam-url, that is unless the MEV
 # mode is relayer (validatorcfg.sh). The window's last connection event
 # decides: established is ok, a loss or a failed attempt is a WARN, and no
-# event is info: a steady connection logs none.
+# event is info: a steady connection logs none. jito-solana v4.5.1-jito and
+# later replace a BAM node url with Jito's node registry and say so at the start:
+# that is a WARN with what puts the registry into validator.sh.
 verify_bam() {
-    local last out
+    local last out line ov_url ov_reg
     [[ "$(state_get mev_mode bam)" != relayer ]] || return 0
     last=$(_vf_log_last)
     if [[ -z "$last" ]]; then info "BAM: no timestamped line in solana.log — the connection is not checked"; return 0; fi
     out=$(_vf_bam_lines | _vf_bam_window "$(_vf_log_first)" "$last")
-    case "$out" in
-        "ok "*)   vf_ok   "${out#ok }" ;;
-        "warn "*) vf_warn "${out#warn }" ;;
-        *)        info    "${out#info }" ;;
-    esac
+    while IFS= read -r line; do
+        case "$line" in
+            "override "*)
+                read -r _ ov_url ov_reg <<<"$line"
+                vf_warn "BAM: at its last start jito-solana replaced the BAM url it was given, ${ov_url}, with Jito's node registry ${ov_reg}. install --only 6 writes the registry into validator.sh unless deeploy.conf names another BAM_URL; it takes effect at the next restart" ;;
+            "ok "*)   vf_ok   "${line#ok }" ;;
+            "warn "*) vf_warn "${line#warn }" ;;
+            *)        info    "${line#info }" ;;
+        esac
+    done <<<"$out"
 }
 
 # An older DeePloy pinned the PoH thread with two scripts, a service and a timer.

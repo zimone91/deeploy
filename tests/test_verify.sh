@@ -519,6 +519,51 @@ check "4.5: established, unhealthy, refused twice -> WARN, all three counted" \
 bam
 check "established, then no fee snapshot: back on the Block Engine -> WARN, lost" \
     "$_VF_WARN|$(grep -cF 'BAM: not connected, last event 2026-10-05T14:40:01Z (lost), 2026-10-05T14:35:00Z to 2026-10-05T14:45:00Z (last 10 min): 1 established, 0 not healthy, 0 connect failed, 1 lost after established' "$WORK/bam")" "1|1"
+# BAM discovery through Jito's node registry, in the form of b88353af = v4.5.1-jito
+# (core/src/bam_discovery.rs 199-201 and 251; 173-175 and 225 at 3b99039a =
+# v4.5.0-jito), and v4.5.1's warning for a url it replaces with the registry
+# (bam_manager.rs 435-440). Composed from that code, not taken from a log.
+# Discovery reports the leader schedule when it changes, and the warning comes at
+# the start.
+bld() {
+    local t="[$1.100000000Z" reg=https://mainnet.registry.bam.jito.wtf/v1/nodes
+    case "$2" in
+        reg) echo "$t INFO  solana_core::bam_discovery] BAM discovery following registry $reg" ;;
+        off) echo "$t INFO  solana_core::bam_discovery] BAM discovery: identity is not on the leader schedule, not connecting" ;;
+        on)  echo "$t INFO  solana_core::bam_discovery] BAM discovery: identity is on the leader schedule, selecting a node" ;;
+        ovr) echo "$t WARN  solana_core::bam_manager] BAM url $3 is overridden by the BAM registry $reg, which picks the nearest healthy BAM node. Recommended: set --bam-url $reg to use the registry without this warning. To connect to $3 itself instead, add --bam-direct at startup or to set-bam-config." ;;
+    esac
+}
+{ bl ${D}14:00:00 start; bld ${D}14:00:04 reg; bld ${D}14:00:05 off; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "registry, not on the leader schedule since long before the window -> info that says so, not a WARN" \
+    "$_VF_WARN|$(grep -cF 'BAM: not connected, 2026-10-05T14:35:00Z to 2026-10-05T14:45:00Z (last 10 min): since 2026-10-05T14:00:05Z the BAM discovery of jito-solana finds the identity not on the leader schedule, so it picks no BAM node' "$WORK/bam")" "0|1"
+check "  and not the line of a steady connection" "$(grep -c 'a steady connection logs none' "$WORK/bam")" "0"
+{ bl ${D}14:40:00 start; bld ${D}14:40:05 off; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "registry, not on the leader schedule since a start in the window -> the time of that line" \
+    "$(grep -cF 'BAM: not connected, 2026-10-05T14:40:00Z to 2026-10-05T14:45:00Z (since the validator start): since 2026-10-05T14:40:05Z the BAM discovery' "$WORK/bam")" "1"
+{ bl ${D}14:00:00 start; bld ${D}14:00:05 off; bld ${D}14:20:00 on; bl ${D}14:20:01 est5; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "registry, on the leader schedule later -> a steady connection, as before" \
+    "$_VF_WARN|$(grep -cF 'BAM: no connection event, 2026-10-05T14:35:00Z to 2026-10-05T14:45:00Z (last 10 min); a steady connection logs none' "$WORK/bam")" "0|1"
+{ bl ${D}14:00:00 start; bld ${D}14:00:05 off; bl ${D}14:30:00 start; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "the discovery line of a run before the last start does not count" "$(grep -c 'so it picks no BAM node' "$WORK/bam")" "0"
+{ bl ${D}14:40:00 start; bld ${D}14:40:05 off; bl ${D}14:41:00 nh5; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "the discovery line counts as not on the leader schedule" "$(grep -c 'not on the leader schedule 1$' "$WORK/bam")" "1"
+{ bl ${D}14:00:00 start; bld ${D}14:00:01 ovr http://bam.example.invalid; bld ${D}14:00:02 reg; bl ${D}14:00:30 est5; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "v4.5.1 replaced a url with the registry at the start -> WARN that names both and the way out" \
+    "$_VF_WARN|$(grep -cF "[WARN] BAM: at its last start jito-solana replaced the BAM url it was given, http://bam.example.invalid, with Jito's node registry https://mainnet.registry.bam.jito.wtf/v1/nodes. install --only 6 writes the registry into validator.sh unless deeploy.conf names another BAM_URL; it takes effect at the next restart" "$WORK/bam")" "1|1"
+check "  and the line of the connection as well" "$(grep -c 'BAM: no connection event' "$WORK/bam")" "1"
+{ bl ${D}14:00:00 start; bld ${D}14:00:01 ovr http://bam2.example.invalid:50055; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "another url -> that one is named" "$(grep -cF 'the BAM url it was given, http://bam2.example.invalid:50055, with' "$WORK/bam")" "1"
+{ bl ${D}14:00:00 start; bld ${D}14:00:01 ovr http://bam.example.invalid; bl ${D}14:30:00 start; bld ${D}14:30:01 reg; bl ${D}14:45:00 tick; } >"$BLOG"
+bam
+check "the warning of a run before the last start -> no WARN" "$_VF_WARN|$(grep -c 'replaced the BAM url' "$WORK/bam")" "0|0"
 # Probes that only record a read: with relayer nothing is read or printed.
 : >"$WORK/bamreads"; state_set mev_mode relayer
 OUT=$( _vf_log_last() { echo read >>"$WORK/bamreads"; }; _vf_log_first() { echo read >>"$WORK/bamreads"; }
