@@ -350,7 +350,7 @@ Flags:
   --force              Re-run even completed phases
   --yes                Auto-confirm normal prompts (never disk wipes)
   --config <path>      Load a deeploy.conf as defaults
-  --rescore            (import) re-ping BAM/block-engine instead of reproducing the stored region
+  --rescore            (import) re-ping the block engines instead of reproducing the stored region
   --rollback           (upgrade) switch back to the previous release
   --dz-signature <sig> (dz-connect, offbox) the passport signature made where the staked key lives
   --net-test           (preflight) run the opt-in uplink bandwidth probe to a public CDN

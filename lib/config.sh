@@ -313,7 +313,7 @@ config_import() {
 
     if [[ "${RESCORE:-0}" == "1" ]]; then
         if declare -F region_recommend >/dev/null; then
-            info "Re-scoring region (import --rescore) — re-pinging BAM + block-engine..."
+            info "Re-scoring region (import --rescore) — re-pinging the block engines..."
             region_recommend || warn "region scan failed — keeping stored region"
             # bam_url stays as imported: jito-solana's BAM address is Jito's node
             # registry, which picks the node itself, not the closest host by ping.

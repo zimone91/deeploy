@@ -115,8 +115,12 @@ RESCORE=0 config_import >/dev/null 2>&1
 check "plain import does NOT call region_recommend" "$(wc -l <"$RC" | tr -d ' ')" "0"
 check "plain import keeps stored bam"               "$(state_get bam_url)" "http://slc.mainnet.bam.jito.wtf"
 rm -rf "${DEEPLOY_STATE_DIR:?}/state.d"; mkdir -p "$DEEPLOY_STATE_DIR/state.d"; : >"$RC"
-RESCORE=1 config_import >/dev/null 2>&1
+RESCORE=1 config_import >"$WORK/rescore.out" 2>&1
 check "--rescore DID call region_recommend"  "$(wc -l <"$RC" | tr -d ' ')" "1"
+check "--rescore says what it pings: the block engines, no BAM" \
+      "$(grep -c 're-pinging the block engines' "$WORK/rescore.out")|$(grep -c -i 're-pinging BAM' "$WORK/rescore.out")" "1|0"
+check "  the help and OPERATING say the same" \
+      "$(grep -c -- '--rescore  *(import) re-ping the block engines' "$ROOT/deeploy.sh")|$(grep -c 'import --rescore re-pings the block engines' "$ROOT/docs/OPERATING.md")" "1|1"
 check "--rescore keeps the imported bam_url" "$(state_get bam_url)" "http://slc.mainnet.bam.jito.wtf"
 check "--rescore overrides shred"            "$(state_get shred_receiver)" "141.98.216.96:1002"
 

@@ -6,7 +6,7 @@ deeploy.sh upgrade        # rebuild to a new tag; keeps the previous for rollbac
 deeploy.sh upgrade --rollback   # flip active_release back to the previous release
 deeploy.sh verify         # run the post-install verification block on demand
 deeploy.sh export         # write deeploy.conf (paths/pubkeys/settings only)
-deeploy.sh import         # load deeploy.conf into state (import --rescore re-pings region)
+deeploy.sh import         # load deeploy.conf into state (import --rescore re-pings the block engines)
 deeploy.sh dz-connect     # DoubleZero connect: passport + ibrl + multicast (run AFTER the manual staked-key swap)
 deeploy.sh dz-connect --dz-signature <sig>   # offbox: the passport signature, made where the staked key lives
 ```
