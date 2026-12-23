@@ -65,4 +65,9 @@ another node: step 3 restarts the validator.
    the phase also applies the ring and offload settings again, then builds and
    runs the XDP test.
 
+`upgrade --rollback` after these steps starts v4.5.0-jito with the registry in
+`validator.sh`. By its code that client reads such an address
+(`core/src/bam_discovery.rs` 87-88 and 267-270 at 3b99039a), but nobody has run
+it that way.
+
 With `MEV_MODE="relayer"` there is no BAM address, and steps 1 to 3 are enough.
