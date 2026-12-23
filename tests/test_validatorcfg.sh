@@ -626,6 +626,7 @@ check "recorded v4.5.1-jito, bam -> rendered"             "$(vbam bam)" "0"
 vconf() { ( JITO_TAG=$1 BAM_URL=$2 MEV_MODE=bam validatorcfg_resolve_config && _vcfg_render_validator_sh ) >"$WORK/vconf.out" 2>&1
           printf '%s|%s|%s' "$?" "$(grep -cF -- "--bam-url \"${DEEPLOY_BAM_REGISTRY_URL:-?}\"" "$WORK/vconf.out")" "$(grep -c 'is one of Jito.s BAM DNS names' "$WORK/vconf.out")"; }
 check "upgraded, the conf still at v4.5.0-jito -> refused"    "$(vconf v4.5.0-jito http://slc.mainnet.bam.jito.wtf)" "1|0|0"
+check "  and told where the old tag is: JITO_TAG in deeploy.conf" "$(grep -cF 'If the client has been upgraded already, the old tag is JITO_TAG in deeploy.conf (or in the environment): change it there.' "$WORK/vconf.out")" "1"
 check "  its tag moved, not its BAM_URL -> the registry, with the warning" "$(vconf v4.5.1-jito http://slc.mainnet.bam.jito.wtf)" "0|1|1"
 check "  both lines moved -> the registry, no warning"     "$(vconf v4.5.1-jito "${DEEPLOY_BAM_REGISTRY_URL:-?}")" "0|1|0"
 
