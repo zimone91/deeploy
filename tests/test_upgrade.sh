@@ -109,6 +109,13 @@ check "bam box, to v4.5.0-jito -> refused"                    "$(upbam v4.5.0-ji
 check "  the reason, and the tag to choose"                   "$(grep -cF "refusing to upgrade to 'v4.5.0-jito': v4.5.0-jito comes before v4.5.1-jito, and Jito's node registry needs jito-solana v4.5.1-jito or later; with MEV_MODE=bam DeePloy writes the registry as the BAM address. Choose v4.5.1-jito or newer." "$WORK/upbam.out")" "1"
 check "  to v4.5.1-rc.1-jito -> refused: a prerelease comes before it" "$(upbam v4.5.1-rc.1-jito)" "1|0"
 check "bam box, to v4.5.1-jito -> proceeds"                   "$(upbam v4.5.1-jito)" "0|1"
+# docs/UPGRADE.md, "From 0.1.2": such a box has v4.5.0-jito recorded, and the prompt offers that tag.
+state_set jito_tag v4.5.0-jito
+ask() { REPLY="$2"; }
+check "a 0.1.2 box, a bare Enter -> the recorded v4.5.0-jito, refused" "$(upbam -)|$(grep -cF "refusing to upgrade to 'v4.5.0-jito'" "$WORK/upbam.out")" "1|0|1"
+ask() { REPLY="$UPBAM_TAG"; }
+check "  v4.5.1-jito typed -> proceeds"                       "$(upbam v4.5.1-jito)" "0|1"
+state_set jito_tag v4.5.1-jito
 state_clear mev_mode
 check "no mode recorded: taken for bam, v4.5.0-jito refused"  "$(upbam v4.5.0-jito)" "1|0"
 state_set mev_mode relayer

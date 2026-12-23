@@ -627,6 +627,12 @@ check "  and each says a prerelease of 4.5.1 is below the BAM floor" \
 # given the registry's address, logs that it follows it. Each file is read as one line, without comment marks.
 check "INSTALL and the example give the registry's need in Jito's words" \
       "$(grep -cF 'and the registry needs jito-solana 4.5.1 or later' <<<"$IJ")|$(grep -cF "(Jito's node registry needs it or later)" <<<"$EJ")" "1|1"
+# The BAM address, in the texts that give it: the constant's value, and no word left of a BAM host chosen by ping.
+check "INSTALL and UPGRADE give Jito's node registry as the code has it" \
+      "$(grep -cF "node registry, \`${DEEPLOY_BAM_REGISTRY_URL:-?}\`:" <<<"$IJ")|$(grep -cF "BAM_URL=\"${DEEPLOY_BAM_REGISTRY_URL:-?}\"" <<<"$UJ")" "1|1"
+check "INSTALL: no BAM URL chosen by latency any more"  "$(grep -c -E 'BAM URL, block-engine URL|closest-region scoring|The BAM / block-engine' <<<"$IJ")" "0"
+check "UPGRADE: a 0.1.2 box moves the client first, to the floor of the BAM mode" \
+      "$(grep -cF "The client goes first: phase 6 refuses to write the registry for a client below ${DEEPLOY_MIN_JITO_BAM_TAG:-?}." <<<"$UJ")|$(grep -cF "JITO_TAG=\"${DEEPLOY_PIN_JITO_TAG:-?}\"" <<<"$UJ")" "1|1"
 FOLLOWS='jito-solana (that )?follows|first tag that follows Jito|follows the registry from'
 check "no text in lib, docs, README or the example says jito-solana follows the registry from a version on" \
       "$(for f in "$ROOT"/lib/*.sh "$ROOT"/docs/*.md "$ROOT/README.md" "$ROOT/deeploy.conf.example"; do sed 's/^[# ]*//' "$f" | tr '\n' ' '; echo; done | grep -c -E "$FOLLOWS")" "0"

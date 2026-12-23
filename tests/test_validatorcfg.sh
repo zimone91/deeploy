@@ -621,6 +621,13 @@ state_set jito_tag v4.5.1-rc.1-jito
 check "recorded v4.5.1-rc.1-jito, bam -> refused: a prerelease comes before it" "$(vbam bam)" "1"
 state_set jito_tag v4.5.1-jito
 check "recorded v4.5.1-jito, bam -> rendered"             "$(vbam bam)" "0"
+# docs/UPGRADE.md, "From 0.1.2", step 2: after the upgrade the box has v4.5.1-jito recorded, and a deeploy.conf of
+# 0.1.2 still names v4.5.0-jito and a regional BAM host. The file's tag goes before the recorded one.
+vconf() { ( JITO_TAG=$1 BAM_URL=$2 MEV_MODE=bam validatorcfg_resolve_config && _vcfg_render_validator_sh ) >"$WORK/vconf.out" 2>&1
+          printf '%s|%s|%s' "$?" "$(grep -cF -- "--bam-url \"${DEEPLOY_BAM_REGISTRY_URL:-?}\"" "$WORK/vconf.out")" "$(grep -c 'is one of Jito.s BAM DNS names' "$WORK/vconf.out")"; }
+check "upgraded, the conf still at v4.5.0-jito -> refused"    "$(vconf v4.5.0-jito http://slc.mainnet.bam.jito.wtf)" "1|0|0"
+check "  its tag moved, not its BAM_URL -> the registry, with the warning" "$(vconf v4.5.1-jito http://slc.mainnet.bam.jito.wtf)" "0|1|1"
+check "  both lines moved -> the registry, no warning"     "$(vconf v4.5.1-jito "${DEEPLOY_BAM_REGISTRY_URL:-?}")" "0|1|0"
 
 echo ""
 echo "==================================="

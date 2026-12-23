@@ -308,6 +308,7 @@ check "example: all keys validate (rc 0)"      "$rc" "0"
 check "example: SSH_PORT parsed, comment ignored"  "$SSH_PORT" "22"
 check "example: SHRED hostport parsed"             "$SHRED_RECEIVER_ADDRESS" "203.0.113.7:1002"
 check "example: MEV_MODE parsed"                   "$MEV_MODE" "bam"
+check "example: BAM_URL is Jito's node registry, as the code has it" "$BAM_URL" "${DEEPLOY_BAM_REGISTRY_URL:-<none>}"
 check "example: METRICS_TARGET parsed"             "${METRICS_TARGET:-<unset>}" "mainnet-beta"
 # Not pinned to a literal tag (that pin drifted every bump and the test just
 # followed). The example tag parses, clears our floor, and has the shape of a

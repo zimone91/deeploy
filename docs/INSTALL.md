@@ -55,7 +55,7 @@ volume. `--yes`/`--post-reboot` never answer that question.
 
 | # | Phase | What it does |
 |---|---|---|
-| 0 | Preflight | root/OS/CPU/RAM/disk/NIC audit, mainnet genesis guard, closest-region scoring |
+| 0 | Preflight | root/OS/CPU/RAM/disk/NIC audit, mainnet genesis guard, the closest block engine by ping, the way to BAM through Jito's node registry |
 | 1 | Base | needrestart drop-in, packages, SSH-port change (verify-or-rollback), core ufw; SSH is rate-limited (`ufw limit`: an address with 6 or more new connections in 30 s is refused) |
 | 2 | Tuning | **dynamic isolation of the XDP cores → GRUB**, performance-tweaks, sysctl, NOFILE → reboot gate |
 | 3 | Disk | detect → confirm → blkdiscard + mkfs.xfs + mount + fstab + symlink |
@@ -80,12 +80,12 @@ is isolated, and GRUB gets only `amd_pstate=passive` and
 gate has no set to compare.
 
 CPU 0 is never an XDP core: without `--poh-pinned-cpu-core`, jito-solana
-v4.5.0-jito counts CPU 0 as the PoH core (`poh/src/poh_service.rs` 43) and
+v4.5.1-jito counts CPU 0 as the PoH core (`poh/src/poh_service.rs` 43) and
 refuses `--xdp-cpu-cores` that include it
 (`validator/src/commands/run/args/xdp_config.rs` 35-42).
 
 There is no PoH core to set. After the Alpenglow migration, jito-solana
-v4.5.0-jito does not start PohService (`poh/src/poh_service.rs` 122-131), so
+v4.5.1-jito does not start PohService (`poh/src/poh_service.rs` 122-131), so
 there is no PoH thread to pin, and `POH_CORE` is no longer a setting: a
 `deeploy.conf` that still has it gets a warning and the line is ignored.
 
@@ -121,9 +121,24 @@ too. A staked node goes through its standby first.
 
 ## MEV (BAM)
 
-BAM is the default (`--bam-url`, commission-bps 0). The closest region is scored
-by latency in preflight (BAM URL, block-engine URL, and shred receiver are chosen
-independently).
+BAM is the default (`--bam-url`, commission-bps 0). The BAM address is Jito's
+node registry, `https://mainnet.registry.bam.jito.wtf/v1/nodes`: jito-solana
+reads the list of BAM nodes there and takes the nearest that answers within
+30 ms. Phase 6 writes it unless `deeploy.conf` or the environment sets `BAM_URL`:
+
+- One of Jito's BAM DNS names with no path (`mainnet.bam.jito.wtf`, or a regional
+  name under it) becomes the registry, with a warning. Jito retires those names
+  on the date its post gives as 02/01/2027
+  ([bam.dev/blog/bam-node-registry](https://bam.dev/blog/bam-node-registry)).
+- Any other address is written as it is. If it has no path it names one BAM node,
+  and phase 6 warns: jito-solana v4.5.1-jito replaces such an address with the
+  registry unless `--bam-direct` is set, and DeePloy does not write that flag.
+
+Preflight pings the block engines and records the closest one with its shred
+receiver. It also tries the way to BAM: it reads the registry's list and opens a
+TCP connection to the gRPC port of each node in it, up to 32. It warns when the
+list does not come, when no node takes a connection, and when the closest needs
+28 ms or more.
 
 `deeploy.sh verify` reads BAM's connection events from the last 10 minutes of
 `solana.log` (from the validator's start or the log's first line, if later).
@@ -132,10 +147,16 @@ connect or an attempt that never became healthy is a WARN. The line also counts
 the attempts and gives the server's reasons: `Challenge expired` (by the time
 the server checked the signed proof, more than its `max allowed` had passed
 since it created the challenge; the elapsed p50 is shown) and `not on the
-leader schedule`. The proof is signed by the running identity, so on the sync
-identity, before the swap, the second one is expected.
+leader schedule` (the proof is signed by the running identity, and a BAM node
+refuses one that leads no slot).
 
-> **The BAM / block-engine / shred-receiver tables are point-in-time.** Jito
+With the registry, jito-solana picks no BAM node while its identity is not on the
+leader schedule, as on the sync identity before the swap, and no connection event
+comes. `verify` then says so, and since when. If the client replaced the address
+it was given with the registry at its last start, `verify` gives a WARN that
+names both.
+
+> **The block-engine and shred-receiver tables are point-in-time.** Jito
 > rotates the shred-receiver IPs periodically (unlike the genesis hash, which is
 > stable for years). Re-verify against
 > [bam.dev/validators](https://bam.dev/validators/) and
@@ -152,7 +173,7 @@ and the one Jito's BAM validator guide recommends
 Collection").
 SFDP's metric-reporting check used to read one core metric,
 `optimistic_slot.slot`, from that database. Under Alpenglow the validator
-no longer sends it: in jito-solana v4.5.0-jito the metric has one source, the
+no longer sends it: in jito-solana v4.5.1-jito the metric has one source, the
 optimistic-confirmation verifier, and the vote listener drops that verifier once
 Alpenglow is enabled. SFDP's API, read on 2026-10-22 for one validator, shows
 `optimistic_slot.slot` for epoch 1060 and the exemption
