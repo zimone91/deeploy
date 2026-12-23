@@ -147,9 +147,13 @@ Running the tests and the gate: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Status & known limitations
 
-DeePloy 0.1.2 moves the jito-solana pin to 4.5.0-jito: SFDP requires Agave
-4.5.0 from epoch 1113. The full cycle, from install through `catchup 0` to the
-key swap, was proven on two production boxes in June 2026.
+DeePloy 0.1.3 moves the jito-solana pin to 4.5.1-jito, because SFDP requires
+Agave 4.5.1 from epoch 1124, and writes Jito's node registry as the BAM address,
+because Jito retires its regional BAM names. A box installed with 0.1.2 has its
+own steps in [docs/UPGRADE.md](docs/UPGRADE.md).
+
+The full cycle, from install through `catchup 0` to the key swap, was proven on
+two production boxes in June 2026.
 0.1.0-rc9 ran on one mainnet box on 2026-10-05, from install to `catchup 0`
 on the throwaway identity, with `verify` and an `upgrade` that applied a
 private overlay; on 2026-10-06 its staked key was swapped in by hand. On that
@@ -168,14 +172,17 @@ those revisions has been executed on hardware, the revision you are reading
 included: the stored commission as the default of a phase 6 re-run, the
 DoubleZero multicast flag as DeePloy renders it (the same form, written by
 hand, has run on a mainnet node), `jq` in phase 4, the Anza CLI release phase 4
-installs, the pin, `verify`'s reading of its BAM log lines, and the refusal of
-`upgrade --rollback` to a release with no `agave-validator`. Of the changes
+installs, the pin, Jito's node registry as the BAM address and preflight's check
+of the way to it, `verify`'s reading of the client's BAM log lines, and the
+refusal of `upgrade --rollback` to a release with no `agave-validator`. Of the changes
 before them, the needrestart deferral itself (the file was written on the box,
 no package was upgraded there), the preflight's online-CPU count and the
-warning for a leftover `POH_CORE` did not run there either. Nobody
-has built or run the pinned jito-solana 4.5.1-jito (b88353af) with DeePloy. The
-pin before it, 4.5.0-jito (3b99039a), runs on mainnet nodes, built there by the
-operator from the tag.
+warning for a leftover `POH_CORE` did not run there either.
+
+<!-- HW-013: rewrite this paragraph, and the list above, after the run on hardware -->
+Nobody has built or run the pinned jito-solana 4.5.1-jito (b88353af) with
+DeePloy. The pin before it, 4.5.0-jito (3b99039a), runs on mainnet nodes, built
+there by the operator from the tag.
 
 - Agave 4.2 inverted the AF_XDP default, so the generated `validator.sh`
   changed on a hardware-proven path. The new form ran on an mlx5 box with
@@ -185,7 +192,7 @@ operator from the tag.
 - On bnxt_en, a failed AF_XDP check prints "Do not start the validator." and
   the install goes on: phase 8 starts the validator anyway.
 - DeePloy sets no PoH core and pins no PoH thread: after the Alpenglow
-  migration, jito-solana 4.5.0-jito does not start PohService
+  migration, jito-solana 4.5.1-jito does not start PohService
   (`poh/src/poh_service.rs` 122-131), so there is nothing to pin. Phase 2
   isolates the XDP cores and their SMT siblings only. Over an older install,
   re-running phase 2 strips the old PoH core from GRUB (it takes effect at the
