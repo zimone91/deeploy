@@ -305,7 +305,7 @@ deeploy_tag_bam_problem() {                       # <tag> <MEV_MODE>
 # Prints one line when <tag> comes before DEEPLOY_RECOMMENDED_JITO_TAG, nothing
 # otherwise. The floor above reads the numbers alone; this counts a prerelease as
 # older than its release too, because the recommendation is SFDP's minimum and
-# 4.5.0-rc.1 does not meet 4.5.0. It is a note: it refuses nothing. Always
+# 4.5.1-rc.1 does not meet 4.5.1. It is a note: it refuses nothing. Always
 # returns 0, because the three callers read it inside $( ), where a non-zero
 # status wakes the ERR trap. Garbage prints nothing: refusing it is the floor's
 # job, and every caller runs that check first.

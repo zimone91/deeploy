@@ -580,7 +580,7 @@ check_true "the pin is not below the recommendation"      "deeploy_tag_floor_pro
 check_true "the pinned commit is 40 hex digits"          "[[ \"\${DEEPLOY_PIN_JITO_COMMIT:-}\" =~ ^[0-9a-f]{40}\$ ]]"
 # The shipped pin as a clone on the test VM had it on 2026-12-21 (refs/tags/v4.5.1-jito, an annotated tag,
 # peels to the commit). Literals on purpose: a typo in constants.sh, or one of the two bumped without the other, shows here.
-check "the recommended tag is v4.5.0-jito"               "${DEEPLOY_RECOMMENDED_JITO_TAG:-<none>}" "v4.5.0-jito"
+check "the recommended tag is v4.5.1-jito"               "${DEEPLOY_RECOMMENDED_JITO_TAG:-<none>}" "v4.5.1-jito"
 check "the pin is v4.5.1-jito"                           "${DEEPLOY_PIN_JITO_TAG:-<none>}"         "v4.5.1-jito"
 check "the pin is at the commit its tag peels to"        "${DEEPLOY_PIN_JITO_COMMIT:-<none>}"      "b88353afd8a41000e634e486c06f7c733fa4a266"
 check "the pin's -jito suffix parses: Agave base v4.5.1" "$(deeploy_tag_agave_base "${DEEPLOY_PIN_JITO_TAG:-}")" "v4.5.1"
@@ -588,22 +588,21 @@ check "the pin's numeric head is 4 5 1"                  "$(deeploy_tag_version 
 RNOTE=$(deeploy_tag_recommendation_note v4.3.0-jito.1); RNRC=$?
 check "below -> rc 0 (a note, not a refusal)" "$RNRC" "0"
 check "below -> one line: tag, recommendation, reason" \
-      "$(grep -c "^v4.3.0-jito.1 is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.5.0" <<<"$RNOTE")" "1"
+      "$(grep -c "^v4.3.0-jito.1 is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.5.1" <<<"$RNOTE")" "1"
 # Alpenglow is active on mainnet-beta (epoch 1064): the reason is SFDP's requirement, and no advice "before Alpenglow".
 check "below -> the whole note: SFDP's requirement, nothing about a time before Alpenglow" \
-      "$RNOTE" "v4.3.0-jito.1 is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.5.0 or newer from epoch 1113"
+      "$RNOTE" "v4.3.0-jito.1 is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.5.1 or newer from epoch 1124"
 # The previous pin is below SFDP's new minimum: it gets the note now.
-RNOTE=$(deeploy_tag_recommendation_note v4.4.0-jito)
-check "the previous pin v4.4.0-jito is below the recommendation now" \
-      "$RNOTE" "v4.4.0-jito is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.5.0 or newer from epoch 1113"
+RNOTE=$(deeploy_tag_recommendation_note v4.5.0-jito)
+check "the previous pin v4.5.0-jito is below the recommendation now" \
+      "$RNOTE" "v4.5.0-jito is below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}: SFDP requires Agave 4.5.1 or newer from epoch 1124"
 IJ=$(tr '\n' ' ' <"$ROOT/docs/INSTALL.md" | tr -s ' ')
 check "INSTALL: the recommendation's reason is SFDP's requirement; no 'before Alpenglow' in lib, docs, README or the example conf" \
-      "$(grep -cF 'requires Agave 4.5.0 or newer from epoch 1113. The floor the code enforces depends on `MEV_MODE`.' <<<"$IJ")|$(grep -cF 'A tag that clears the floor but is below the recommendation only gets a warning, at the build, the upgrade and the render, and the run goes on' <<<"$IJ")|$(grep -rnF 'before Alpenglow' "$ROOT/lib" "$ROOT/docs" "$ROOT/README.md" "$ROOT/deeploy.conf.example" | grep -c .)" "1|1|0"
+      "$(grep -cF 'requires Agave 4.5.1 or newer from epoch 1124. The floor the code enforces depends on `MEV_MODE`.' <<<"$IJ")|$(grep -cF 'A tag that clears the floor but is below the recommendation only gets a warning, at the build, the upgrade and the render, and the run goes on' <<<"$IJ")|$(grep -rnF 'before Alpenglow' "$ROOT/lib" "$ROOT/docs" "$ROOT/README.md" "$ROOT/deeploy.conf.example" | grep -c .)" "1|1|0"
 # The docs name what the code ships: the pin (INSTALL) and the recommendation (UPGRADE).
 check "INSTALL: names the shipped pin" \
       "$(grep -cF "pins \`JITO_TAG=\"${DEEPLOY_PIN_JITO_TAG:-?}\"\`" <<<"$IJ")" "1"
-# The pin is ahead of the recommended minimum (v4.5.1-jito for Jito's node registry, v4.5.0-jito for SFDP):
-# INSTALL names the recommended one by its own constant, and no longer calls the pin the recommended minimum.
+# The pin and the recommended minimum are one tag now, and two constants: INSTALL names each by its own.
 check "INSTALL: names the recommended minimum, by its constant" \
       "$(grep -cF "The **recommended** minimum is \`${DEEPLOY_RECOMMENDED_JITO_TAG:-?}\`: SFDP requires" <<<"$IJ")|$(grep -cF 'The pin is also the **recommended** minimum' <<<"$IJ")" "1|0"
 # The src: INSTALL names for the pin is the first eight digits of the pinned commit (a build from a checkout of the tag reports them).
@@ -632,21 +631,22 @@ FOLLOWS='jito-solana (that )?follows|first tag that follows Jito|follows the reg
 check "no text in lib, docs, README or the example says jito-solana follows the registry from a version on" \
       "$(for f in "$ROOT"/lib/*.sh "$ROOT"/docs/*.md "$ROOT/README.md" "$ROOT/deeploy.conf.example"; do sed 's/^[# ]*//' "$f" | tr '\n' ' '; echo; done | grep -c -E "$FOLLOWS")" "0"
 check "  control: the scan sees such a line" "$(printf '%s\n' 'and jito-solana follows the registry from 4.5.1 on' | grep -c -E "$FOLLOWS")" "1"
-for t in "${DEEPLOY_RECOMMENDED_JITO_TAG:-v4.5.0-jito}" v4.5.1-jito v5.0.0-jito; do
+for t in "${DEEPLOY_RECOMMENDED_JITO_TAG:-v4.5.1-jito}" v4.5.2-jito v5.0.0-jito; do
     TN=$(deeploy_tag_recommendation_note "$t"); TNRC=$?
     check "at or above: $t -> nothing, rc 0" "${TNRC}/${TN}" "0/"
 done
-# A prerelease of the recommended release has its numbers and comes before it. These three are tags of the repository;
-# 0.1.1 said nothing about such a tag. The docs and the example say what happens now.
-for t in v4.5.0-beta.0-jito v4.5.0-rc.0-jito v4.5.0-rc.1-jito; do
+# A prerelease of the recommended release has its numbers and comes before it; 0.1.1 said nothing about such a tag.
+# Jito has tagged none of 4.5.1 (git ls-remote on 2026-12-23). The three of 4.5.0 are tags of its repository.
+# The docs and the example say what happens now.
+for t in v4.5.1-beta.0-jito v4.5.1-rc.1-jito v4.5.0-beta.0-jito v4.5.0-rc.0-jito v4.5.0-rc.1-jito; do
     TN=$(deeploy_tag_recommendation_note "$t"); TNRC=$?
-    check "a prerelease of the recommended release ($t) -> the note, rc 0" \
-          "${TNRC}/${TN}" "0/${t} is below the recommended v4.5.0-jito: SFDP requires Agave 4.5.0 or newer from epoch 1113"
+    check "a prerelease of the recommended release, or of the one before it ($t) -> the note, rc 0" \
+          "${TNRC}/${TN}" "0/${t} is below the recommended v4.5.1-jito: SFDP requires Agave 4.5.1 or newer from epoch 1124"
 done
 check "INSTALL: says a prerelease of the recommended release is below it" \
-      "$(grep -cF "and the run goes on; a prerelease of 4.5.0, such as \`v4.5.0-rc.1-jito\`, is below the recommendation." <<<"$IJ")" "1"
+      "$(grep -cF "and the run goes on; a prerelease of 4.5.1 is below the recommendation too." <<<"$IJ")" "1"
 check "UPGRADE: says a prerelease of the recommended release is below it" \
-      "$(grep -cF "from epoch 1113), and the upgrade goes on; a prerelease of 4.5.0, such as \`v4.5.0-rc.1-jito\`, is below it." <<<"$UJ")" "1"
+      "$(grep -cF "from epoch 1124), and the upgrade goes on; a prerelease of 4.5.1 is below the recommendation too." <<<"$UJ")" "1"
 # The whole order, against a release and against a prerelease (0.1.1 recommended v4.4.0-rc.1-jito). Numbers are numbers:
 # rc.9 comes before rc.10, and a zero-padded one is decimal.
 while read -r rec tag want; do

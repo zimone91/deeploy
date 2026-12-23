@@ -37,9 +37,9 @@ JITO_TAG="v4.5.1-jito"                 # see github.com/jito-foundation/jito-sol
 #                                      # (Jito's node registry needs it or later); a 4.5.1
 #                                      # prerelease is below it. With MEV_MODE="relayer":
 #                                      # v4.2.0-jito (older tags lack --no-xdp)
-#                                      # RECOMMENDED: v4.5.0-jito or newer (SFDP requires
-#                                      # Agave 4.5.0 from epoch 1113); a tag that clears the
-#                                      # minimum but is below it, a 4.5.0 prerelease included,
+#                                      # RECOMMENDED: v4.5.1-jito or newer (SFDP requires
+#                                      # Agave 4.5.1 from epoch 1124); a tag that clears the
+#                                      # minimum but is below it, a 4.5.1 prerelease included,
 #                                      # only gets a warning
 
 # --- Keys: PATHS and PUBKEYS only (no key material). ---

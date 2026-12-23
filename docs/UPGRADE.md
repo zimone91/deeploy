@@ -19,6 +19,6 @@ anything is built. The floor follows the `MEV_MODE` that phase 6 recorded on the
 box (without a record, the one in the config, and `bam` by default). With `bam`
 it is **v4.5.1-jito**, and a prerelease of 4.5.1, such as `v4.5.1-rc.1-jito`, is
 below it. With `relayer` it is **v4.2.0-jito**. A tag that clears the floor but
-is below the recommended **v4.5.0-jito** only gets a warning (SFDP requires
-Agave 4.5.0 or newer from epoch 1113), and the upgrade goes on; a prerelease of
-4.5.0, such as `v4.5.0-rc.1-jito`, is below it.
+is below the recommended **v4.5.1-jito** only gets a warning (SFDP requires
+Agave 4.5.1 or newer from epoch 1124), and the upgrade goes on; a prerelease of
+4.5.1 is below the recommendation too.

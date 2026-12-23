@@ -115,22 +115,22 @@ DEEPLOY_MIN_JITO_TAG="v4.2.0-jito"
 DEEPLOY_MIN_JITO_BAM_TAG="v4.5.1-jito"
 
 # Recommended jito-solana tag. The floor above refuses; this only warns, at the
-# same three checks, and the run goes on. SFDP requires Agave 4.5.0 or newer from
-# epoch 1113, whose first slot is 480816000 (api.solana.org/api/community/v1/
-# sfdp_required_versions, read on 2026-12-11: the row for epoch 1113 has
-# agave_min_version 4.5.0 and firedancer_full_min_version 26.11.2; epochs
-# 1110-1112 have 4.5.0-rc.1 and 26.11.1). The note is deeploy_tag_recommendation_note
+# same three checks, and the run goes on. SFDP requires Agave 4.5.1 or newer from
+# epoch 1124, whose first slot is 485568000 (api.solana.org/api/community/v1/
+# sfdp_required_versions, read on 2026-12-23: the row for epoch 1124 has
+# agave_min_version 4.5.1 and firedancer_full_min_version 26.11.5; epochs
+# 1121-1123 have 4.5.0 and 26.11.2). The note is deeploy_tag_recommendation_note
 # (common.sh). Unlike the floor it counts a prerelease as older than its release, so
-# v4.5.0-rc.1-jito gets the note. It is SFDP's requirement and says nothing of
+# v4.5.1-rc.1-jito gets the note. The floor of MEV_MODE=bam is the same tag, so only
+# MEV_MODE=relayer gets as far as the note. It is SFDP's requirement and says nothing of
 # which tags run Alpenglow: votor, the migration code and the vote-history guard are
 # already in the v4.2.0-jito tree.
-DEEPLOY_RECOMMENDED_JITO_TAG="v4.5.0-jito"
-DEEPLOY_RECOMMENDED_JITO_WHY="SFDP requires Agave 4.5.0 or newer from epoch 1113"
+DEEPLOY_RECOMMENDED_JITO_TAG="v4.5.1-jito"
+DEEPLOY_RECOMMENDED_JITO_WHY="SFDP requires Agave 4.5.1 or newer from epoch 1124"
 
 # The shipped pin: the tag deeploy.conf.example names, and the one a bare Enter
 # at the install's tag prompt builds. It may move ahead of the recommendation,
-# never below it (test_common). It is ahead now: Jito's node registry, the BAM
-# address DeePloy writes, needs v4.5.1-jito or later (bam.dev/blog/bam-node-registry).
+# never below it (test_common). The two are one tag now.
 DEEPLOY_PIN_JITO_TAG="v4.5.1-jito"
 # The commit it is pinned to. v4.5.1-jito is an annotated tag that peels to it (a
 # clone on the test VM, 2026-12-21). A build from a checkout of the tag reports its

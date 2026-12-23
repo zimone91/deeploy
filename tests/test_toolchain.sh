@@ -83,7 +83,7 @@ state_clear jito_tag
 TSOUT=$( ( JITO_TAG=v4.3.0-jito.0 toolchain_resolve_config; echo RESOLVED ) 2>&1 ); TSRC=$?
 check "v4.3.0-jito.0 -> resolve ok"            "$TSRC" "0"
 check "v4.3.0-jito.0 -> ran to its end"        "$(lines_with RESOLVED "$TSOUT")" "RESOLVED"
-# No shape warning; the one warning left is the recommendation (v4.3.0 < 4.5.0).
+# No shape warning; the one warning left is the recommendation (v4.3.0 < 4.5.1).
 check "v4.3.0-jito.0 -> one warning, the recommendation" \
       "$(lines_with WARN "$TSOUT" | grep -c "below the recommended ${DEEPLOY_RECOMMENDED_JITO_TAG:-?}")|$(lines_with WARN "$TSOUT" | wc -l | tr -d ' ')" "1|1"
 check "v4.3.0-jito.0 recorded to state"        "$(state_get jito_tag '<none>')" "v4.3.0-jito.0"
