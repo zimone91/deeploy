@@ -131,7 +131,7 @@ for u in "$REG" https://ab.mainnet.bam.jito.wtf/v1/nodes http://bam.example.inva
 done
 
 seed() {
-    state_set jito_tag v4.5.1-jito
+    state_set jito_tag "$DEEPLOY_PIN_JITO_TAG"
     state_set solana_home /root/solana
     state_set sync_identity /root/solana/unstaked-identity.json
     state_set vote_account_pubkey Vote1111111111111111111111111111111111111111

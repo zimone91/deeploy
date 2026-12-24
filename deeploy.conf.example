@@ -32,14 +32,14 @@ ACCOUNTS_PATH="/mnt/accounts/solana/accounts"
 SNAPSHOTS_PATH="/root/solana/snapshots"   # rides with the LEDGER disk (I/O isolation)
 
 # --- Build (jito-solana from source) ---
-JITO_TAG="v4.5.1-jito"                 # see github.com/jito-foundation/jito-solana/releases
+JITO_TAG="v4.5.2-jito"                 # see github.com/jito-foundation/jito-solana/releases
 #                                      # MINIMUM SUPPORTED with MEV_MODE="bam": v4.5.1-jito
 #                                      # (Jito's node registry needs it or later); a 4.5.1
 #                                      # prerelease is below it. With MEV_MODE="relayer":
 #                                      # v4.2.0-jito (older tags lack --no-xdp)
-#                                      # RECOMMENDED: v4.5.1-jito or newer (SFDP requires
-#                                      # Agave 4.5.1 from epoch 1124); a tag that clears the
-#                                      # minimum but is below it, a 4.5.1 prerelease included,
+#                                      # RECOMMENDED: v4.5.2-jito or newer (SFDP requires
+#                                      # Agave 4.5.2 from epoch 1129); a tag that clears the
+#                                      # minimum but is below it, a 4.5.2 prerelease included,
 #                                      # only gets a warning
 
 # --- Keys: PATHS and PUBKEYS only (no key material). ---

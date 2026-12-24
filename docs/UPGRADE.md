@@ -19,9 +19,9 @@ anything is built. The floor follows the `MEV_MODE` that phase 6 recorded on the
 box (without a record, the one in the config, and `bam` by default). With `bam`
 it is **v4.5.1-jito**, and a prerelease of 4.5.1, such as `v4.5.1-rc.1-jito`, is
 below it. With `relayer` it is **v4.2.0-jito**. A tag that clears the floor but
-is below the recommended **v4.5.1-jito** only gets a warning (SFDP requires
-Agave 4.5.1 or newer from epoch 1124), and the upgrade goes on; a prerelease of
-4.5.1 is below the recommendation too.
+is below the recommended **v4.5.2-jito** only gets a warning (SFDP requires
+Agave 4.5.2 or newer from epoch 1129), and the upgrade goes on; a prerelease of
+4.5.2 is below the recommendation too.
 
 ## From 0.1.2: the client, then the BAM address
 
@@ -40,21 +40,21 @@ another node: step 3 restarts the validator.
    ([README, "Install"](../README.md)). It reads the state
    that 0.1.2 left in `/opt/deeploy/state`. If you build with a private overlay,
    copy `private/` over as well ([OVERLAY](OVERLAY.md)): without it the build is
-   vanilla, and a patch that does not apply to v4.5.1-jito stops it.
+   vanilla, and a patch that does not apply to v4.5.2-jito stops it.
 2. If the box has `/opt/deeploy/deeploy.conf`, or you pass another file with
    `--config`, set these two lines in it:
 
    ```bash
-   JITO_TAG="v4.5.1-jito"
+   JITO_TAG="v4.5.2-jito"
    BAM_URL="https://mainnet.registry.bam.jito.wtf/v1/nodes"
    ```
 
    The tag in the file goes before the one recorded on the box. With the old one
    there, step 4 refuses even after the upgrade.
-3. Run `sudo ./deeploy.sh upgrade` and type `v4.5.1-jito` at the prompt. A bare
+3. Run `sudo ./deeploy.sh upgrade` and type `v4.5.2-jito` at the prompt. A bare
    Enter means the tag the box has now, and with BAM that one is refused. After
    the build it restarts `solana.service`. From this start on the client uses the
-   registry: v4.5.1-jito replaces the regional name from `validator.sh` with it
+   registry: v4.5.2-jito replaces the regional name from `validator.sh` with it
    and logs a warning.
 4. Run `sudo ./deeploy.sh install --only 6`. It writes the registry into
    `validator.sh`. Unless `deeploy.conf` sets `COMMISSION_BPS` it asks for the

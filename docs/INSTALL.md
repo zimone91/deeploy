@@ -3,10 +3,10 @@
 Target: a fresh Ubuntu 24.04 x86-64 box (every run so far: 48 threads,
 377 GiB RAM, 2× ~1.92 TB data NVMe + a separate system disk).
 
-**Client:** the shipped `deeploy.conf.example` pins `JITO_TAG="v4.5.1-jito"`,
+**Client:** the shipped `deeploy.conf.example` pins `JITO_TAG="v4.5.2-jito"`,
 and a bare Enter at the install's tag prompt builds the same tag; a run without
-a terminal has to name one. The **recommended** minimum is `v4.5.1-jito`: SFDP
-requires Agave 4.5.1 or newer from epoch 1124. The floor the code enforces
+a terminal has to name one. The **recommended** minimum is `v4.5.2-jito`: SFDP
+requires Agave 4.5.2 or newer from epoch 1129. The floor the code enforces
 depends on `MEV_MODE`. With `bam`, the default, it is **v4.5.1-jito**: DeePloy
 writes Jito's node registry as the BAM address, and the registry needs
 jito-solana 4.5.1 or later
@@ -14,7 +14,7 @@ jito-solana 4.5.1 or later
 prerelease of 4.5.1, such as `v4.5.1-rc.1-jito`, is below it. With `relayer` the
 floor is **v4.2.0-jito**. A tag that clears the floor but is below the
 recommendation only gets a warning, at the build, the upgrade and the render,
-and the run goes on; a prerelease of 4.5.1 is below the recommendation too.
+and the run goes on; a prerelease of 4.5.2 is below the recommendation too.
 Older clients are refused before the build: where XDP is off, the generated
 `validator.sh` passes `--no-xdp`, which does not exist before 4.2.0, so an
 older binary would go through a whole build (a build of v4.3.2-jito took 724 s
@@ -30,7 +30,7 @@ other tag is built, and its commit is printed so it can be compared with the
 release page.
 The build is made from a git checkout of the tag, submodules included: the `src:`
 in `agave-validator --version` is the first eight digits of that commit
-(`src:b88353af` for the pin), and a build from a source tarball, or from a
+(`src:e3e2d5da` for the pin), and a build from a source tarball, or from a
 directory without `.git`, prints a random one.
 
 - **Ideal:** **two separate data NVMe** — `accounts` and `ledger` on *different*
