@@ -147,10 +147,10 @@ Running the tests and the gate: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Status & known limitations
 
-DeePloy 0.1.3 moves the jito-solana pin to 4.5.1-jito, because SFDP requires
-Agave 4.5.1 from epoch 1124, and writes Jito's node registry as the BAM address,
-because Jito retires its regional BAM names. A box installed with 0.1.2 has its
-own steps in [docs/UPGRADE.md](docs/UPGRADE.md).
+DeePloy 0.1.3 moves the jito-solana pin to 4.5.2-jito, because SFDP requires
+Agave 4.5.1 from epoch 1124 and 4.5.2 from epoch 1129. It also writes Jito's
+node registry as the BAM address, because Jito retires its regional BAM names. A
+box installed with 0.1.2 has its own steps in [docs/UPGRADE.md](docs/UPGRADE.md).
 
 The full cycle, from install through `catchup 0` to the key swap, was proven on
 two production boxes in June 2026.
@@ -180,8 +180,8 @@ no package was upgraded there), the preflight's online-CPU count and the
 warning for a leftover `POH_CORE` did not run there either.
 
 <!-- HW-013: rewrite this paragraph, and the list above, after the run on hardware -->
-Nobody has built or run the pinned jito-solana 4.5.1-jito (b88353af) with
-DeePloy. The pin before it, 4.5.0-jito (3b99039a), runs on mainnet nodes, built
+Nobody has built or run the pinned jito-solana 4.5.2-jito (e3e2d5da) with
+DeePloy. The pin of 0.1.2, 4.5.0-jito (3b99039a), runs on mainnet nodes, built
 there by the operator from the tag.
 
 - Agave 4.2 inverted the AF_XDP default, so the generated `validator.sh`
@@ -192,7 +192,7 @@ there by the operator from the tag.
 - On bnxt_en, a failed AF_XDP check prints "Do not start the validator." and
   the install goes on: phase 8 starts the validator anyway.
 - DeePloy sets no PoH core and pins no PoH thread: after the Alpenglow
-  migration, jito-solana 4.5.1-jito does not start PohService
+  migration, jito-solana 4.5.2-jito does not start PohService
   (`poh/src/poh_service.rs` 122-131), so there is nothing to pin. Phase 2
   isolates the XDP cores and their SMT siblings only. Over an older install,
   re-running phase 2 strips the old PoH core from GRUB (it takes effect at the

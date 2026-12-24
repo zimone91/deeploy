@@ -80,12 +80,12 @@ is isolated, and GRUB gets only `amd_pstate=passive` and
 gate has no set to compare.
 
 CPU 0 is never an XDP core: without `--poh-pinned-cpu-core`, jito-solana
-v4.5.1-jito counts CPU 0 as the PoH core (`poh/src/poh_service.rs` 43) and
+v4.5.2-jito counts CPU 0 as the PoH core (`poh/src/poh_service.rs` 43) and
 refuses `--xdp-cpu-cores` that include it
 (`validator/src/commands/run/args/xdp_config.rs` 35-42).
 
 There is no PoH core to set. After the Alpenglow migration, jito-solana
-v4.5.1-jito does not start PohService (`poh/src/poh_service.rs` 122-131), so
+v4.5.2-jito does not start PohService (`poh/src/poh_service.rs` 122-131), so
 there is no PoH thread to pin, and `POH_CORE` is no longer a setting: a
 `deeploy.conf` that still has it gets a warning and the line is ignored.
 
@@ -131,8 +131,9 @@ reads the list of BAM nodes there and takes the nearest that answers within
   on the date its post gives as 02/01/2027
   ([bam.dev/blog/bam-node-registry](https://bam.dev/blog/bam-node-registry)).
 - Any other address is written as it is. If it has no path it names one BAM node,
-  and phase 6 warns: jito-solana v4.5.1-jito replaces such an address with the
-  registry unless `--bam-direct` is set, and DeePloy does not write that flag.
+  and phase 6 warns: from v4.5.1-jito on, jito-solana replaces such an address
+  with the registry unless `--bam-direct` is set, and DeePloy does not write that
+  flag.
 
 Preflight pings the block engines and records the closest one with its shred
 receiver. It also tries the way to BAM: it reads the registry's list and opens a
@@ -171,13 +172,11 @@ is the endpoint Anza's cluster docs give for Mainnet Beta
 and the one Jito's BAM validator guide recommends
 ([bam.dev/validators](https://bam.dev/validators), step 3, "Enabling Metrics
 Collection").
-SFDP's metric-reporting check used to read one core metric,
-`optimistic_slot.slot`, from that database. Under Alpenglow the validator
-no longer sends it: in jito-solana v4.5.1-jito the metric has one source, the
-optimistic-confirmation verifier, and the vote listener drops that verifier once
-Alpenglow is enabled. SFDP's API, read on 2026-10-22 for one validator, shows
-`optimistic_slot.slot` for epoch 1060 and the exemption
-`metric-reporting-ignored` for epochs 1062 and 1063.
-`METRICS_TARGET="bam"` in `deeploy.conf` sends them to the BAM community
-endpoint instead, and `export` carries that choice. `SOLANA_METRICS_CONFIG` in
-the environment overrides both.
+The Solana Foundation Delegation Program (SFDP) requires validators to report
+metrics throughout every epoch from January 4, 2027. For Agave clients its API,
+read for epoch 1121, names the metric `consensus_pool_ingested_certs.finalize`,
+and the validator sends it to this database. Leave `METRICS_TARGET` as it is to
+pass that check. `METRICS_TARGET="bam"` in `deeploy.conf` sends the metrics to
+the BAM community endpoint instead: a validator set up that way had
+`passed: false` in SFDP's API for epochs 1055 to 1061. `export` carries the
+choice. `SOLANA_METRICS_CONFIG` in the environment overrides both.

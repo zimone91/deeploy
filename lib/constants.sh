@@ -158,7 +158,10 @@ DEEPLOY_ANZA_CLI_TAG="v4.4.2"
 # optimistic_confirmation_verifier.rs 80 is the datapoint's only source, and
 # core/src/cluster_info_vote_listener.rs 506-509 drops that verifier), and SFDP's API
 # lists the exemption metric-reporting-ignored for epochs 1062 and 1063 (read
-# 2026-10-22, one validator). The BAM endpoint is an explicit choice,
+# 2026-10-22, one validator).
+# From January 4, 2027 SFDP enforces it again, on consensus_pool_ingested_certs.finalize
+# (its API, epoch 1121, read 2026-12-24).
+# The BAM endpoint is an explicit choice,
 # METRICS_TARGET=bam (lib/validatorcfg.sh).
 SOLANA_METRICS_BAM="host=http://bam-public-metrics.jito.wtf:8086,db=mainnet-bam-validators,u=mainnet-bam-validator,p=wambamdamn"
 SOLANA_METRICS_MAINNET_BETA="host=https://metrics.solana.com:8086,db=mainnet-beta,u=mainnet-beta_write,p=password"

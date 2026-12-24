@@ -5,30 +5,31 @@ All notable changes to DeePloy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and DeePloy adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.3] - 2026-12-24
+## [0.1.3] - 2026-12-XX
 
-SFDP requires Agave 4.5.1 or newer from epoch 1124, which starts late on
-2026-12-24 UTC, and Jito retires its regional BAM names on the date its post
-gives as 02/01/2027. This release moves the shipped jito-solana pin to
-v4.5.1-jito and writes Jito's node registry as the BAM address.
+SFDP requires Agave 4.5.1 or newer from epoch 1124 and 4.5.2 or newer from epoch
+1129, which starts around 2026-12-30, and Jito retires its regional BAM names on
+the date its post gives as 02/01/2027. This release moves the shipped
+jito-solana pin to v4.5.2-jito and writes Jito's node registry as the BAM
+address.
 
 <!-- HW-013: what ran on hardware and what did not, after the run -->
 
 ### Changed
-- **The shipped jito-solana pin is v4.5.1-jito, and so is the recommended
-  minimum.** SFDP requires Agave 4.5.1 or newer from epoch 1124 (first slot
-  485568000), and the pin of 0.1.2, v4.5.0-jito, is below that.
-  `deeploy.conf.example` names `v4.5.1-jito`, and a bare Enter at the install's
-  tag prompt builds it, at commit b88353afd8a41000e634e486c06f7c733fa4a266. The
+- **The shipped jito-solana pin is v4.5.2-jito, and so is the recommended
+  minimum.** SFDP requires Agave 4.5.2 or newer from epoch 1129 (first slot
+  487728000), and the pin of 0.1.2, v4.5.0-jito, is below that.
+  `deeploy.conf.example` names `v4.5.2-jito`, and a bare Enter at the install's
+  tag prompt builds it, at commit e3e2d5da83eae4c4f75c1766739006b7e307cf8d. The
   client's code was read for what DeePloy relies on. From v4.5.0-jito to this
   tag the build script, the PoH service and the code behind the commands of the
   key swap did not change. Every flag in `validator.sh` is still there, and the
   log lines that `verify` reads are worded the same.
 - **With `MEV_MODE=bam`, the default, the floor is v4.5.1-jito.** Jito's node
   registry needs jito-solana v4.5.1-jito or later, so the build, the upgrade
-  and the render refuse an older tag, a prerelease of 4.5.1 included. With
-  `MEV_MODE=relayer` the floor stays `v4.2.0-jito`, and a tag between the two
-  gets the recommendation's warning.
+  and the render refuse an older tag, a prerelease of 4.5.1 included.
+  With `MEV_MODE=relayer` the floor stays `v4.2.0-jito`. A tag that clears the
+  floor but is below the recommendation gets a warning, v4.5.1-jito included.
 - **The BAM address is Jito's node registry.** Phase 6 wrote the regional BAM
   host closest by ping, and Jito retires those names, with ports 9090 and
   50055 ([its post](https://bam.dev/blog/bam-node-registry)). It now writes
@@ -51,6 +52,10 @@ v4.5.1-jito and writes Jito's node registry as the BAM address.
   node is picked, and since when. If the client replaced the BAM address it was
   given with the registry at its last start, `verify` gives a WARN with both
   addresses and the command that writes the registry into `validator.sh`.
+- **The guide says what SFDP's metrics check reads.** SFDP requires validators
+  to report metrics throughout every epoch from January 4, 2027. The default,
+  `METRICS_TARGET="mainnet-beta"`, sends them where that check looks. The
+  setting itself did not change.
 
 ### Fixed
 - **The block engine is recorded when no BAM host answers a ping.** The region

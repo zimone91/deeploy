@@ -160,6 +160,8 @@ validatorcfg_resolve_config() {
     # Alpenglow the validator no longer sends that metric, and the API lists
     # metric-reporting-ignored for epochs 1062 and 1063 (read 2026-10-22; the source
     # lines are in constants.sh).
+    # From January 4, 2027 SFDP enforces it again, on consensus_pool_ingested_certs.finalize
+    # (its API, epoch 1121, read 2026-12-24).
     # METRICS_TARGET (conf or env) is the choice. It is recorded, so export
     # carries it and a re-render keeps it.
     METRICS_TARGET="${METRICS_TARGET:-$(state_get metrics_target mainnet-beta)}"

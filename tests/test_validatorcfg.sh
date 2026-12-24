@@ -381,18 +381,24 @@ check "a second resolve follows its own target" "$(grep -c 'bam-public-metrics.j
 state_clear metrics_target
 MEV_MODE=bam validatorcfg_resolve_config >/dev/null 2>&1   # restore clean globals
 
-echo "== metrics: the docs do not claim that SFDP reads optimistic_slot today =="
-# Under Alpenglow the validator no longer sends optimistic_slot (jito-solana v4.4.0-rc.1-jito: the datapoint has one
-# source, core/src/optimistic_confirmation_verifier.rs 80, and core/src/cluster_info_vote_listener.rs 660-663
-# drops that verifier); SFDP's API, read 2026-10-22, lists metric-reporting-ignored for epochs 1062 and 1063.
-# So the default stays mainnet-beta on Anza's and Jito's word, and the check on optimistic_slot is history.
+echo "== metrics: the docs say what SFDP requires, what its check reads and where it looks =="
+# SFDP requires metrics throughout every epoch from January 4, 2027, and its API (epoch 1121, read 2026-12-24) names
+# consensus_pool_ingested_certs.finalize for Agave clients (votor/src/consensus_pool/stats.rs). The metric it read
+# before Alpenglow, optimistic_slot.slot, is history (lib/constants.sh): no doc names it.
 MET=$(awk '/^## Metrics$/ {on = 1; next} /^## / {on = 0} on' "$ROOT/docs/INSTALL.md")
 # shellcheck disable=SC2016    # the backticks are markdown
 check "INSTALL Metrics: the default host and its two sources stay" \
       "$(grep -c 'mainnet-beta (`metrics.solana.com`) by default' <<<"$MET")|$(grep -c 'docs.anza.xyz/clusters/available' <<<"$MET")|$(grep -c 'bam.dev/validators' <<<"$MET")" "1|1|1"
-check "INSTALL Metrics: optimistic_slot is history, with what SFDP's API showed and when" \
-      "$(grep -c 'check used to read one core metric' <<<"$MET")|$(grep -c 'no longer sends it' <<<"$MET")|$(grep -c 'metric-reporting-ignored' <<<"$MET")|$(grep -c '2026-10-22' <<<"$MET")" "1|1|1|1"
-check "INSTALL Metrics: no claim that the destination decides SFDP's check" "$(grep -c 'do not count for it' <<<"$MET")|$(grep -c 'reads one core metric' <<<"$MET")" "0|0"
+MET=$(tr '\n' ' ' <<<"$MET" | tr -s ' ')
+# shellcheck disable=SC2016    # the backticks are markdown
+check "INSTALL Metrics: SFDP's requirement with its date, the metric it names, and how to pass" \
+      "$(grep -cF 'requires validators to report metrics throughout every epoch from January 4, 2027.' <<<"$MET")|$(grep -cF 'names the metric `consensus_pool_ingested_certs.finalize`,' <<<"$MET")|$(grep -cF 'Leave `METRICS_TARGET` as it is to pass that check.' <<<"$MET")" "1|1|1"
+# shellcheck disable=SC2016    # the backticks are markdown
+check "INSTALL Metrics: what the BAM endpoint gave there" \
+      "$(grep -cF 'sends the metrics to the BAM community endpoint instead: a validator set up that way had `passed: false` in SFDP'\''s API for epochs 1055 to 1061.' <<<"$MET")" "1"
+check "the example says where SFDP looks" \
+      "$(grep -c '^METRICS_TARGET="mainnet-beta" .*(metrics\.solana\.com, where SFDP looks) | bam$' "$ROOT/deeploy.conf.example")" "1"
+check "the metric from before Alpenglow is in no doc" "$(grep -rnF optimistic_slot "$ROOT/docs" "$ROOT/README.md" "$ROOT/deeploy.conf.example" | grep -c .)" "0"
 check "no present-tense claim that SFDP reads optimistic_slot, in lib, docs, README or the example conf" \
       "$(grep -rnF -e 'reads one core metric' -e "metric check reads it" -e 'do not count for it' "$ROOT/lib" "$ROOT/docs" "$ROOT/README.md" "$ROOT/deeploy.conf.example" | grep -c .)" "0"
 
