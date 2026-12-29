@@ -15,19 +15,30 @@ set -uo pipefail
 # ---------------------------------------------------------------------------
 # THE ANCHOR. One place, one line of provenance, and it is not a guess.
 #
-# 7b5d812 — "verify, constants: Alpenglow is active, so say so, not "until
-# then"", 2026-10-22. An archive of this commit installed a second mainnet box
-# from scratch on 2026-10-23, after Alpenglow became active (epoch 1064,
-# 2026-10-21): phases 0-8 (7 skipped: DoubleZero was not enabled) with the
+# fe84eaa — "docs: the v4.5.2-jito pin, and what SFDP's metrics check reads",
+# 2026-12-24, the code of 0.1.3. An archive of this commit installed a test
+# server from scratch on 2026-12-29, on kernel 6.8.0-155-generic: phases 0-8
+# (7 skipped: DoubleZero was not enabled) with the reboot between 7 and 8, to
+# catchup 0 on the throwaway identity, and verify with no FAIL. Then install
+# again, which changed nothing, phase 6 over a validator.sh that named a regional
+# BAM host, and two restarts of the client. The node had no stake then.
+# Its network is a bond of two ports driven by ice.
+#
+# Those runs did not include XDP (validator.sh carries --no-xdp there, and no
+# CPU is isolated), DoubleZero, a connection to a BAM node (the client picks
+# none while the identity is not on the leader schedule), an upgrade to another
+# tag, dz-connect, export, import, or the printed key swap.
+#
+# The anchor before it was 7b5d812 ("verify, constants: Alpenglow is active, so
+# say so, not "until then"", 2026-10-22). An archive of it installed a second
+# mainnet box from scratch on 2026-10-23, after Alpenglow became active (epoch
+# 1064, 2026-10-21): phases 0-8 (7 skipped: DoubleZero was not enabled) with the
 # reboot between 7 and 8, to catchup 0 on the throwaway identity, and verify
 # with the vote account's BLS key and VAT balance read from the chain. The box
-# has a bnxt_en NIC and did not vote then.
-#
-# Those runs did not include dz-connect, export, import, upgrade in any mode,
-# the printed key swap, or anything that reads the staked key: it was not on
-# the box then. On 2026-10-24 and 2026-10-25 phases 1, 2 and 6 were run on it again
-# at 50e96cf and d0bd90f, then a reboot and phase 8; those two commits are in
-# the figure, so it overstates by them.
+# has a bnxt_en NIC and did not vote then. dz-connect, export, import, upgrade in
+# any mode, the printed key swap and anything that reads the staked key did not
+# run there: the key was not on the box. On 2026-10-24 and 2026-10-25 phases 1, 2
+# and 6 were run on it again at 50e96cf and d0bd90f, then a reboot and phase 8.
 #
 # The anchor before it was 1729f1e ("version: 0.1.0-rc9", 2026-10-05): its
 # release tarball ran on one mainnet box with an mlx5 NIC, install to catchup 0
@@ -38,7 +49,7 @@ set -uo pipefail
 #
 # When a later tree runs on the box, this is the one line to edit.
 # ---------------------------------------------------------------------------
-HW_ANCHOR="${HW_ANCHOR:-7b5d812}"
+HW_ANCHOR="${HW_ANCHOR:-fe84eaa}"
 
 die() { printf 'hardware-drift: %s\n' "$*" >&2; exit "${2:-1}"; }
 

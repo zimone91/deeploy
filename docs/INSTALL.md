@@ -131,8 +131,7 @@ reads the list of BAM nodes there and takes the nearest that answers within
 
 - One of Jito's BAM DNS names with no path (`mainnet.bam.jito.wtf`, or a regional
   name under it) becomes the registry, with a warning. Jito retires those names
-  on the date its post gives as 02/01/2027
-  ([bam.dev/blog/bam-node-registry](https://bam.dev/blog/bam-node-registry)).
+  on February 1, 2027 ([bam.dev/validators](https://bam.dev/validators)).
 - Any other address is written as it is. If it has no path it names one BAM node,
   and phase 6 warns: from v4.5.1-jito on, jito-solana replaces such an address
   with the registry unless `--bam-direct` is set, and DeePloy does not write that

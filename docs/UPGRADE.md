@@ -27,11 +27,9 @@ Agave 4.5.2 or newer from epoch 1129), and the upgrade goes on; a prerelease of
 
 A box that DeePloy 0.1.2 installed needs two changes. Its client, v4.5.0-jito, is
 below SFDP's minimum from epoch 1124. Its `validator.sh` names a regional BAM
-host, `<region>.mainnet.bam.jito.wtf`, and Jito retires those names on the date
-its post gives as 02/01/2027
-([bam.dev/blog/bam-node-registry](https://bam.dev/blog/bam-node-registry)). The
-client goes first: phase 6 refuses to write the registry for a client below
-v4.5.1-jito.
+host, `<region>.mainnet.bam.jito.wtf`, and Jito retires those names on
+February 1, 2027 ([bam.dev/validators](https://bam.dev/validators)). The client
+goes first: phase 6 refuses to write the registry for a client below v4.5.1-jito.
 
 Do this while the box runs on its sync identity and the staked key votes on
 another node: step 3 restarts the validator.

@@ -25,35 +25,49 @@ git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || {
     printf 'RESULT: %d passed, %d failed\n' "$((PASS+1))" "$((FAIL+1))"; exit 1; }
 
 echo "== the line it prints is derived, not typed =="
-OUT=$(cd "$ROOT" && "$DRIFT" 2>&1); RC=$?
+# Measured from the anchor before this one. When only documents changed after the
+# anchor, the line says "no changes": right, and no proof that it is derived.
+OLD=7b5d812
+OUT=$(cd "$ROOT" && HW_ANCHOR=$OLD "$DRIFT" 2>&1); RC=$?
 check "it measures this tree"              "$RC" "0"
 check "  and says 'files changed'"         "$(grep -c 'files changed' <<<"$OUT")" "1"
 
 # Derived: recompute the same statistic here and require the line to carry it.
 # Without this the case above passes on a script that prints a fixed sentence.
-# shellcheck disable=SC2016  # the literal ${HW_ANCHOR:-...} IS the thing being
-# matched in the source file; expanding it here would search for its value.
-ANCHOR=$(cd "$ROOT" && sed -n 's/^HW_ANCHOR="\${HW_ANCHOR:-\([0-9a-f]*\)}"$/\1/p' hardware-drift.sh)
-check "the anchor is readable from one place" "$(printf '%s' "$ANCHOR" | grep -cE '^[0-9a-f]{7,40}$')" "1"
-WANT=$(cd "$ROOT" && git diff --shortstat "$ANCHOR" HEAD -- deeploy.sh lib/ | sed 's/^ *//')
+WANT=$(cd "$ROOT" && git diff --shortstat "$OLD" HEAD -- deeploy.sh lib/ | sed 's/^ *//')
 check "  and the printed numbers are that measurement" "$(grep -c -- "$WANT" <<<"$OUT")" "1"
 # Control on the control: the recomputation is not vacuous.
 check "  control: the recomputation found something" "$(grep -c 'files changed' <<<"$WANT")" "1"
 
 # The reader has to see WHAT the drift is measured from, or the number is a
 # number about nothing.
-SUBJ=$(cd "$ROOT" && git log -1 --format=%s "$ANCHOR")
-DATE=$(cd "$ROOT" && git log -1 --format=%ad --date=short "$ANCHOR")
-check "it names the anchor's subject"      "$(grep -cF "$SUBJ" <<<"$OUT")" "1"
-check "it names the anchor's date"         "$(grep -cF "$DATE" <<<"$OUT")" "1"
+names() { # <commit> <line>: its subject and its date are in the line
+    check "it names the subject of $1" "$(grep -cF "$(cd "$ROOT" && git log -1 --format=%s "$1")" <<<"$2")" "1"
+    check "it names the date of $1" "$(grep -cF "$(cd "$ROOT" && git log -1 --format=%ad --date=short "$1")" <<<"$2")" "1"
+}
+names "$OLD" "$OUT"
+
+echo "== and from the anchor of this tree =="
+# shellcheck disable=SC2016  # the literal ${HW_ANCHOR:-...} IS the thing being
+# matched in the source file; expanding it here would search for its value.
+ANCHOR=$(cd "$ROOT" && sed -n 's/^HW_ANCHOR="\${HW_ANCHOR:-\([0-9a-f]*\)}"$/\1/p' hardware-drift.sh)
+check "the anchor is readable from one place" "$(printf '%s' "$ANCHOR" | grep -cE '^[0-9a-f]{7,40}$')" "1"
+check "  it comes after the one before it" "$(cd "$ROOT" && git rev-list --count "$ANCHOR..$OLD")|$(cd "$ROOT" && [[ "$(git rev-list --count "$OLD..$ANCHOR")" -gt 0 ]] && echo later)" "0|later"
+NOW=$(cd "$ROOT" && "$DRIFT" 2>&1); NRC=$?
+check "it measures this tree from it"      "$NRC" "0"
+names "$ANCHOR" "$NOW"
+WANT=$(cd "$ROOT" && git diff --shortstat "$ANCHOR" HEAD -- deeploy.sh lib/ | sed 's/^ *//')
+check "  and says what git says, or that nothing changed" "$(grep -cF -- "): ${WANT:-no changes}. The last commit" <<<"$NOW")" "1"
+# The page of a release carries that line, and the README says where the anchor ran.
+check "the README names the anchor"        "$(grep -qF "$ANCHOR" "$ROOT/README.md" && echo named)" "named"
 
 echo "== a ref can be asked for explicitly =="
-# The anchor's own commit, so the answer is known: no drift. A commit older than
-# the anchor is no fixture: git answers it with the two sides of the diff swapped.
-TAGOUT=$(cd "$ROOT" && "$DRIFT" 7b5d812 2>&1); TRC=$?
+# The commit it measures from, so the answer is known: no drift. A commit older than
+# that is no fixture: git answers it with the two sides of the diff swapped.
+TAGOUT=$(cd "$ROOT" && HW_ANCHOR=$OLD "$DRIFT" "$OLD" 2>&1); TRC=$?
 check "a commit is accepted"               "$TRC" "0"
-check "  control: that commit is the anchor" "$(cd "$ROOT" && git rev-parse '7b5d812^{commit}')" \
-                                           "$(cd "$ROOT" && git rev-parse "${ANCHOR}^{commit}")"
+check "  control: it measured from that commit" "$(sed -n 's/^Changes in the deployment path since \([0-9a-f]*\) .*/\1/p' <<<"$TAGOUT")" \
+                                           "$(cd "$ROOT" && git rev-parse --short "$OLD")"
 check "  and answers about THAT ref"       "$(grep -c 'no changes' <<<"$TAGOUT")" "1"
 check "  which differs from HEAD's answer" "$(grep -c 'no changes' <<<"$OUT")" "0"
 BADREF=$(cd "$ROOT" && "$DRIFT" no-such-ref 2>&1); check "an unresolvable ref -> cannot measure" "$?" "2"

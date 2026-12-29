@@ -5,15 +5,17 @@ All notable changes to DeePloy are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and DeePloy adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.3] - 2026-12-XX
+## [0.1.3] - 2026-12-30
 
 SFDP requires Agave 4.5.1 or newer from epoch 1124 and 4.5.2 or newer from epoch
-1129, which starts around 2026-12-30, and Jito retires its regional BAM names on
-the date its post gives as 02/01/2027. This release moves the shipped
-jito-solana pin to v4.5.2-jito and writes Jito's node registry as the BAM
-address.
+1129, which began on 2026-12-30, and Jito retires its regional BAM names on
+February 1, 2027. This release moves the shipped jito-solana pin to v4.5.2-jito
+and writes Jito's node registry as the BAM address.
 
-<!-- HW-013: what ran on hardware and what did not, after the run -->
+On 2026-12-29 this release set up a clean Ubuntu 24.04 server, from phase 0 to
+`catchup 0` on the throwaway identity, and built the pinned jito-solana there.
+What ran on it, and what did not, is in the README under "Status & known
+limitations".
 
 ### Changed
 - **The shipped jito-solana pin is v4.5.2-jito, and so is the recommended
@@ -67,7 +69,10 @@ The client moves first, then the BAM address; both steps are in
 [docs/UPGRADE.md](docs/UPGRADE.md).
 
 ### Known issues
-Those of 0.1.2 stand.
+Those of 0.1.2 stand, and one more that every release so far has: `upgrade`
+stops at `line 42: [sed 's/^/    /'] (exit 1)` when GitHub does not answer its
+request for the list of releases, or refuses it because of its rate limit.
+Nothing has been changed on the box at that point. Run `upgrade` again later.
 
 ## [0.1.2] - 2026-12-11
 

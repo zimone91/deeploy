@@ -182,22 +182,32 @@ phases 0 to 8 (0 to 6 one at a time, 7 skipped: DoubleZero was not enabled)
 with the reboot between 7 and 8, `catchup 0` on the throwaway identity, and
 `verify` with the vote account's BLS key and VAT balance read from the chain.
 That box did not vote then. On 2026-10-24 and 2026-10-25 phases 1, 2 and 6 were
-run on it again at later revisions, then a reboot and phase 8. Nothing after
-those revisions has been executed on hardware, the revision you are reading
-included: the stored commission as the default of a phase 6 re-run, the
-DoubleZero multicast flag as DeePloy renders it (the same form, written by
-hand, has run on a mainnet node), `jq` in phase 4, the Anza CLI release phase 4
-installs, the pin, Jito's node registry as the BAM address and preflight's check
-of the way to it, `verify`'s reading of the client's BAM log lines, and the
-refusal of `upgrade --rollback` to a release with no `agave-validator`. Of the changes
-before them, the needrestart deferral itself (the file was written on the box,
-no package was upgraded there), the preflight's online-CPU count and the
-warning for a leftover `POH_CORE` did not run there either.
+run on it again at later revisions, then a reboot and phase 8.
 
-<!-- HW-013: rewrite this paragraph, and the list above, after the run on hardware -->
-Nobody has built or run the pinned jito-solana 4.5.2-jito (e3e2d5da) with
-DeePloy. The pin of 0.1.2, 4.5.0-jito (3b99039a), runs on mainnet nodes, built
-there by the operator from the tag.
+On 2026-12-29 the code of this release (revision fe84eaa) set up a clean Ubuntu
+24.04 server: an AMD EPYC 9275F with 24 cores, 755 GiB of RAM, two empty 1.92 TB
+NVMe for data, and two 10G ports of an Intel E810 in an LACP bond. Two files of
+the server's image in `/etc/default/grub.d` replaced the kernel command line.
+Phase 2 stops on that, so the line was commented out in both before the install,
+by hand. Phases 0 to 6 took 11 minutes, the build of jito-solana 4.5.2-jito
+(e3e2d5da) included. Phase 7 was skipped, because DoubleZero was not enabled.
+After the reboot phase 8 ran by itself and reached `catchup 0` on the throwaway
+identity 15 minutes after the client's start, with a snapshot download. `verify`
+ended with no failure and one warning: the node does not vote as staked.
+
+On that server a second `install` ran no phase, and phase 6 run again asked
+nothing and left `validator.sh` as it was. Phase 6 refused a `deeploy.conf` that
+named 4.5.0-jito, and `upgrade --rollback` refused to go back to the Anza CLI
+release. With a regional BAM name in `validator.sh`, as 0.1.2 writes it, the
+client took the registry by itself and `verify` warned. Phase 6 then wrote the
+registry, and after a restart the warning was gone.
+
+Not run on hardware at this revision: voting with a staked identity; XDP, which
+DeePloy leaves off on a bond; the DoubleZero multicast flag as DeePloy renders
+it (the same form, written by hand, has run on a mainnet node); `upgrade` to
+another tag; `export`, `import` and `dz-connect`; the key swap as phase 5 prints
+it; the stored commission as the default of a phase 6 re-run; the warning for a
+leftover `POH_CORE`; needrestart's deferral while a package is upgraded.
 
 - Agave 4.2 inverted the AF_XDP default, so the generated `validator.sh`
   changed on a hardware-proven path. The new form ran on an mlx5 box with
