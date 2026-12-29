@@ -55,6 +55,10 @@ against the manifest, and unpacks it into `./deeploy-v0.1.3`. It refuses to
 start if that directory already exists. With `sudo` available it hands the
 checkout to root; without it, it prints the two commands for you to run.
 
+Run it in a directory that only you can write to, such as your home directory.
+Do not use `/tmp`: Ubuntu empties it at boot, and the install continues from this
+checkout after its reboot.
+
 Then it stops. DeePloy wipes disks, rewrites GRUB and reboots the box, so you
 read the checkout and start the install yourself:
 
@@ -105,14 +109,25 @@ whose name you cannot place.
 Tarball and manifest travel the same channel, so that pair catches a damaged or
 altered download rather than a compromised repository. `get-deeploy.sh` travels
 a different one, served from zim.one, and its digest is published in the release
-notes. Comparing those two is the check that says something about origin:
+notes. Comparing those two is the check that says something about origin. Save the
+script and check it:
 
 ```bash
-curl -sSfL https://zim.one/deeploy/v0.1.3 | tail -n +2 | sha256sum
+curl -sSfL https://zim.one/deeploy/v0.1.3 -o get-deeploy.sh
+head -n 1 get-deeploy.sh                # must print: DEEPLOY_INSTALL_TAG='v0.1.3'
+tail -n +2 get-deeploy.sh | sha256sum   # must print the digest in the release notes
 ```
 
-`tail -n +2` drops the one line the endpoint adds to pin the version. Tags are
-annotated but not signed, so a checksum proves integrity, not authorship.
+If both match, run the copy you checked:
+
+```bash
+sh get-deeploy.sh
+```
+
+The endpoint adds the first line to pin the version, and the digest does not cover
+it: read it. The one-liner under Install fetches the script again, so the bytes you
+checked are the ones in the saved copy. Tags are annotated but not signed, so a
+checksum proves integrity, not authorship.
 
 ## What it leaves on the box
 
@@ -191,6 +206,17 @@ there by the operator from the tag.
   held two AF_XDP sockets.
 - On bnxt_en, a failed AF_XDP check prints "Do not start the validator." and
   the install goes on: phase 8 starts the validator anyway.
+- When phase 1 runs again, it offers 22 as the SSH port, whatever port sshd is
+  on, and an unattended run without `SSH_PORT` moves sshd back to 22 without
+  asking. Set `SSH_PORT` in `deeploy.conf`, or type your port.
+- When phase 2 runs again, it offers 2 XDP cores, whatever number is recorded on
+  the box. Set `XDP_CORES_COUNT` in `deeploy.conf`, or type your number.
+- DeePloy gives jito-solana XDP on mlx5_core and bnxt_en only, but phase 2
+  isolates the cores that `XDP_CORES_COUNT` asks for on any card, 2 in
+  `deeploy.conf.example`. On another card set it to 0, or these cores stay
+  unused.
+- Phase 0 always warns "A previous run stopped mid-phase (0:Preflight)", on a
+  clean server too. It reads the mark it has just written; nothing is wrong.
 - DeePloy sets no PoH core and pins no PoH thread: after the Alpenglow
   migration, jito-solana 4.5.2-jito does not start PohService
   (`poh/src/poh_service.rs` 122-131), so there is nothing to pin. Phase 2
@@ -201,6 +227,12 @@ there by the operator from the tag.
   volume: the unit names its mounts (`RequiresMountsFor`) only for the two-disk
   layout, and data mounts are `nofail`. A boot where the volume does not come
   up still starts `solana.service`.
+- With a data RAID volume, a `SOLANA_HOME` in `deeploy.conf` is
+  used as it is. The `/root/solana` of the example file puts the ledger, the
+  accounts and the snapshots on the system disk, and nothing asks about it. Set
+  it to `/mnt/data/solana` on such a box, or leave it out.
+- After a dry run that stops, the `Resume:` line has neither `--dry-run` nor your
+  `--config`. Run as printed, it starts the real install. Add both yourself.
 - The hot swap and the cold bring-up that DeePloy prints follow the jito-solana
   code under Alpenglow and are tested, not executed: no box has run them as
   this version prints them.

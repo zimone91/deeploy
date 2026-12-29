@@ -63,7 +63,9 @@ another node: step 3 restarts the validator.
    then `verify` warns that the client replaced the address. Values edited into
    `validator.sh` by hand are lost ([OPERATING](OPERATING.md)). On a bnxt_en NIC
    the phase also applies the ring and offload settings again, then builds and
-   runs the XDP test.
+   runs the XDP test. Beside a running validator that test cannot pass, because the
+   validator holds the card's first queue: "Do not start the validator." means
+   nothing there.
 
 `upgrade --rollback` after these steps starts v4.5.0-jito with the registry in
 `validator.sh`. By its code that client reads such an address

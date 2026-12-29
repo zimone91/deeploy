@@ -10,7 +10,9 @@ key lives is your choice, made once at install (`STAKED_KEY_MODE`):
   - phase 5 (keys): it checks whether the file exists, and if it does, derives
     the **public** key, which must not be the sync identity. If you hand it a
     DoubleZero ID to copy, it derives the staked public key again first: a
-    DoubleZero ID must never be the staked key.
+    DoubleZero ID must never be the staked key. If the staked key is not at its
+    configured path yet, DeePloy cannot make that check. It says so and copies
+    the file you named.
   - `dz-connect`: it checks that the file exists, derives the public key for
     that DoubleZero-ID check before each attempt to install the ID, and once
     more for the passport's validator ID. `solana sign-offchain-message -k
@@ -72,7 +74,8 @@ from "I know what I'm doing on mainnet":
    certificates in the blocks, and the reward certificate for a slot comes in the
    block 8 slots later, so it still moves after the old node has stopped. A hot
    swap never passes that flag.
-4. The node uses `--private-rpc` bound to `127.0.0.1`; RPC is never exposed.
+4. The node uses `--private-rpc` and binds RPC to `127.0.0.1`, unless
+   `RPC_BIND_ADDRESS` in `deeploy.conf` names another address.
 5. **No core dumps.** The validator's memory holds its identity key, so a crash
    must not write that memory to disk. `solana.service` sets `LimitCORE=0`
    (soft and hard) and `CoredumpFilter=elf-headers`: with a pipe `core_pattern`

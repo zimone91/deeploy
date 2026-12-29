@@ -43,11 +43,14 @@ directory without `.git`, prints a random one.
   carries `/`), DeePloy asks first and you type `yes`. A box that was laid out
   on data disks is not moved onto the system volume, and is not taken for a
   fresh install when its data disks are not mounted: the run refuses, and says
-  how to clear the record if the box really is being laid out again.
+  how to clear the record if the box really is being laid out again. With a data
+  RAID volume, jito-solana takes a `SOLANA_HOME` from `deeploy.conf` as it is, even
+  when it lies on the system disk: set it to `/mnt/data/solana`, or leave it out.
 
 The disk phase **detects** your disks, shows a table, proposes a mapping, and
 **requires you to type `yes`** before wiping anything or using the system
-volume. `--yes`/`--post-reboot` never answer that question.
+volume. `--yes`/`--post-reboot` never answer that question. A `SOLANA_HOME` set in
+`deeploy.conf` is not asked about (above).
 
 ---
 
@@ -56,13 +59,13 @@ volume. `--yes`/`--post-reboot` never answer that question.
 | # | Phase | What it does |
 |---|---|---|
 | 0 | Preflight | root/OS/CPU/RAM/disk/NIC audit, mainnet genesis guard, the closest block engine by ping, the way to BAM through Jito's node registry |
-| 1 | Base | needrestart drop-in, packages, SSH-port change (verify-or-rollback), core ufw; SSH is rate-limited (`ufw limit`: an address with 6 or more new connections in 30 s is refused) |
+| 1 | Base | needrestart drop-in, packages, SSH-port change (verify-or-rollback), core ufw; SSH is rate-limited (`ufw limit`: an address with 6 or more new connections in 30 s is refused); DoubleZero (optional, prompted): its packages, env→mainnet-beta, ufw (GRE, BGP, 44880) |
 | 2 | Tuning | **dynamic isolation of the XDP cores → GRUB**, performance-tweaks, sysctl, NOFILE → reboot gate |
 | 3 | Disk | detect → confirm → blkdiscard + mkfs.xfs + mount + fstab + symlink |
 | 4 | Toolchain | rustup, anza CLI, build jito-solana @ tag (LTO, `target-cpu=native`), setcap |
 | 5 | Keys | generate the unstaked sync identity; ask where the staked key lives (`file` on the box, or `offbox`); print the hot swap |
 | 6 | Validator config | generate `validator.sh` (it reports OS stats with its metrics), `solana.service`, logrotate, NIC setup; remove the PoH-pin units of an older DeePloy |
-| 7 | DoubleZero | (optional, prompted) PREPARE only: packages, env→mainnet-beta, ufw (GRE, BGP, 44880) + old-server-disconnect reminder + pointer — ID-migration, passport, and connect are the separate post-swap `dz-connect` step |
+| 7 | DoubleZero | where DoubleZero is on, a pointer to the separate post-swap `dz-connect` step: ID migration, passport and connect. Phase 1 has prepared DoubleZero, and the reboot step after phase 7 reminds you to disconnect it on the old server |
 | 8 | Start | free-disk precheck → start → `catchup 0` → verify → summary |
 
 ## CPU isolation

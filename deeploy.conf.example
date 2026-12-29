@@ -23,10 +23,10 @@ RETRANSMIT_SUPPORTED="1"               # 1 if the driver supports XDP retransmit
 RETRANSMIT_ZERO_COPY="1"               # 1 if it supports the zero-copy flag (mlx5)
 
 # --- Disk (IDEAL: accounts and ledger on SEPARATE NVMe) ---
-DISK_LAYOUT="two-nvme"                 # two-nvme | root (single disk / RAID = suboptimal)
+DISK_LAYOUT="two-nvme"                 # recorded by phase 3: two-nvme, raid-volume or emergency; install does not read it from here
 LEDGER_DISK="/dev/nvme0n1"             # data disk for the ledger (will be WIPED)
 ACCOUNTS_DISK="/dev/nvme1n1"           # data disk for accounts (will be WIPED)
-SOLANA_HOME="/root/solana"
+SOLANA_HOME="/root/solana"             # used as it is; with a data RAID volume set /mnt/data/solana, or leave it out
 LEDGER_PATH="/root/solana/ledger"
 ACCOUNTS_PATH="/mnt/accounts/solana/accounts"
 SNAPSHOTS_PATH="/root/solana/snapshots"   # rides with the LEDGER disk (I/O isolation)
@@ -60,7 +60,7 @@ COMMISSION_BPS="0"                     # 0 is required by many pools (you are pr
 METRICS_TARGET="mainnet-beta"          # mainnet-beta (metrics.solana.com, where SFDP looks) | bam
 
 # --- DoubleZero (optional) ---
-DZ_ENABLED="false"                     # true = prepare DZ in Phase 7 AND add the DZ multicast shred address to validator.sh
+DZ_ENABLED="false"                     # true = phase 1 prepares DoubleZero, and phase 6 adds its multicast shred address to validator.sh
 DZ_ENV="mainnet-beta"
 DZ_KEYPAIR="/root/solana/dz-keypair.json"   # PATH only — your DoubleZero ID, placed manually (migration)
 # NOTE: DZ connect (passport + ibrl + multicast) is a SEPARATE step after the staked-key swap:  deeploy dz-connect

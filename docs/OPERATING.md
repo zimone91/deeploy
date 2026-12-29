@@ -24,13 +24,17 @@ since epoch 1064, so the ticket's minimum applies.
 
 A single bash-env file (see [`deeploy.conf.example`](deeploy.conf.example)) holding
 **paths, pubkeys, and settings only — never key material**, `chmod 600`.
-`deeploy export` writes it; `deeploy import` validates it (and **refuses any file
-that contains embedded key material**) before loading it. This is the
+`deeploy export` writes it; `deeploy import` validates it before loading it. It
+**refuses a file with a keypair in it** when that is a JSON array written without
+spaces. It does not recognise a key in any other form, so keep keys out of the file
+yourself. This is the
 "reproduce an identical box without re-typing" path — and what a DoubleZero
 migration carries over.
 
 `install --only 6` regenerates `validator.sh` from these settings, so a value
-edited into `validator.sh` by hand is lost there; set it in the conf instead.
+edited into `validator.sh` by hand is lost there; set it in the conf instead. It
+writes `solana.service` and the logrotate file again too: keep your own changes to
+the unit in a drop-in (`systemctl edit solana.service`).
 `MAX_LOCAL_SNAPSHOT_AGE` (default 10240 slots, two incremental intervals) is how
 far a local snapshot may lag the newest one the cluster offers and still be
 loaded at start instead of downloading one. Too small, and a restart refuses its
