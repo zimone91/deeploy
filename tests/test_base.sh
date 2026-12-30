@@ -271,6 +271,7 @@ at 9004 /system.slice/ssh.service 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-10
 at 77 /system.slice/nginx.service 'nginx: master process'
 at 78 /user.slice/user-0.slice/session-3.scope 'sshd: /usr/sbin/sshd -p 22 [listener] 0 of 10-100 startups'
 at 79 /system.slice/ssh.service 'sshd: root@pts/0'
+at 80 /system.slice/ssh.service 'helper [listener]'
 listen() { printf 'LISTEN 0 128 0.0.0.0:%s 0.0.0.0:* users:((%s))\n' "$1" "$2"; }
 lost() { : >"$CALLS"; ( SVC_RC=${2:-3}; _ssh_end_lost "$1" ) >"$WORK/lost.out" 2>&1; printf '%s|%s' "$?" "$(grep -E '^kill [0-9]' "$CALLS" | paste -sd' ' -)"; }
 real_ss=$(declare -f ss)
@@ -287,6 +288,8 @@ check "  and it is named"                                       "$(grep -c 'port
 check "another program on another port: nothing to say"         "$(lost 2222)$(cat "$WORK/lost.out")" "0|"
 ss() { listen 22 '"sshd",pid=78,fd=3'; }
 check "an sshd that is not of ssh.service: left alone, not free" "$(lost 22)" "1|"
+ss() { listen 22 '"helper",pid=80,fd=3'; }
+check "a program of ssh.service that is no sshd: left alone, not free" "$(lost 22)" "1|"
 ss() { listen 6010 '"sshd",pid=79,fd=9'; }
 check "a session that forwards a port is no listener of ssh"    "$(lost 22)$(cat "$WORK/lost.out")" "0|"
 ss() { :; }
@@ -296,6 +299,9 @@ ss() { listen 22 '"sshd",pid=9004,fd=3'; }
 F=$(fresh_sshd_full); : >"$CALLS"
 ( SVC_RC=3 SOCKET_RC=0 ASSUME_YES=1 SSH_PORT=22 SSHD_CONFIG="$F" base_ssh_port ) >/dev/null 2>&1
 check "the step: ended first, then started"                     "$? $(grep -oE '^kill [0-9]+|systemctl restart ssh' "$CALLS" | paste -sd'|' -)" "0 kill 9004|systemctl restart ssh"
+F=$(fresh_sshd_full); : >"$CALLS"
+( SVC_RC=3 RESTART_RC=1 SOCKET_RC=1 ASSUME_YES=1 SSH_PORT=22 SSHD_CONFIG="$F" base_ssh_port ) >/dev/null 2>&1
+check "the rollback too: ended first, then started"             "$? $(grep -oE '^kill [0-9]+|systemctl restart ssh' "$CALLS" | paste -sd'|' -)" "1 kill 9004|systemctl restart ssh|kill 9004|systemctl restart ssh"
 ss() { listen 2222 '"nginx",pid=77,fd=6'; }
 F=$(fresh_sshd_full); : >"$CALLS"
 ( SVC_RC=3 SOCKET_RC=1 ASSUME_YES=1 SSH_PORT=2222 SSHD_CONFIG="$F" base_ssh_port ) >"$WORK/taken.out" 2>&1
@@ -327,7 +333,28 @@ except OSError: pass' "$1" 2>/dev/null; }
     T0=$SECONDS
     check "a real port that never speaks"      "$(trap '' TERM; SSH_GREET_WAIT=1 real_ssh_greeting 127.0.0.1 "$P3")" ""
     check "  and it is given up in time, TERM ignored or not" "$(( SECONDS - T0 <= 4 ))" "1"
+    P4=$(python3 -c 'import os,socket,time
+s=socket.socket(); s.bind(("127.0.0.1",0)); s.listen(0); kept=[]
+for _ in range(4):   # the queue is full then, and the next connection gets no answer at all
+    c=socket.socket(); c.setblocking(False); c.connect_ex(s.getsockname()); kept.append(c)
+print(s.getsockname()[1], flush=True)
+if os.fork(): os._exit(0)
+os.close(1); time.sleep(20)' 2>/dev/null)
+    T0=$SECONDS
+    check "a real port that takes no connection" "$(trap '' TERM; SSH_GREET_WAIT=1 real_ssh_greeting 127.0.0.1 "$P4")" ""
+    check "  and that is given up in time too" "$(( SECONDS - T0 <= 5 ))" "1"
 fi
+
+echo "== between the stop and the start =="
+eval "mock_$(declare -f systemctl)"
+F=$(fresh_sshd_full); : >"$CALLS"
+( systemctl() { [[ "$*" != "disable ssh.socket" ]] || builtin kill -TERM "$BASHPID"; mock_systemctl "$@"; }
+  SS_PORT_LISTENING=2222 SOCKET_RC=0 ASSUME_YES=1 SSH_PORT=2222 SSHD_CONFIG="$F" base_ssh_port ) >/dev/null 2>&1
+check "a signal: the step goes on, else nobody would listen" "$? $(grep -c 'systemctl restart ssh' "$CALLS")" "0 1"
+F=$(fresh_sshd_full); : >"$CALLS"
+( systemctl() { mock_systemctl "$@" && [[ "$*" != "enable ssh" ]]; }
+  SS_PORT_LISTENING=2222 SOCKET_RC=0 ASSUME_YES=1 SSH_PORT=2222 SSHD_CONFIG="$F" base_ssh_port ) >"$WORK/enable.out" 2>&1
+check "enable is refused: rolled back, ssh is not started" "$? $(grep -c 'the switch from ssh.socket to ssh.service failed' "$WORK/enable.out") $(grep -c 'restart ssh' "$CALLS") $(grep -c 'enable --now ssh.socket' "$CALLS")" "1 1 0 1"
 
 echo "== the signals are the caller's again after the step =="
 # TERM carries the caller's trap here: a suite that runs in the background has INT ignored from its start, and bash lets nobody change that.

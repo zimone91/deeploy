@@ -184,8 +184,7 @@ _ssh_end_lost() {                                 # <port>
 }
 
 # The first line that <address>:<port> says to a new connection; nothing when it
-# says none in time. -k: the step ignores TERM while it asks, and so does what it
-# starts.
+# says none in time.
 _ssh_greeting() {                                 # <address> <port>
     # shellcheck disable=SC2016  # $1 to $3 and $line are the inner bash's
     timeout -k 1 "$(( ${SSH_GREET_WAIT:-4} + 1 ))" bash -c 'exec 3<>"/dev/tcp/$1/$2" && IFS= read -r -t "$3" line <&3 && printf "%s\n" "$line"' \
