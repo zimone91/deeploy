@@ -202,12 +202,30 @@ release. With a regional BAM name in `validator.sh`, as 0.1.2 writes it, the
 client took the registry by itself and `verify` warned. Phase 6 then wrote the
 registry, and after a restart the warning was gone.
 
-Not run on hardware at this revision: voting with a staked identity; XDP, which
-DeePloy leaves off on a bond; the DoubleZero multicast flag as DeePloy renders
-it (the same form, written by hand, has run on a mainnet node); `upgrade` to
-another tag; `export`, `import` and `dz-connect`; the key swap as phase 5 prints
-it; the stored commission as the default of a phase 6 re-run; the warning for a
-leftover `POH_CORE`; needrestart's deferral while a package is upgraded.
+On 2026-12-30 the same revision was put on that server again, from a clean
+image, and stopped in phase 1: systemd lost the running sshd, and no new login
+was answered until the server was rebooted. `install --resume` then went through
+to `catchup 0`. That node voted with a staked identity for 84 minutes on
+jito-solana 4.5.2-jito, as DeePloy had built and configured it. The key was
+moved there and back by hand, not with the commands that phase 5 prints, and
+none of its leader slots fell in that time.
+
+Later that day this release (revision aeef5a8, with the ssh step mended) set up
+the same server from a clean image. Before the install the ssh step ran on that
+image: the old one 40 times, and in 18 of them no new login was answered; the
+new one 80 times, 40 of them on what the old one had left, and a new login was
+answered each time. The two lines in `/etc/default/grub.d` were commented out by
+hand, as before. Phases 0 to 6 took 11 minutes, and the node reached `catchup 0`
+22 minutes after the client's start. `verify` ended with no failure and one
+warning: the node does not vote as staked.
+
+Not run on hardware at this revision: producing a block with a staked identity;
+XDP, which DeePloy leaves off on a bond; the DoubleZero multicast flag as
+DeePloy renders it (the same form, written by hand, has run on a mainnet node);
+`upgrade` to another tag; `export`, `import` and `dz-connect`; the key swap as
+phase 5 prints it; the stored commission as the default of a phase 6 re-run; the
+warning for a leftover `POH_CORE`; needrestart's deferral while a package is
+upgraded.
 
 - Agave 4.2 inverted the AF_XDP default, so the generated `validator.sh`
   changed on a hardware-proven path. The new form ran on an mlx5 box with

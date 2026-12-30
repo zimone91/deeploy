@@ -15,19 +15,28 @@ set -uo pipefail
 # ---------------------------------------------------------------------------
 # THE ANCHOR. One place, one line of provenance, and it is not a guess.
 #
-# fe84eaa — "docs: the v4.5.2-jito pin, and what SFDP's metrics check reads",
-# 2026-12-24, the code of 0.1.3. An archive of this commit installed a test
-# server from scratch on 2026-12-29, on kernel 6.8.0-155-generic: phases 0-8
+# aeef5a8 — "base: the ssh step ends an sshd that systemd has lost", 2026-12-30,
+# the code of 0.1.3 with the ssh step mended. An archive of this commit installed
+# a test server from scratch on that day, on kernel 6.8.0-155-generic: phases 0-8
 # (7 skipped: DoubleZero was not enabled) with the reboot between 7 and 8, to
-# catchup 0 on the throwaway identity, and verify with no FAIL. Then install
-# again, which changed nothing, phase 6 over a validator.sh that named a regional
-# BAM host, and two restarts of the client. The node had no stake then.
+# catchup 0 on the throwaway identity, and verify with no FAIL. Before that the
+# ssh step of phase 1 ran 80 times on the server's image. The node had no stake.
 # Its network is a bond of two ports driven by ice.
 #
 # Those runs did not include XDP (validator.sh carries --no-xdp there, and no
 # CPU is isolated), DoubleZero, a connection to a BAM node (the client picks
 # none while the identity is not on the leader schedule), an upgrade to another
 # tag, dz-connect, export, import, or the printed key swap.
+#
+# The anchor before it was fe84eaa ("docs: the v4.5.2-jito pin, and what SFDP's
+# metrics check reads", 2026-12-24), from which lib/base.sh alone differs. An
+# archive of it installed the same server from scratch on 2026-12-29, phases 0-8
+# to catchup 0. Then install again, which changed nothing, phase 6 over a
+# validator.sh that named a regional BAM host, and two restarts of the client. On
+# 2026-12-30 it installed the server once more: phase 1 stopped at the ssh step,
+# no new login was answered until a reboot, and install --resume went on to
+# catchup 0. That node then voted with a staked identity for 84 minutes, with no
+# leader slot of its own in that time.
 #
 # The anchor before it was 7b5d812 ("verify, constants: Alpenglow is active, so
 # say so, not "until then"", 2026-10-22). An archive of it installed a second
@@ -49,7 +58,7 @@ set -uo pipefail
 #
 # When a later tree runs on the box, this is the one line to edit.
 # ---------------------------------------------------------------------------
-HW_ANCHOR="${HW_ANCHOR:-fe84eaa}"
+HW_ANCHOR="${HW_ANCHOR:-aeef5a8}"
 
 die() { printf 'hardware-drift: %s\n' "$*" >&2; exit "${2:-1}"; }
 

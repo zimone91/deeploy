@@ -12,7 +12,7 @@ SFDP requires Agave 4.5.1 or newer from epoch 1124 and 4.5.2 or newer from epoch
 February 1, 2027. This release moves the shipped jito-solana pin to v4.5.2-jito
 and writes Jito's node registry as the BAM address.
 
-On 2026-12-29 this release set up a clean Ubuntu 24.04 server, from phase 0 to
+On 2026-12-30 this release set up a clean Ubuntu 24.04 server, from phase 0 to
 `catchup 0` on the throwaway identity, and built the pinned jito-solana there.
 What ran on it, and what did not, is in the README under "Status & known
 limitations".
@@ -67,13 +67,13 @@ limitations".
   reload that follows can mark the running `ssh.service` as stopped. Its sshd
   kept port 22, so the restart failed, the rollback failed the same way, and
   every new login was closed until the box was rebooted. It does not happen
-  every time: the same code passed on one clean server and stopped on the next.
-  Phase 1 now stops both units before it changes them, ends an sshd that
-  systemd has lost, puts back what ran before if the step fails, and calls the
-  step done only when sshd answers a new connection. Every release before this
-  one has the old step. If its phase 1 stops at
-  `SSH port change to 22 failed and was rolled back` and new logins are
-  refused, reboot the box and run the install again.
+  every time: on the image of one server the old step did it in 18 of 40
+  rounds, and the new one in none of 80. Phase 1 now stops both units before it
+  changes them, ends an sshd that systemd has lost, puts back what ran before
+  if the step fails, and calls the step done only when sshd answers a new
+  connection. Every release before this one has the old step. If its phase 1
+  stops at `SSH port change to 22 failed and was rolled back` and new logins
+  are refused, reboot the box and run the install again.
 - **The block engine is recorded when no BAM host answers a ping.** The region
   scan recorded nothing unless a BAM host and a block engine both answered, and
   phase 6 then stopped on the empty addresses.

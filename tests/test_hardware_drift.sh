@@ -25,8 +25,8 @@ git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || {
     printf 'RESULT: %d passed, %d failed\n' "$((PASS+1))" "$((FAIL+1))"; exit 1; }
 
 echo "== the line it prints is derived, not typed =="
-# Measured from the anchor before this one. When only documents changed after the
-# anchor, the line says "no changes": right, and no proof that it is derived.
+# Measured from an older anchor. When only documents changed after the anchor, the
+# line says "no changes": right, and no proof that it is derived.
 OLD=7b5d812
 OUT=$(cd "$ROOT" && HW_ANCHOR=$OLD "$DRIFT" 2>&1); RC=$?
 check "it measures this tree"              "$RC" "0"
@@ -52,7 +52,7 @@ echo "== and from the anchor of this tree =="
 # matched in the source file; expanding it here would search for its value.
 ANCHOR=$(cd "$ROOT" && sed -n 's/^HW_ANCHOR="\${HW_ANCHOR:-\([0-9a-f]*\)}"$/\1/p' hardware-drift.sh)
 check "the anchor is readable from one place" "$(printf '%s' "$ANCHOR" | grep -cE '^[0-9a-f]{7,40}$')" "1"
-check "  it comes after the one before it" "$(cd "$ROOT" && git rev-list --count "$ANCHOR..$OLD")|$(cd "$ROOT" && [[ "$(git rev-list --count "$OLD..$ANCHOR")" -gt 0 ]] && echo later)" "0|later"
+check "  it comes after that older one" "$(cd "$ROOT" && git rev-list --count "$ANCHOR..$OLD")|$(cd "$ROOT" && [[ "$(git rev-list --count "$OLD..$ANCHOR")" -gt 0 ]] && echo later)" "0|later"
 NOW=$(cd "$ROOT" && "$DRIFT" 2>&1); NRC=$?
 check "it measures this tree from it"      "$NRC" "0"
 names "$ANCHOR" "$NOW"
