@@ -60,6 +60,20 @@ limitations".
   setting itself did not change.
 
 ### Fixed
+- **Phase 1 no longer locks new ssh logins out of a clean Ubuntu 24.04 box.**
+  The step that moves sshd from `ssh.socket` to `ssh.service` could leave an
+  sshd that systemd no longer tracked. On a cloud image `cloud-init.service`
+  names `sshd.service`, an alias that `systemctl enable ssh` creates, and the
+  reload that follows can mark the running `ssh.service` as stopped. Its sshd
+  kept port 22, so the restart failed, the rollback failed the same way, and
+  every new login was closed until the box was rebooted. It does not happen
+  every time: the same code passed on one clean server and stopped on the next.
+  Phase 1 now stops both units before it changes them, ends an sshd that
+  systemd has lost, puts back what ran before if the step fails, and calls the
+  step done only when sshd answers a new connection. Every release before this
+  one has the old step. If its phase 1 stops at
+  `SSH port change to 22 failed and was rolled back` and new logins are
+  refused, reboot the box and run the install again.
 - **The block engine is recorded when no BAM host answers a ping.** The region
   scan recorded nothing unless a BAM host and a block engine both answered, and
   phase 6 then stopped on the empty addresses.
