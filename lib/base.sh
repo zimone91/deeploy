@@ -138,6 +138,76 @@ _ssh_listening_on() {
         END { if (!found) exit 1; if (anyproc) exit (issshd ? 0 : 1); exit 0 }'
 }
 
+# systemd can lose an sshd that runs. On a cloud image of Ubuntu 24.04
+# cloud-init.service names sshd.service, an alias of ssh.service that exists only
+# once "systemctl enable ssh" has made it; until then systemd keeps an empty unit
+# under that name. The reload that enable brings merges the two, and ssh.service
+# can come out inactive while its sshd runs on. That sshd holds the port, so the
+# next start fails, and a failed start removes /run/sshd, without which the sshd
+# that is left ends every new login before its first word: nobody gets in until
+# the box is rebooted. (On a server on 2026-12-30; in a container with systemd 255
+# and a unit that names sshd.service in 10 of 12 rounds, without one in none.)
+
+# "<name> <pid> <port>" of every process that listens on tcp, one a line.
+_ssh_listeners() {
+    ss -tlnpH 2>/dev/null | awk '{
+        port = $4; sub(/^.*:/, "", port); rest = $0
+        while (match(rest, /\("[^"]+",pid=[0-9]+/)) {
+            x = substr(rest, RSTART + 2, RLENGTH - 2); rest = substr(rest, RSTART + RLENGTH)
+            sub(/",pid=/, " ", x); print x, port
+        }
+    }' | sort -u || true
+}
+
+# Before ssh is started. When systemd does not count ssh.service as running, the
+# listener of sshd in the cgroup of ssh.service is one that systemd has lost: it is
+# ended, whatever port it is on. A session of sshd can listen too, for a port that
+# it forwards: the listener is the one that calls itself so in its title. The open
+# sessions are other processes and stay. Any other program on <port> is named and
+# left alone, and the port is not free: rc 1.
+_ssh_end_lost() {                                 # <port>
+    local port=$1 name pid at proc i rc=0
+    systemctl is-active ssh.service >/dev/null 2>&1 && return 0
+    while read -r name pid at; do
+        [[ -n "$at" ]] || continue
+        proc="${PROC_ROOT:-/proc}/${pid}"
+        if [[ "$name" == sshd ]] && grep -q '/ssh\.service$' "$proc/cgroup" 2>/dev/null && grep -aqF '[listener]' "$proc/cmdline" 2>/dev/null; then
+            warn "systemd has lost the sshd that listens on port ${at} (pid ${pid}): ending it, the open sessions stay"
+            run kill "$pid" || true
+            for ((i = 0; i < 50; i++)); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+        elif [[ "$at" == "$port" ]]; then
+            warn "port ${port} is taken by ${name} (pid ${pid}), which is not the listener of ssh.service: it is left alone"
+            rc=1
+        fi
+    done < <(_ssh_listeners)
+    return "$rc"
+}
+
+# The first line that <address>:<port> says to a new connection; nothing when it
+# says none in time. -k: the step ignores TERM while it asks, and so does what it
+# starts.
+_ssh_greeting() {                                 # <address> <port>
+    # shellcheck disable=SC2016  # $1 to $3 and $line are the inner bash's
+    timeout -k 1 "$(( ${SSH_GREET_WAIT:-4} + 1 ))" bash -c 'exec 3<>"/dev/tcp/$1/$2" && IFS= read -r -t "$3" line <&3 && printf "%s\n" "$line"' \
+        _ "$1" "$2" "${SSH_GREET_WAIT:-4}" 2>/dev/null || true
+}
+
+# Success (0) if a new login on <port> gets sshd's first line. That something
+# listens there is no proof: the sshd that systemd has lost listens too. Asked at
+# 127.0.0.1, or at the address that sshd listens on when it is another one.
+_ssh_greets() {                                   # <port>
+    local port=$1 at i tries="${SSH_GREET_TRIES:-5}"
+    at=$(ss -tlnH 2>/dev/null | awk -v p=":${port}\$" '$4 ~ p { a = $4; sub(/:[0-9]+$/, "", a); gsub(/[][]/, "", a); sub(/%.*$/, "", a); print a }' | sort -u || true)
+    if [[ -z "$at" ]] || grep -qxE '0\.0\.0\.0|\*|127\.0\.0\.1' <<<"$at"; then at=127.0.0.1
+    elif grep -qxF '::' <<<"$at"; then at=::1
+    else at=$(head -n 1 <<<"$at"); fi
+    for ((i = 1; i <= tries; i++)); do
+        [[ "$(_ssh_greeting "$at" "$port")" == SSH-2.0-* ]] && return 0
+        (( i == tries )) || sleep 1
+    done
+    return 1
+}
+
 # --- config resolution -------------------------------------------------------
 _base_resolve_config() {
     if [[ -z "${SSH_PORT:-}" ]]; then
@@ -213,12 +283,12 @@ base_packages() {
 
 # --- SSH port (verify-or-rollback) -------------------------------------------
 base_ssh_port() {
-    local port="$SSH_PORT" cfg="${SSHD_CONFIG:-/etc/ssh/sshd_config}" current
+    local port="$SSH_PORT" cfg="${SSHD_CONFIG:-/etc/ssh/sshd_config}" current was=service traps
     _BASE_PLANNED_PORT=""
     step "SSH port -> ${port}"
     current=$(_sshd_configured_port "$cfg")
 
-    if [[ "$current" == "$port" ]] && _ssh_listening_on "$port"; then
+    if [[ "$current" == "$port" ]] && _ssh_listening_on "$port" && _ssh_greets "$port"; then
         ok "sshd already configured and listening on port $port"
         return 0
     fi
@@ -249,34 +319,57 @@ base_ssh_port() {
     # Replace ALL commented/active Port lines with exactly ONE directive (N5).
     _sshd_write_port "$cfg" "$port"
 
-    # Ubuntu 24.04 socket-activates sshd; switch to the service so sshd_config
-    # Port takes effect (matches the guide).
-    if systemctl is-enabled ssh.socket >/dev/null 2>&1 || systemctl is-active ssh.socket >/dev/null 2>&1; then
-        run systemctl disable --now ssh.socket
-        run systemctl enable ssh
-    fi
+    # From here until ssh has started, or the rollback has ended, nobody may be
+    # listening: Ctrl-C or a broken connection must not end the run in between.
+    traps=$(trap -p HUP INT TERM); trap '' HUP INT TERM
 
-    if ! run systemctl restart ssh; then
-        _base_ssh_rollback "$cfg" "$port" "ssh failed to restart"
+    # Ubuntu 24.04 socket-activates sshd; switch to the service so sshd_config
+    # Port takes effect (matches the guide). Both are stopped before the links
+    # change: a unit that is stopped has no sshd for systemd to lose (above). The
+    # open sessions stay (KillMode=process).
+    if systemctl is-enabled ssh.socket >/dev/null 2>&1 || systemctl is-active ssh.socket >/dev/null 2>&1; then
+        was=socket
+        if systemctl is-enabled ssh.service >/dev/null 2>&1; then was="socket service"; fi
+        { run systemctl stop ssh.socket ssh.service && run systemctl disable ssh.socket && run systemctl enable ssh; } \
+            || _base_ssh_rollback "$cfg" "$port" "$was" "the switch from ssh.socket to ssh.service failed"
     fi
-    if _ssh_listening_on "$port"; then
-        ok "sshd listening on port ${port}"
-        warn "Reconnect on the new port now (keep this session open until you confirm):  ssh -p ${port} ..."
-    else
-        _base_ssh_rollback "$cfg" "$port" "sshd not listening on ${port} after restart"
+    _ssh_end_lost "$port" || _base_ssh_rollback "$cfg" "$port" "$was" "port ${port} is not free"
+    run systemctl restart ssh || _base_ssh_rollback "$cfg" "$port" "$was" "ssh failed to restart"
+    if ! _ssh_listening_on "$port"; then
+        _base_ssh_rollback "$cfg" "$port" "$was" "sshd not listening on ${port} after restart"
+    elif ! _ssh_greets "$port"; then
+        _base_ssh_rollback "$cfg" "$port" "$was" "sshd listens on ${port} and does not answer a new login"
     fi
+    trap - HUP INT TERM; eval "$traps"
+    ok "sshd listening on port ${port}, and it answers a new login"
+    warn "Reconnect on the new port now (keep this session open until you confirm):  ssh -p ${port} ..."
 }
 
-_base_ssh_rollback() {
-    local cfg=$1 port=$2 why=$3
+# Back to what was there before the step: the config, and the unit that listened.
+# The last word is whether a new login is answered, for it says what the operator
+# may do with the session that is open.
+_base_ssh_rollback() {                            # <cfg> <port> <service | socket | socket service> <why>
+    local cfg=$1 port=$2 was=$3 why=$4
     warn "SSH port change problem: ${why}."
     warn "Rolling back sshd config — DO NOT close your current session."
-    restore_file "$cfg"
-    run systemctl restart ssh 2>/dev/null || run systemctl restart ssh.socket 2>/dev/null || true
+    restore_file "$cfg" || true
     # Reset to the restored (old) port so the firewall opens what sshd is back on,
     # if it is ever reached on this path (S1 defense-in-depth).
     SSH_PORT="$(_sshd_configured_port "$cfg")"; SSH_PORT="${SSH_PORT:-22}"
-    fail "SSH port change to ${port} failed and was rolled back. Investigate sshd config/journal before retrying."
+    if [[ "$was" == socket* ]]; then
+        run systemctl stop ssh.socket ssh.service || true
+        [[ "$was" == *service ]] || run systemctl disable ssh || true
+    fi
+    _ssh_end_lost "$SSH_PORT" || true
+    if [[ "$was" == socket* ]]; then
+        run systemctl enable --now ssh.socket || true
+    else
+        run systemctl restart ssh || true
+    fi
+    if _ssh_greets "$SSH_PORT"; then
+        fail "SSH port change to ${port} failed and was rolled back; sshd answers on port ${SSH_PORT}. Investigate sshd config/journal before retrying."
+    fi
+    fail "SSH port change to ${port} failed. The config is rolled back, but sshd does NOT answer on port ${SSH_PORT}: a new login does not work. Keep this session open and read 'journalctl -u ssh -u ssh.socket'; a reboot starts sshd afresh."
 }
 
 # N15: fail2ban ships with its sshd jail on 'port ssh' (22). After the port

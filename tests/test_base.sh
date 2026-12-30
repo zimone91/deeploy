@@ -31,12 +31,19 @@ CALLS="$WORK/calls"; : >"$CALLS"
 apt-get()   { echo "apt-get $*"   >>"$CALLS"; return 0; }
 ufw()       { echo "ufw $*"       >>"$CALLS"; return 0; }
 systemctl() { echo "systemctl $*" >>"$CALLS"
-    case "$*" in "is-enabled ssh.socket"|"is-active ssh.socket") return "${SOCKET_RC:-1}";; *) return 0;; esac; }
+    case "$*" in "is-enabled ssh.socket"|"is-active ssh.socket") return "${SOCKET_RC:-1}";;
+        "is-enabled ssh.service") return "${SVC_ENABLED_RC:-1}";; "is-active ssh.service") return "${SVC_RC:-0}";;
+        "restart ssh") return "${RESTART_RC:-0}";; *) return 0;; esac; }
 ss() { [[ -n "${SS_PORT_LISTENING:-}" ]] && printf 'LISTEN 0 128 0.0.0.0:%s 0.0.0.0:*\n' "$SS_PORT_LISTENING"; return 0; }
 # Hermetic: a real sshd may exist on the test host (macOS/CI); force the N5
 # effective-port read onto the deterministic file-parse fallback. The sshd -T
 # path is tested explicitly with an emitting mock in the N5 section below.
 sshd() { return 1; }
+# What a new login on the port is told first; "-" is nothing, as the sshd that systemd has lost says it. The real one is
+# asked on real ports in its own section.
+eval "real$(declare -f _ssh_greeting)"
+_ssh_greeting() { echo "greeting $1 $2" >>"$CALLS"; [[ "${GREET:-SSH-2.0-mock}" == - ]] || printf '%s\n' "${GREET:-SSH-2.0-mock}"; }
+export SSH_GREET_TRIES=1
 
 SSHN=0
 fresh_sshd()      { SSHN=$((SSHN+1)); printf '%s\n' "$1" >"$WORK/sshd_$SSHN"; printf '%s' "$WORK/sshd_$SSHN"; }
@@ -225,7 +232,110 @@ check "ssh restarted"            "$(grep -c 'systemctl restart ssh' "$CALLS")" "
 echo "== socket -> service switch when ssh.socket present =="
 F=$(fresh_sshd_full); : >"$CALLS"
 SS_PORT_LISTENING=2222 SOCKET_RC=0 ASSUME_YES=1 SSH_PORT=2222 SSHD_CONFIG="$F" base_ssh_port >/dev/null 2>&1
-check "ssh.socket disabled" "$(grep -c 'systemctl disable --now ssh.socket' "$CALLS")" "1"
+check "ssh.socket disabled" "$(grep -c 'systemctl disable ssh.socket' "$CALLS")" "1"
+# A running sshd is what systemd can lose when enable makes the alias sshd.service: both units are stopped before the links change.
+check "both are stopped, then the links change, then ssh starts" "$(grep -oE 'systemctl (stop|disable|enable|restart) .*' "$CALLS" | paste -sd'|' -)" \
+    "systemctl stop ssh.socket ssh.service|systemctl disable ssh.socket|systemctl enable ssh|systemctl restart ssh"
+
+echo "== a new login has to be answered, not the port alone to be open =="
+F=$(fresh_sshd_full); : >"$CALLS"
+( GREET=- SS_PORT_LISTENING=2222 SOCKET_RC=1 ASSUME_YES=1 SSH_PORT=2222 SSHD_CONFIG="$F" base_ssh_port ) >"$WORK/mute.out" 2>&1
+check "sshd listens and says nothing: rolled back"      "$?" "1"
+check "  the config is restored"                        "$(_sshd_configured_port "$F")" ""
+check "  and the reason is said"                        "$(grep -c 'sshd listens on 2222 and does not answer a new login' "$WORK/mute.out")" "1"
+check "  the last word: nobody gets in, keep the session, a reboot helps" \
+    "$(grep -c 'sshd does NOT answer on port 22: a new login does not work. Keep this session open .* a reboot starts sshd afresh' "$WORK/mute.out")" "1"
+F=$(fresh_sshd_full); : >"$CALLS"
+( RESTART_RC=1 SS_PORT_LISTENING=2222 SOCKET_RC=1 ASSUME_YES=1 SSH_PORT=2222 SSHD_CONFIG="$F" base_ssh_port ) >"$WORK/back.out" 2>&1
+check "the rollback ends with an answer: it says so"    "$(grep -c 'was rolled back; sshd answers on port 22\.' "$WORK/back.out")" "1"
+check "  and does not say that nobody gets in"          "$(grep -c 'does NOT answer' "$WORK/back.out")" "0"
+# configured and listening, but mute: that is no "already configured"; the step goes on, and the restart mends it
+F=$(fresh_sshd 'Port 2222'); : >"$CALLS"
+( _ssh_greeting() { ! grep -q 'systemctl restart ssh' "$CALLS" || echo SSH-2.0-mock; }
+  SS_PORT_LISTENING=2222 SOCKET_RC=1 ASSUME_YES=1 SSH_PORT=2222 SSHD_CONFIG="$F" base_ssh_port ) >"$WORK/again.out" 2>&1
+check "configured, listening, mute: restarted"          "$? $(grep -c 'systemctl restart ssh' "$CALLS") $(grep -c 'already configured' "$WORK/again.out")" "0 1 0"
+
+echo "== the rollback puts back the unit that was there =="
+back() { : >"$CALLS"; F=$(fresh_sshd_full)
+    ( RESTART_RC=1 SS_PORT_LISTENING=22 ASSUME_YES=1 SSH_PORT=2222 SSHD_CONFIG="$F" base_ssh_port ) >/dev/null 2>&1
+    grep -oE 'systemctl (stop|disable|enable|restart) .*' "$CALLS" | awk 'after { sub(/^systemctl /, ""); print } /restart ssh$/ { after = 1 }' | paste -sd'|' -; }
+check "it was the socket"                     "$(SOCKET_RC=0 back)" "stop ssh.socket ssh.service|disable ssh|enable --now ssh.socket"
+check "it was the socket, ssh enabled too"    "$(SOCKET_RC=0 SVC_ENABLED_RC=0 back)" "stop ssh.socket ssh.service|enable --now ssh.socket"
+check "it was the service"                    "$(SOCKET_RC=1 back)" "restart ssh"
+
+echo "== an sshd that systemd has lost is ended before ssh starts; no other program is =="
+kill() { echo "kill $*" >>"$CALLS"; [[ "$1" != -0 ]]; }
+export PROC_ROOT="$WORK/proc"
+at() { mkdir -p "$PROC_ROOT/$1"; printf '0::%s\n' "$2" >"$PROC_ROOT/$1/cgroup"; printf '%s\0' "$3" >"$PROC_ROOT/$1/cmdline"; }
+at 9004 /system.slice/ssh.service 'sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups'
+at 77 /system.slice/nginx.service 'nginx: master process'
+at 78 /user.slice/user-0.slice/session-3.scope 'sshd: /usr/sbin/sshd -p 22 [listener] 0 of 10-100 startups'
+at 79 /system.slice/ssh.service 'sshd: root@pts/0'
+listen() { printf 'LISTEN 0 128 0.0.0.0:%s 0.0.0.0:* users:((%s))\n' "$1" "$2"; }
+lost() { : >"$CALLS"; ( SVC_RC=${2:-3}; _ssh_end_lost "$1" ) >"$WORK/lost.out" 2>&1; printf '%s|%s' "$?" "$(grep -E '^kill [0-9]' "$CALLS" | paste -sd' ' -)"; }
+real_ss=$(declare -f ss)
+ss() { listen 22 '"sshd",pid=9004,fd=3),("systemd",pid=1,fd=99'; }
+check "both names of one socket are read"                       "$(_ssh_listeners | paste -sd'|' -)" "sshd 9004 22|systemd 1 22"
+ss() { listen 22 '"sshd",pid=9004,fd=3'; }
+check "lost, on the port that is wanted: ended"                 "$(lost 22)" "0|kill 9004"
+check "  and it is said"                                        "$(grep -c 'systemd has lost the sshd that listens on port 22 (pid 9004)' "$WORK/lost.out")" "1"
+check "lost, on the old port while another one is wanted: ended" "$(lost 2222)" "0|kill 9004"
+check "not lost, the unit is active: left alone"                "$(lost 22 0)" "0|"
+ss() { listen 22 '"nginx",pid=77,fd=6'; }
+check "another program on the port: left alone, not free"       "$(lost 22)" "1|"
+check "  and it is named"                                       "$(grep -c 'port 22 is taken by nginx (pid 77)' "$WORK/lost.out")" "1"
+check "another program on another port: nothing to say"         "$(lost 2222)$(cat "$WORK/lost.out")" "0|"
+ss() { listen 22 '"sshd",pid=78,fd=3'; }
+check "an sshd that is not of ssh.service: left alone, not free" "$(lost 22)" "1|"
+ss() { listen 6010 '"sshd",pid=79,fd=9'; }
+check "a session that forwards a port is no listener of ssh"    "$(lost 22)$(cat "$WORK/lost.out")" "0|"
+ss() { :; }
+check "nobody listens: free"                                    "$(lost 22)" "0|"
+# the whole step, on the box of 2026-12-30: ssh.service is "inactive", its sshd holds 22
+ss() { listen 22 '"sshd",pid=9004,fd=3'; }
+F=$(fresh_sshd_full); : >"$CALLS"
+( SVC_RC=3 SOCKET_RC=0 ASSUME_YES=1 SSH_PORT=22 SSHD_CONFIG="$F" base_ssh_port ) >/dev/null 2>&1
+check "the step: ended first, then started"                     "$? $(grep -oE '^kill [0-9]+|systemctl restart ssh' "$CALLS" | paste -sd'|' -)" "0 kill 9004|systemctl restart ssh"
+ss() { listen 2222 '"nginx",pid=77,fd=6'; }
+F=$(fresh_sshd_full); : >"$CALLS"
+( SVC_RC=3 SOCKET_RC=1 ASSUME_YES=1 SSH_PORT=2222 SSHD_CONFIG="$F" base_ssh_port ) >"$WORK/taken.out" 2>&1
+check "the step: a port that is taken is refused before a start" "$? $(grep -c 'port 2222 is not free' "$WORK/taken.out") $(sed '/greeting/q' "$CALLS" | grep -c 'restart ssh')" "1 1 1"
+unset -f kill; eval "$real_ss"; unset PROC_ROOT
+
+echo "== where a new login is asked for, and what counts as an answer =="
+ask_at() { ( ss() { local a; for a in $ADDRS; do printf 'LISTEN 0 128 %s x:*\n' "$a"; done; }; : >"$CALLS"; _ssh_greets 2222; echo "$? $(sed -n 's/^greeting //p' "$CALLS")" ); }
+check "all addresses: 127.0.0.1"              "$(ADDRS='0.0.0.0:2222 [::]:2222' ask_at)"       "0 127.0.0.1 2222"
+check "IPv6 only: ::1"                        "$(ADDRS='[::]:2222' ask_at)"                    "0 ::1 2222"
+check "one address of its own: that one"      "$(ADDRS='192.0.2.5:2222 0.0.0.0:22' ask_at)"    "0 192.0.2.5 2222"
+check "a line of something else: no answer"   "$(GREET='220 smtp' ADDRS='0.0.0.0:2222' ask_at)" "1 127.0.0.1 2222"
+if command -v timeout >/dev/null && command -v python3 >/dev/null; then
+    port_of() { # <what it says>: a listener that says it to every new connection and closes, or with "-" says nothing and keeps it; prints its port
+        python3 -c 'import socket,sys,os
+s=socket.socket(); s.bind(("127.0.0.1",0)); s.listen(8); print(s.getsockname()[1], flush=True)
+if os.fork(): os._exit(0)
+os.close(1); s.settimeout(20); kept=[]
+try:
+    while True:
+        c,_=s.accept()
+        if sys.argv[1]=="-": kept.append(c)
+        else: c.sendall(sys.argv[1].encode()); c.close()
+except OSError: pass' "$1" 2>/dev/null; }
+    P1=$(port_of $'SSH-2.0-test\r\n') P2=$(port_of '') P3=$(port_of -)
+    check "a real port that greets"            "$(real_ssh_greeting 127.0.0.1 "$P1" | tr -d '\r')" "SSH-2.0-test"
+    check "a real port that closes at once"    "$(real_ssh_greeting 127.0.0.1 "$P2")" ""
+    check "a real port with nobody on it"      "$(real_ssh_greeting 127.0.0.1 1)" ""
+    T0=$SECONDS
+    check "a real port that never speaks"      "$(trap '' TERM; SSH_GREET_WAIT=1 real_ssh_greeting 127.0.0.1 "$P3")" ""
+    check "  and it is given up in time, TERM ignored or not" "$(( SECONDS - T0 <= 4 ))" "1"
+fi
+
+echo "== the signals are the caller's again after the step =="
+# TERM carries the caller's trap here: a suite that runs in the background has INT ignored from its start, and bash lets nobody change that.
+F=$(fresh_sshd_full)
+SIGS=$( trap 'echo mine' TERM; trap -p HUP INT TERM; echo after
+    SS_PORT_LISTENING=2222 SOCKET_RC=0 ASSUME_YES=1 SSH_PORT=2222 SSHD_CONFIG="$F" base_ssh_port >/dev/null 2>&1; trap -p HUP INT TERM )
+check "HUP, INT and TERM as they were" "${SIGS#*after$'\n'}" "${SIGS%%$'\n'after*}"
+check "  a trap of the caller among them" "$(grep -c "echo mine' SIGTERM" <<<"${SIGS#*after$'\n'}")" "1"
 
 echo "== already configured -> no restart =="
 F=$(fresh_sshd 'Port 2222'); : >"$CALLS"

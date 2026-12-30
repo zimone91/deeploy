@@ -123,6 +123,7 @@ ss()          { printf 'LISTEN 0 128 0.0.0.0:2222 0.0.0.0:*\n'; return 0; }   # 
 # root on a box with openssh-server it would return the HOST's ports instead
 # of the sandbox fixture. Force the file-parse fallback (same as test_base).
 sshd()        { return 1; }
+_ssh_greeting() { echo SSH-2.0-mock; }   # what a new login on the new port is told first
 df()          { printf 'FS 1G Used Avail Use Mounted\n/dev/x 1800G 10G 1790G 1%% /m\n'; }
 ping()        { local h=${!#}; case "$h" in *frankfurt*) printf '%s\n' "0% packet loss" "rtt min/avg/max/mdev = 7/8.0/9/0.3 ms";; *) printf '%s\n' "100% packet loss"; return 1;; esac; }
 curl()        { case "$*" in *getGenesisHash*) printf '{"result":"5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"}';;
